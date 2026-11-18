@@ -18,7 +18,7 @@
 - 运行/构建资产：`docker/`、`docker-compose*.yml`、`scripts/`、`deploy/`、`licenses/`、`third_party/anydoc-go/`
 - 生成文档所需的最小集：`docs/docs.go`、`docs/swagger.{json,yaml}`、`docs/swagger_contract_test.go`、`docs/swag.overrides`
 - 内置产品文档：`website-docs/embed.go`、`website-docs/.vitepress/config.mts` 与 7 个编号目录下的 Markdown（约 1.9MB）
-- 上游规范：`AGENTS.md`（已按子集裁剪）
+- 上游规范：已合并到根仓库 `AGENTS.md`；本目录不再单独维护 `AGENTS.md`
 - 示例环境变量：`.env.example`、`.env.lite.example`
 - 测试夹具：`testdata/`、`tests/`
 

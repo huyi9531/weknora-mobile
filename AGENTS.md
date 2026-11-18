@@ -6,7 +6,7 @@
 
 > **README.md / CONTRIBUTING.md 是上游 Open WebUI 版本的文档，包含大量已废弃的 Open WebUI 功能与命令。本文档是当前 fork 的唯一事实源。** 不要因为 README 写了 Open WebUI / iOS / 多模型就照做。
 
-- **WeKnora 服务端在本仓库 `services/weknora/`**（0.9.0 运行子集，独立 Go/Vue/Python 工程）。改后端先读 `services/weknora/AGENTS.md`，在后端目录执行命令，不要混用根 Nx/npm。
+- **WeKnora 服务端在本仓库 `services/weknora/`**（0.9.0 运行子集，独立 Go/Vue/Python 工程）。后端约束见本文「WeKnora 服务端」；命令在后端目录执行，不要混用根 Nx/npm。
 
 ## 项目结构与模块组织
 
@@ -39,17 +39,17 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 
 ## 构建、测试与开发命令
 
-| 命令 | 用途 |
-| --- | --- |
-| `npm install` | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted` |
-| `npx nx test shared/data-access/weknora --runInBand` | **首选验证**：WeKnora 数据层 25 条单测 |
-| `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit` | 数据层类型检查 |
-| `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生） |
-| `cd apps/mobile && npx expo prebuild -p android --clean --no-install` | 重新生成 `apps/mobile/android`；会删除该目录 |
-| `cd services/weknora && go build ./cmd/server` | 编译 WeKnora 后端（本机首选门禁） |
-| `cd services/weknora && ./scripts/test-go.sh ./docs ./internal/router -count=1` | 后端定向测试；wrapper 修正 Windows 的 libstdc++ DLL 搜索顺序 |
-| `cd services/weknora/frontend && npm ci && npm run build` | 管理前端构建（独立锁文件） |
-| `docker compose -f services/weknora/docker-compose.yml up -d` | 启动本地 WeKnora 依赖（先按 `.env.example` 建 `.env`） |
+| 命令                                                                                          | 用途                                                         |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
+| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 25 条单测                       |
+| `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
+| `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
+| `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
+| `cd services/weknora && go build ./cmd/server`                                                | 编译 WeKnora 后端（本机首选门禁）                            |
+| `cd services/weknora && ./scripts/test-go.sh ./docs ./internal/router -count=1`               | 后端定向测试；wrapper 修正 Windows 的 libstdc++ DLL 搜索顺序 |
+| `cd services/weknora/frontend && npm ci && npm run build`                                     | 管理前端构建（独立锁文件）                                   |
+| `docker compose -f services/weknora/docker-compose.yml up -d`                                 | 启动本地 WeKnora 依赖（先按 `.env.example` 建 `.env`）       |
 
 ### Android release 构建（本机验证过的链路）
 
@@ -88,7 +88,7 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的 
 
 - **新增 WeKnora API**：在 `libs/shared/data-access/weknora/src/<域>.ts` 加函数 → 在 `src/index.ts` 导出 → 加 colocated `.spec.ts`（如涉及纯逻辑）→ 跑首选测试。不要在页面里直接 `fetch`。
 - **新增页面**：`apps/mobile/app/(main)/...`；顶层功能进 `(tabs)`，详情页留在 `(main)` Stack。路由文件名即路径，详情页不要在 Tab 内，否则 Tab 栏会压住输入框/底部弹层。
-- **改 WeKnora 服务端**：进入 `services/weknora`，按该目录的 `AGENTS.md`；不要从根目录跑 Go/Vue 命令，也不要把后端加入 Nx/npm workspace。RBAC、迁移、检索流水线的约束见嵌套规范。
+- **改 WeKnora 服务端**：进入 `services/weknora`，按本文「WeKnora 服务端」的约束；不要从根目录跑 Go/Vue 命令，也不要把后端加入 Nx/npm workspace。
 - **新增 Agent/KB 选择**：复用 `AppBottomSheet` + `AppButton`/`AppPressable`；KB 选择按 session 存 `appStorageService.weknoraKbScopes`，请求时传 `knowledge_base_ids`。
 - **新增引用来源**：改 `references.ts` 的 `referencesFromToolResult`/`referencesFromAgentSteps`；实时流与历史消息共用同一套逻辑。
 - **新增 SSE 事件**：改 `sse/parser.ts`（如需）与 `sse/reducer.ts`，补 `reducer.spec.ts`；不要在 UI 里解析帧。
@@ -196,10 +196,18 @@ go build ./cmd/server
 
 ### WeKnora 服务端
 
-- 后端不在本仓库；本地开发服务默认 `http://localhost:8080`，API 前缀 `/api/v1`。
+- 后端在 `services/weknora/`，是 0.9.0 运行子集；根 Go module 在 `services/weknora/go.mod`，`frontend/` 有独立 `package-lock.json`，`docreader/` 是独立 Python gRPC 服务，`third_party/anydoc-go/` 也有独立 `go.mod`。不要混用根 Nx/npm。
+- 分层：`cmd/server` 入口；`internal/handler` HTTP，`internal/router` 路由 + RBAC，`internal/application/service` 业务，`internal/types` 跨层契约，`internal/application/service/chat_pipeline/` 检索/生成插件。业务逻辑不要写进 handler。
+- 新增 REST API：handler 必须带 `@x-agent` / `@x-agent-hint` swagger 注解；router 按现有模式挂 `apiKeyGroup` + 角色（Viewer/Admin/Contributor）+ `KBAccessRead`/`KBAccessWrite`；跑 `make docs` 更新 swagger 并补 `_test.go`。
+- 数据库迁移：在 `migrations/versioned/` 加一对 `NNNNNN_<name>.up.sql` / `.down.sql`；**已合并的迁移只增不改**；`AUTO_MIGRATE=true` 启动时执行。
+- 检索/问答：插件实现 `ActivationEvents()` + `OnEvent()`；新增阶段必须注册到 EventManager，否则不触发。
+- 生成物：`docs/docs.go`、`docs/swagger.{json,yaml}`、`internal/models/catalog/data/models.generated.json` 不要手改，分别用 `make docs`、`make model-catalog-generate` 重生成。
+- 前端：页面在 `frontend/src/views/`，路由在 `frontend/src/router/`；文案进 `frontend/src/i18n/locales/*.ts`，改完跑 `npm run check-i18n`；构建用 `cd frontend && npm ci && npm run build`。
+- 测试：后端单测用 `./scripts/test-go.sh`；完整 `go test ./...` 需要 Linux/CI 和数据库依赖，不要拿本机 `go build` 冒充测试通过。
+- 本机环境：`.env` 从 `.env.example` 生成且不入库；`JWT_SECRET`、`SYSTEM_AES_KEY`、模型 Key 只在服务端。cgo 构建用 `CGO_ENABLED=1 CGO_LDFLAGS=-lsqlite3`（SQLite 头/库在 mingw 默认路径）；启动加 `DUCKDB_SKIP_EXTENSION_LOAD=1`，避免 DuckDB 扩展联网挂起。
 - `builtin-smart-reasoning` 必须同时绑定 KnowledgeQA chat 模型和 Rerank 模型；缺 rerank 时服务端会报 `rerank model is not configured`。这是服务端配置，不是 App 能修的。
 - App 不保存模型 API Key；模型由服务端 `/api/v1/models` 配置，客户端只读模型列表。
-- dev 测试数据（M0 测试库/测试会话）不属于产品初始化，清理前确认引用验证是否还需要。
+- 后端本地开发服务默认 `http://localhost:8080`，API 前缀 `/api/v1`；dev 测试数据（M0 测试库/测试会话）不属于产品初始化，清理前确认引用验证是否还需要。
 
 ### 知识库
 
