@@ -47,7 +47,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生） |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install` | 重新生成 `apps/mobile/android`；会删除该目录 |
 | `cd services/weknora && go build ./cmd/server` | 编译 WeKnora 后端（本机首选门禁） |
-| `cd services/weknora && go test ./<包> -count=1` | 后端测试；Windows 本机 `gojieba` cgo 会崩，测试放 Linux/CI |
+| `cd services/weknora && ./scripts/test-go.sh ./docs ./internal/router -count=1` | 后端定向测试；wrapper 修正 Windows 的 libstdc++ DLL 搜索顺序 |
 | `cd services/weknora/frontend && npm ci && npm run build` | 管理前端构建（独立锁文件） |
 | `docker compose -f services/weknora/docker-compose.yml up -d` | 启动本地 WeKnora 依赖（先按 `.env.example` 建 `.env`） |
 
@@ -141,10 +141,10 @@ Expo 命令必须在 `apps/mobile` 下执行；在仓库根跑会命中根 `babe
 ```bash
 cd services/weknora
 go build ./cmd/server
-# Linux/CI 再跑：go test ./<改动包> -count=1
+./scripts/test-go.sh ./docs ./internal/router -count=1
 ```
 
-Windows 本机 `go test ./docs ./internal/router` 会在 `internal/types` 初始化 `gojieba` 时 cgo 崩溃（原始 WeKnora 同样复现）；没有 Linux/Docker 环境时只报编译通过，不要声称测试通过。
+直接 `go test` 在 Git Bash 会先加载 Git 自带的 `libstdc++-6.dll`，导致 `gojieba` cgo 崩溃；`scripts/test-go.sh` 会把当前编译器目录放到 `PATH` 最前。已验证 `docs` / `internal/router` / `internal/types` 通过。
 
 单测通过不等于 UI/真机通过；没有设备时明确报告“未做真机验证”，不要用构建成功代替。
 

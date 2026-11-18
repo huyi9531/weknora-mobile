@@ -35,6 +35,7 @@
 - 不提交 `.env`、`.local-data/`、`frontend/node_modules/`、`docreader/.venv/`、Docker 数据卷。
 - 首次运行从 `.env.example` 生成本地 `.env`，密钥只留在本地环境。
 - 根仓库的 Nx/npm/tsc/eslint/prettier 均已排除本目录；后端命令必须在本目录执行。
+- `scripts/test-go.sh` 是本仓库新增的 Windows 测试包装（修正 Git MinGW / WinLibs 的 `libstdc++-6.dll` 加载顺序），不属于上游。
 
 ## 同步策略
 
@@ -44,6 +45,6 @@
 2. 用 `git diff 4f52e53..<target> -- <已包含路径>` 审阅差异；
 3. 只把运行必需路径的变更合入本目录；
 4. 更新本文件的基准提交与 `VERSION`；
-5. 重新跑 `go build ./cmd/server`；`go test` 在 Linux/CI 跑，Windows 本机受 `gojieba` cgo 限制。
+5. 重新跑 `go build ./cmd/server` 和 `./scripts/test-go.sh ./docs ./internal/router -count=1`；Windows 的 cgo DLL 顺序由 wrapper 修正。
 
 不要直接在根目录跑 `go test ./...`：本目录有独立 Go module，且部分测试依赖上游未导入的资产。

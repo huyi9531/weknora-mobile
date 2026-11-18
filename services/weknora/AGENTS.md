@@ -29,7 +29,7 @@ WeKnora（维娜拉）是腾讯开源的企业级知识管理框架：RAG 问答
 | `make build-anydoc` | 先编 Rust 静态库再带 `-tags anydoc` 构建，启用进程内 Office 解析 |
 | `make build-lite` | 前端先 `npm ci && npm run build` 再打进 `web/`，产出零依赖 Lite 二进制 |
 | `make test` | `bash scripts/docker-entrypoint_test.sh` + `go test -v ./...` |
-| `go test ./internal/<包> -count=1` | 定向测试（Linux/CI；Windows 本机 cgo 限制见下） |
+| `go test ./internal/<包> -count=1` | 定向测试；Windows Git Bash 请改用 `./scripts/test-go.sh ./internal/<包> -count=1` |
 | `make lint` | `golangci-lint run`（配置 `.golangci.yml`） |
 | `make fmt` | `go fmt ./...`，**格式化整个仓库**，会改出大量无关 diff |
 | `make docs` | swag 重新生成 `docs/swagger.{json,yaml}` 与 `docs/docs.go`（需先 `make install-swagger`） |
@@ -85,9 +85,9 @@ WeKnora（维娜拉）是腾讯开源的企业级知识管理框架：RAG 问答
 
 ## 最短验证闭环
 
-**Go 改动**：`go build ./cmd/server` 先过编译；目标包测试在 Linux/CI 跑 `go test ./<改动的包> -count=1`。
+**Go 改动**：`go build ./cmd/server` 先过编译；目标包测试用 `./scripts/test-go.sh <包> -count=1`。
 
-> **Windows 本机测试限制**：`go test ./docs ./internal/router` 会在 `internal/types` 初始化 `gojieba` 时 cgo 崩溃（`Exception 0xc0000005`）；原始 WeKnora 工作区同样复现，不是本仓库导入造成的。没有 Linux/Docker 测试环境时，只以 `go build ./cmd/server` 作为本机编译门禁，并明确报告“未跑测试”。
+> **Windows 测试 DLL 顺序**：直接 `go test` 会先加载 Git 自带的 `libstdc++-6.dll`，与 cgo 实际使用的 WinLibs 运行时不一致，导致 `gojieba` 在包初始化时崩溃（`Exception 0xc0000005`）。`scripts/test-go.sh` 会把当前 `gcc` 所在目录放到 `PATH` 最前；已验证 `docs`、`internal/router`、`internal/types` 通过。
 
 > **首次构建会跑 15 分钟以上**（数千个依赖下载 + 全量编译），超时不代表失败。依赖缓存后增量编译是秒级。别用 `make test`（会跑 2000+ 测试文件）当验证手段。
 
