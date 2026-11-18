@@ -1,0 +1,41 @@
+# Ledger
+
+- 2026-11-18 M0 数据层独立新建 `libs/shared/data-access/weknora`，没有先改造旧 `data-access/api` — 先证明 WeKnora 协议与 SSE 可用，避免被 270 个 Open WebUI 文件拖住 — M1 再做 UI 对齐与旧模块清理。
+- 2026-11-18 Agent 模式引用从 `tool_result` 的 `read_document` 数据还原 — 服务端实时流不发送 `references` 事件，且持久化消息的 `knowledge_references` 为空 — 历史消息引用仍需 M1 从 `agent_steps` 回填。
+- 2026-11-18 真机发现 `search_knowledge` 走 `search_results`，不是 `read_document`；已补 `search_results` → references 映射 — 否则内联 `<kb>` 会被清掉、引用卡片不出现 — `read_document` 与 `search_results` 两条路径都保留。
+- 2026-11-18 手机在移动数据下打开 App 会卡 splash：`hydrateAuth` 请求旧局域网地址没有超时 — 已加 6s 启动上限 + 15s 请求超时 — 服务端不可达时最多 6s 落到登录页。
+- 2026-11-18 复杂问题触发 `spawn_agent`/`wait_agent` 时服务端长时间不返回 answer — 这是 Agent 协作链行为，不是 SSE 解析问题 — M1 已补 progress/协作状态展示；彻底解决还需限制该 Agent 的协作工具或做任务时间线。
+- 2026-11-18 M1 历史引用从 `agent_steps` 回填，而不是改服务端 — 服务端历史消息的 `knowledge_references` 就是空，agent_steps 已含完整 tool result — 历史引用与实时流现在走同一套 `referencesFromToolResult`。
+- 2026-11-18 M1 会话列表用 `useInfiniteQuery` + 服务端 keyword — 不维护本地全量缓存，20 条一页 — 搜索/分页逻辑简单，但离线时不可用。
+- 2026-11-18 M1 包已在真机验证：历史引用卡片、复制、会话搜索/置顶/重命名均可用 — 手机 USB 恢复后安装成功 — 测试会话被改名为 `M0 Renamed`，需要时改回。
+- 2026-11-18 会话操作与引用详情从 RN `Modal` 改为 `AppBottomSheet` — RN Modal 会在 KeyboardController 的 ModalAttachedWatcher 里报 `Fabric View [-1] does not have SurfaceId` soft exception — 改后真机该异常计数为 0。
+- 2026-11-18 消息分页用 `before_time` + `maintainVisibleContentPosition`，不引入本地分页缓存 — 服务端已经按时间返回；52 条测试会话验证首屏 50、补 2 条后按钮消失 — 离线仍不可用。
+- 2026-11-18 删除消息只对服务端消息开放，`local-*` 乐观消息禁用 — 避免删除未落库的占位 — 流式中的消息也禁用长按删除。
+- 2026-11-18 dev 数据多了 `Pagination Test` 会话（52 条，已删 1 条 assistant） — 只用 30 秒造分页样本 — 清理时删掉整个会话。
+- 2026-11-18 Agent/KB 范围选择放在聊天页 header 的 `AppBottomSheet` 里，按请求传 `agent_id`/`knowledge_base_ids` — 不把选择写回 Agent 或 Session，避免改动工作区默认配置 — 切换会话后选择会回到 Session 的 last_request_state 或默认 smart-reasoning。
+- 2026-11-18 聊天页不再用 `ScreenWrapper isKeyboardAvoiding`：它把内容放进 KeyboardAwareScrollView，长会话会把输入框顶出屏幕 — 改为普通 `ScreenWrapper` + `FlatList flex:1`，Android adjustResize 处理键盘 — 长会话输入框已真机验证。
+- 2026-11-18 协作任务卡片直接读 `collaboration_status.tasks`，按 `revision` 去旧；状态与 `progress.tool_name` 显示在助手气泡内 — 不展开子任务完整对话，避免把子会话消息混进父消息 — 真机 spawn_agent 已验证运行中→已完成。
+- 2026-11-18 M2 知识库用独立的 `knowledge/list` + `knowledge/[id]` 栈，而不是塞进设置页 — 入口从聊天列表数据库图标进入，路径短 — 文件上传/URL/重解析/删除已接 API，但真机只回归了手动文本与状态轮询。
+- 2026-11-18 新建 KB 的模型列表必须客户端按 `type==='Embedding'` 过滤 — 服务端 `/models?type=` 仍返回全量（chat/rerank 也在） — 已在 `listModels` 统一过滤。
+- 2026-11-18 启动时 `resetToChatsListScreen` 在导航 key 未就绪会报 “navigation object hasn't been initialized” 并卡 splash — `index.tsx` 增加 `useRootNavigationState()` 门控 — 真机启动已恢复；这是新路由变多后暴露的时序问题。
+- 2026-11-18 dev 数据新增 `M1 Test KB` / `M1 Manual Doc` — 验证 KB 创建与手动文档入库 — 清理时删除。
+- 2026-11-18 dev 数据多了 `调用子代理写海洋文章` 会话 — 用于验证协作任务卡片 — 清理时删掉。
+- 2026-11-18 文件上传报 `Unsupported FormDataPart implementation`：Expo 全局 fetch 不接受 RN 的 `{uri,name,type}` — 改用 `expo-file-system` 的 `File`（Blob），`form.append('file', new File(uri), name)` — 真机选 `m2-upload-test.md` 上传成功并完成解析。
+- 2026-11-18 URL 导入用服务端 API 实测成功（`https://example.com` → `URL test` 已完成），App 的 URL 输入未端到端回归（adb 输入丢点号）。
+- 2026-11-18 KB 详情编辑名称/描述与删除知识库真机验证通过 — `M1 Test KB` 改名后 header/列表同步，删除后返回列表且 KB 消失 — 测试 KB 已清理。
+- 2026-11-18 文档删除服务端成功后列表仍显示旧行 — 原因是删除后立即 refetch 读到旧数据；已用 `setQueryData` 先移除再刷新 — 修复包待复测。
+- 2026-11-18 KB 内搜索直接接 `hybrid-search`，不接 `/knowledge-search` — 前者锁定当前 KB、返回原始 chunk，正是“这个库里有什么”的排查视角 — 问答仍走 Agent 的 search_knowledge。
+- 2026-11-18 文档预览用鉴权 fetch → base64 → WebView — 预览接口是流式文件不是 JSON，不能走 `request` — PDF 暂不内嵌，文字/图片可用。
+- 2026-11-18 文档删除后立即 refetch 会读到旧行，即使服务端已删 — 改为 `setQueryData` 先移除，1.2s 后再刷新；`Delete Me` 真机复测通过。
+- 2026-11-18 KB 置顶长按/详情菜单已真机验证，列表标题带 `[置顶]`。
+- 2026-11-18 M0 release APK 使用 debug keystore 签名 — 只为真机联调，不进入正式发布 — 正式版必须替换 release keystore。
+- 2026-11-18 KB 范围按 sessionId 存 MMKV，避免把选择写回工作区默认；加载到 KB 列表后过滤已删 ID — 选择是设备本地偏好，不污染服务端 — 换设备/清数据会丢。
+- 2026-11-18 MVP 收口包 `weknora-mobile-mvp_76ae9212.apk`：聊天 + 引用 + 协作 + KB 管理/上传/预览/搜索 — 录音卡片与 ASR 仍未接 — 这是下一阶段硬件/后端任务。
+- 2026-11-18 首页改为新会话页 — 用户打开即输入，发送时才建会话，避免空会话堆积 — 返回后到会话列表；`initialQuery` 由 create 页传给聊天页自动发送。
+- 2026-11-18 导航改为 2 Tab：问答（新会话）+ 知识库；聊天/KB 详情放在 Tab 外 Stack — 避免 Tab 压输入框和引用弹层 — 录音 Tab 等真实流程再加。
+- 2026-11-18 点历史后死胡同：chat/list header 原本只有设置没有返回 — 已加 `strokeLeft` 并 `router.replace('/chat')` 回问答 Tab — 真机验证通过。
+- 2026-11-18 键盘遮挡：KeyboardAvoidingView 在真机不生效 — 改为监听 `keyboardDidShow/Hide` 给内容加 `paddingBottom: keyboardHeight`，Tab 开 `tabBarHideOnKeyboard` — 真机输入框可见、提示文字被整体推上去。
+- 2026-11-18 快速问答砍掉：Agent 列表过滤 `builtin-quick-answer` 和 `agent_mode=quick-answer` — 默认/回退智能推理 — 新会话页不再显示 Agent 选择，只用右上角知识库。
+- 2026-11-18 最新包 `weknora-mobile-tabs_c31f29e4.apk`；手机已拿走，待下次插回复测键盘/历史返回/KB 范围恢复。
+- 2026-11-18 `expo/fetch` 作为 POST SSE 传输 — 零新增依赖，Expo 57 自带 ReadableStream — 若真机发现流式不工作，回退到 `react-native-sse`，接口已封在 `chat.ts`。
+- 2026-11-18 dev 数据：创建 `M0 测试库`（含 `M0 颜色代号.md`）并把 smart-reasoning 的 KB 范围设为 all — 用于验证引用渲染 — 后续清理时删除该库/文档。

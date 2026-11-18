@@ -173,7 +173,7 @@ go build ./cmd/server
 
 - 仓库是 upstream fork；当前工作区包含未提交的 fork 改动，不要直接 push 到上游分支。
 - 遵循全局 Git 规则：显式路径 `git add`，不 `git add -A`；每个验证通过的小目标单独提交；默认不 push。
-- 本仓库的 `.agents/`（方案/ledger）是本地工作记录，不要混入产品代码提交。
+- `.agents/`（方案/ledger）随仓库版本化，便于追溯；只放文本记录，不放密钥、截图或临时产物。
 
 ## 架构概览与关键机制
 
