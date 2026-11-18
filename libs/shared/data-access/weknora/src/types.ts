@@ -1,0 +1,216 @@
+/* eslint-disable @typescript-eslint/naming-convention -- wire payloads use WeKnora's snake_case keys */
+export type WkRole = 'user' | 'assistant' | 'system';
+
+export interface WkUser {
+  id: string;
+  email: string;
+  username?: string;
+  avatar?: string;
+  is_system_admin?: boolean;
+}
+
+export interface WkTenant {
+  id: number;
+  name: string;
+  description?: string;
+}
+
+export interface WkMembership {
+  tenant_id: number;
+  tenant_name: string;
+  role: string;
+}
+
+export interface WkSession {
+  id: string;
+  title: string;
+  description?: string;
+  tenant_id?: number;
+  user_id?: string;
+  is_pinned?: boolean;
+  last_request_state?: {
+    agent_enabled?: boolean;
+    agent_id?: string;
+    web_search_enabled?: boolean;
+  };
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WkKnowledgeBase {
+  id: string;
+  name: string;
+  description?: string;
+  type?: string;
+  embedding_model_id?: string;
+  knowledge_count?: number;
+  chunk_count?: number;
+  is_processing?: boolean;
+  creator_name?: string;
+  is_pinned?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WkKnowledgeDocument {
+  id: string;
+  knowledge_base_id: string;
+  title: string;
+  description?: string;
+  type?: string;
+  source?: string;
+  file_name?: string;
+  file_type?: string;
+  file_size?: number;
+  parse_status: string;
+  error_message?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WkModel {
+  id: string;
+  name: string;
+  type: string;
+  source?: string;
+}
+
+export interface WkSearchResult {
+  id: string;
+  knowledge_id?: string;
+  knowledge_title?: string;
+  content?: string;
+  score?: number;
+  chunk_index?: number;
+  match_type?: number;
+}
+
+export interface WkCollaborationProgress {
+  phase?: string;
+  tool_name?: string;
+  tool_call_id?: string;
+  iteration?: number;
+  updated_at?: string;
+}
+
+export interface WkCollaborationTask {
+  id: string;
+  name: string;
+  display_name?: string;
+  status: string;
+  progress?: WkCollaborationProgress;
+  latest_message?: string;
+  run_id?: string;
+  session_id?: string;
+}
+
+export interface WkReference {
+  id: string;
+  chunk_ids?: Array<string>;
+  knowledge_id?: string;
+  knowledge_base_id?: string;
+  knowledge_title?: string;
+  knowledge_filename?: string;
+  content?: string;
+  score?: number;
+  chunk_index?: number;
+  start_at?: number;
+  end_at?: number;
+  chunk_type?: string;
+  match_type?: string;
+  image_info?: unknown;
+  metadata?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface WkMessage {
+  id: string;
+  session_id: string;
+  request_id?: string;
+  content: string;
+  role: WkRole;
+  knowledge_references?: Array<WkReference>;
+  is_completed?: boolean;
+  agent_steps?: Array<Record<string, unknown>>;
+  created_at: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+export interface WkAgentConfig {
+  agent_mode?: string;
+  model_id?: string;
+  rerank_model_id?: string;
+  kb_selection_mode?: string;
+  knowledge_bases?: Array<string>;
+  web_search_enabled?: boolean;
+  [key: string]: unknown;
+}
+
+export interface WkAgent {
+  id: string;
+  name: string;
+  description?: string;
+  is_builtin?: boolean;
+  config: WkAgentConfig;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WkLoginResponse {
+  success: boolean;
+  message?: string;
+  user: WkUser;
+  active_tenant: WkTenant;
+  memberships: Array<WkMembership>;
+  token: string;
+  refresh_token: string;
+}
+
+export interface WkRefreshResponse {
+  success: boolean;
+  access_token: string;
+  refresh_token: string;
+}
+
+export interface WkMeResponse {
+  user: WkUser;
+  tenant: WkTenant;
+  memberships: Array<WkMembership>;
+  [key: string]: unknown;
+}
+
+export interface WkListResponse<T> {
+  success: boolean;
+  data: Array<T>;
+  total?: number;
+  page?: number;
+  page_size?: number;
+}
+
+export interface WkDataResponse<T> {
+  success: boolean;
+  data: T;
+}
+
+export interface WkStreamEvent {
+  id?: string;
+  response_type: string;
+  content?: string;
+  done?: boolean;
+  session_id?: string;
+  message_id?: string;
+  assistant_message_id?: string;
+  knowledge_references?: Array<WkReference>;
+  data?: Record<string, unknown> & {
+    event_id?: string;
+    replace?: boolean;
+    truncated?: boolean;
+    final_content?: string;
+    error?: string;
+    assistant_message_id?: string;
+    user_message_id?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}

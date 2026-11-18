@@ -1,142 +1,678 @@
-import { useSelector } from '@legendapp/state/react';
-import { Chat } from '@open-webui-react-native/mobile/chat/features/chat';
+import { AppMarkdownView } from '@open-webui-react-native/mobile/shared/features/markdown-view';
+import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import {
-  ChatActionsMenuSheet,
-  ChatActionsMenuSheetMethods,
-} from '@open-webui-react-native/mobile/shared/features/chat-actions-menu-sheet';
-import { useSetSelectedModel } from '@open-webui-react-native/mobile/shared/features/use-set-selected-model';
-import { NoConnectionBanner } from '@open-webui-react-native/mobile/shared/ui/no-connection-banner';
-import { cn } from '@open-webui-react-native/mobile/shared/ui/styles';
-import {
-  AppScreen,
+  AppBottomSheet,
+  AppButton,
   AppHeader,
   AppPressable,
-  AppRefreshControl,
+  AppSpinner,
   AppText,
+  AppTextInput,
   Icon,
-  FullScreenSearchModal,
   IconButton,
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
+import { appStorageService } from '@open-webui-react-native/shared/data-access/storage';
 import {
-  ChatScreenParams,
-  navigationConfig,
-  useInitialNavigation,
-} from '@open-webui-react-native/mobile/shared/utils/navigation';
-import {
-  chatApi,
-  getSelectableModels,
-  isTemporaryChatId,
-  modelsApi,
-} from '@open-webui-react-native/shared/data-access/api';
-import { appState$ } from '@open-webui-react-native/shared/data-access/app-state';
-import { useNavigateOnce } from '@open-webui-react-native/shared/utils/navigation';
-import { useTranslation } from '@ronas-it/react-native-common-modules/i18n';
-import { useNavigationContainerRef, usePathname, useLocalSearchParams, router } from 'expo-router';
-import { ReactElement, useCallback, useMemo, useRef } from 'react';
+  deleteMessage,
+  extractMessageReferences,
+  formatAnswerWithCitations,
+  getSession,
+  listAgents,
+  listKnowledgeBases,
+  loadMessages,
+  mergeReferences,
+  startChatStream,
+  type ChatStreamHandle,
+  type WkCollaborationTask,
+  type WkMessage,
+  type WkReference,
+} from '@open-webui-react-native/shared/data-access/weknora';
+import { ToastService } from '@open-webui-react-native/shared/utils/toast-service';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Clipboard from 'expo-clipboard';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ReactElement, useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, FlatList, Keyboard, ScrollView } from 'react-native';
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+
+interface UiMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  references: Array<WkReference>;
+  createdAt?: string;
+  progress?: string;
+  collaborationTasks?: Array<WkCollaborationTask>;
+  isStreaming?: boolean;
+  error?: string | null;
+}
+
+const toUiMessage = (message: WkMessage): UiMessage => ({
+  id: message.id,
+  role: message.role === 'assistant' ? 'assistant' : 'user',
+  content: message.content,
+  references: extractMessageReferences(message),
+  createdAt: message.created_at,
+});
+
+const citationTitle = (reference: WkReference): string =>
+  reference.knowledge_title || reference.knowledge_filename || '引用内容';
+
+const citationContent = (reference: WkReference): string => reference.content || '（该引用没有正文）';
+
+const collaborationStatusLabel = (status: string): string => {
+  switch (status) {
+    case 'queued':
+      return '排队中';
+    case 'running':
+      return '运行中';
+    case 'waiting':
+      return '等待确认';
+    case 'succeeded':
+      return '已完成';
+    case 'failed':
+      return '失败';
+    case 'interrupted':
+      return '已中断';
+    case 'cancelled':
+      return '已取消';
+    case 'cancelling':
+      return '取消中';
+    case 'needs_attention':
+      return '需要处理';
+    default:
+      return status;
+  }
+};
 
 export default function ChatScreen(): ReactElement {
-  const translate = useTranslation('CHAT.CHAT_SCREEN');
-  const path = usePathname();
-  const rootNavigation = useNavigationContainerRef();
-  const { id, isNewChat }: ChatScreenParams = useLocalSearchParams();
-  const { resetToChatsListScreen } = useInitialNavigation();
-  const navigateOnce = useNavigateOnce();
-  const chatActionsSheetRef = useRef<ChatActionsMenuSheetMethods>(null);
-  const navigateToClonedChat = (id: string): void => navigateOnce(navigationConfig.main.chat.view({ id }));
+  const params = useLocalSearchParams<{ id: string; isNewChat?: string; initialQuery?: string }>();
+  const sessionId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const initialQuery = Array.isArray(params.initialQuery) ? params.initialQuery[0] : params.initialQuery;
+  const queryClient = useQueryClient();
 
-  const isOfflineMode = useSelector(appState$.isOfflineMode);
-  const isTemporaryChat = isTemporaryChatId(id);
+  const [messages, setMessages] = useState<Array<UiMessage>>([]);
+  const [input, setInput] = useState('');
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const [selectedAgentId, setSelectedAgentId] = useState('builtin-smart-reasoning');
+  const [selectedKbIds, setSelectedKbIds] = useState<Array<string>>([]);
+  const [draftAgentId, setDraftAgentId] = useState('builtin-smart-reasoning');
+  const [draftKbIds, setDraftKbIds] = useState<Array<string>>([]);
+  const [title, setTitle] = useState('');
+  const [selectedCitation, setSelectedCitation] = useState<{
+    title: string;
+    content: string;
+  } | null>(null);
 
-  const {
-    data: models,
-    isLoading: isModelsLoading,
-    isRefetching: isModelsRefetching,
-    refetch: refetchModels,
-  } = modelsApi.useGetModels();
-  // NOTE: Temporary chats are never persisted, so there's nothing to fetch — read the client-seeded cache only.
-  const { data: chat, isLoading: isChatLoading } = chatApi.useGet(id, { enabled: !isTemporaryChat });
-  const { modelId, modelName, onSelectModel } = useSetSelectedModel(id);
+  const streamHandle = useRef<ChatStreamHandle | null>(null);
+  const citationSheetRef = useRef<BottomSheetModal>(null);
+  const scopeSheetRef = useRef<BottomSheetModal>(null);
+  const streamingRef = useRef(false);
+  const listRef = useRef<FlatList<UiMessage>>(null);
+  const mountedRef = useRef(true);
+  const initialQuerySentRef = useRef(false);
 
-  const selectableModels = useMemo(() => getSelectableModels(models), [models]);
+  const sessionQuery = useQuery({
+    queryKey: ['weknora', 'session', sessionId],
+    queryFn: () => getSession(sessionId),
+    enabled: Boolean(sessionId),
+  });
 
-  const handleGoBackPress = (): void => router.back();
+  const messagesQuery = useQuery({
+    queryKey: ['weknora', 'messages', sessionId],
+    queryFn: () => loadMessages(sessionId),
+    enabled: Boolean(sessionId),
+  });
 
-  const isLoading = isChatLoading || isModelsLoading;
+  const agentQuery = useQuery({
+    queryKey: ['weknora', 'agents'],
+    queryFn: listAgents,
+    staleTime: 60_000,
+  });
 
-  const handleResetToChatsList = useCallback((): void => {
-    if (path.includes(id)) {
-      resetToChatsListScreen();
+  const kbQuery = useQuery({
+    queryKey: ['weknora', 'knowledge-bases'],
+    queryFn: listKnowledgeBases,
+    staleTime: 60_000,
+  });
+
+  const agents = (agentQuery.data ?? []).filter(
+    (agent) => agent.id !== 'builtin-quick-answer' && agent.config.agent_mode !== 'quick-answer',
+  );
+  const knowledgeBases = kbQuery.data ?? [];
+  const selectedAgent =
+    agents.find((agent) => agent.id === selectedAgentId) ??
+    agents.find((agent) => agent.id === 'builtin-smart-reasoning') ??
+    agents[0];
+  const effectiveAgentId = selectedAgent?.id || 'builtin-smart-reasoning';
+  const isAgentUnbound = Boolean(selectedAgent && !selectedAgent.config.model_id);
+  const agentLabel = selectedAgent?.name || '智能推理';
+
+  useEffect(() => {
+    const sessionAgentId = sessionQuery.data?.last_request_state?.agent_id;
+
+    if (sessionAgentId && sessionAgentId !== 'builtin-quick-answer') {
+      setSelectedAgentId(sessionAgentId);
+      setDraftAgentId(sessionAgentId);
     }
-  }, [rootNavigation, path, id]);
+  }, [sessionQuery.data?.id]);
 
-  const renderTrigger = ({ onPress }: { onPress: () => void }): ReactElement => (
-    <AppPressable className='flex-row items-center max-w-full' onPress={onPress}>
-      <AppText numberOfLines={1} className='text-md-sm sm:text-md font-medium shrink'>
-        {modelName}
-      </AppText>
-      <Icon name='chevronDown' />
-    </AppPressable>
+  useEffect(() => {
+    if (!sessionId) {
+      return;
+    }
+
+    try {
+      const scopes = JSON.parse(appStorageService.weknoraKbScopes.get() || '{}') as Record<string, Array<string>>;
+      const scoped = Array.isArray(scopes[sessionId]) ? scopes[sessionId] : [];
+
+      setSelectedKbIds(scoped);
+      setDraftKbIds(scoped);
+    } catch {
+      setSelectedKbIds([]);
+      setDraftKbIds([]);
+    }
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!kbQuery.data) {
+      return;
+    }
+
+    const valid = new Set(kbQuery.data.map((knowledgeBase) => knowledgeBase.id));
+
+    setSelectedKbIds((current) => current.filter((id) => valid.has(id)));
+    setDraftKbIds((current) => current.filter((id) => valid.has(id)));
+  }, [kbQuery.data]);
+
+  useEffect(() => {
+    if (!messagesQuery.data || streamingRef.current) {
+      return;
+    }
+
+    setMessages(messagesQuery.data.map(toUiMessage));
+    setHasMore(messagesQuery.data.length >= 50);
+    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: false }));
+  }, [messagesQuery.data]);
+
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+      streamHandle.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (event) => setKeyboardHeight(event.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  const scrollToEnd = useCallback((): void => {
+    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+  }, []);
+
+  const loadOlder = useCallback(async (): Promise<void> => {
+    if (!sessionId || isLoadingOlder || !hasMore || streamingRef.current) {
+      return;
+    }
+
+    const oldest = messages.find((message) => message.createdAt)?.createdAt;
+
+    if (!oldest) {
+      return;
+    }
+
+    setIsLoadingOlder(true);
+
+    try {
+      const older = await loadMessages(sessionId, 50, oldest);
+      const olderUi = older.map(toUiMessage);
+      const byId = new Map([...olderUi, ...messages].map((message) => [message.id, message]));
+
+      setMessages([...byId.values()]);
+      setHasMore(older.length >= 50);
+    } catch (historyError) {
+      Alert.alert('加载失败', historyError instanceof Error ? historyError.message : '无法加载更早的消息');
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  }, [hasMore, isLoadingOlder, messages, sessionId]);
+
+  const handleDeleteMessage = useCallback(
+    (message: UiMessage): void => {
+      if (!sessionId || message.id.startsWith('local-') || message.isStreaming) {
+        return;
+      }
+
+      Alert.alert('删除消息', '确定删除这条消息？', [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '删除',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              try {
+                await deleteMessage(sessionId, message.id);
+                setMessages((current) => current.filter((item) => item.id !== message.id));
+                await queryClient.invalidateQueries({
+                  queryKey: ['weknora', 'messages', sessionId],
+                });
+              } catch (deleteError) {
+                Alert.alert('删除失败', deleteError instanceof Error ? deleteError.message : '无法删除消息');
+              }
+            })();
+          },
+        },
+      ]);
+    },
+    [queryClient, sessionId],
   );
 
-  return (
-    <AppScreen
-      className={cn(isOfflineMode && 'pt-20')}
-      noOutsideSpacing
-      header={
-        <AppHeader
-          title={
-            isLoading && !modelId ? (
-              translate('TEXT_LOADING')
-            ) : (
-              <View className='items-center max-w-full'>
-                {isTemporaryChat && (
-                  <View className='flex-row items-center gap-4'>
-                    <Icon name='eyeClosed' className='size-12 shrink-0 color-text-secondary' />
-                    <AppText className='text-xs-sm sm:text-xs text-text-secondary'>
-                      {translate('TEXT_TEMPORARY_CHAT')}
+  const handleSend = useCallback(
+    async (override?: string): Promise<void> => {
+      const query = (override ?? input).trim();
+
+      if (!query || streamingRef.current || !sessionId || isAgentUnbound) {
+        return;
+      }
+
+      Keyboard.dismiss();
+      setInput('');
+
+      const stamp = Date.now();
+      const userMessage: UiMessage = {
+        id: `local-user-${stamp}`,
+        role: 'user',
+        content: query,
+        references: [],
+      };
+      const assistantId = `local-assistant-${stamp}`;
+      const assistantMessage: UiMessage = {
+        id: assistantId,
+        role: 'assistant',
+        content: '',
+        references: [],
+        collaborationTasks: [],
+        isStreaming: true,
+      };
+
+      setMessages((current) => [...current, userMessage, assistantMessage]);
+      streamingRef.current = true;
+      setIsStreaming(true);
+      scrollToEnd();
+
+      const handle = startChatStream({
+        sessionId,
+        query,
+        agentId: effectiveAgentId,
+        knowledgeBaseIds: selectedKbIds,
+        onState: (state) => {
+          if (state.title) {
+            setTitle(state.title);
+          }
+
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === assistantId
+                ? {
+                    ...message,
+                    content: state.answer,
+                    references: state.references,
+                    progress: state.progress,
+                    collaborationTasks: state.collaborationTasks,
+                    isStreaming: state.status === 'streaming',
+                    error: state.error,
+                  }
+                : message,
+            ),
+          );
+          scrollToEnd();
+        },
+      });
+
+      streamHandle.current = handle;
+      const finalState = await handle.done;
+
+      if (!mountedRef.current) {
+        return;
+      }
+
+      streamingRef.current = false;
+      streamHandle.current = null;
+      setIsStreaming(false);
+
+      if (finalState.status === 'complete') {
+        await queryClient.invalidateQueries({ queryKey: ['weknora', 'sessions'] });
+        await queryClient.invalidateQueries({ queryKey: ['weknora', 'session', sessionId] });
+      }
+    },
+    [effectiveAgentId, input, isAgentUnbound, queryClient, scrollToEnd, selectedKbIds, sessionId],
+  );
+
+  const handleStop = useCallback(async (): Promise<void> => {
+    await streamHandle.current?.stop();
+    streamingRef.current = false;
+    setIsStreaming(false);
+  }, []);
+
+  useEffect(() => {
+    if (!initialQuery || initialQuerySentRef.current || !sessionId) {
+      return;
+    }
+
+    initialQuerySentRef.current = true;
+    void handleSend(initialQuery);
+  }, [handleSend, initialQuery, sessionId]);
+
+  const openCitation = useCallback((reference: WkReference): void => {
+    setSelectedCitation({
+      title: citationTitle(reference),
+      content: citationContent(reference),
+    });
+    requestAnimationFrame(() => citationSheetRef.current?.present());
+  }, []);
+
+  const closeCitation = useCallback((): void => {
+    citationSheetRef.current?.close();
+    setSelectedCitation(null);
+  }, []);
+
+  const openScope = useCallback((): void => {
+    setDraftAgentId(effectiveAgentId);
+    setDraftKbIds(selectedKbIds);
+    requestAnimationFrame(() => scopeSheetRef.current?.present());
+  }, [effectiveAgentId, selectedKbIds]);
+
+  const applyScope = useCallback((): void => {
+    setSelectedAgentId(draftAgentId);
+    setSelectedKbIds(draftKbIds);
+
+    if (sessionId) {
+      try {
+        const scopes = JSON.parse(appStorageService.weknoraKbScopes.get() || '{}') as Record<string, Array<string>>;
+        scopes[sessionId] = draftKbIds;
+        appStorageService.weknoraKbScopes.set(JSON.stringify(scopes));
+      } catch {
+        // Local scope persistence must not block applying the selection.
+      }
+    }
+
+    scopeSheetRef.current?.close();
+  }, [draftAgentId, draftKbIds, sessionId]);
+
+  const toggleKb = useCallback((id: string): void => {
+    setDraftKbIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }, []);
+
+  const handleCopy = useCallback(async (text: string): Promise<void> => {
+    await Clipboard.setStringAsync(text);
+    ToastService.showSuccess('已复制');
+  }, []);
+
+  const renderMessage = ({ item }: { item: UiMessage }): ReactElement => {
+    const isUser = item.role === 'user';
+    const documents = mergeReferences(item.references);
+
+    return (
+      <AppPressable
+        className={isUser ? 'items-end' : 'items-start'}
+        key={item.id}
+        onLongPress={() => handleDeleteMessage(item)}>
+        <View
+          className={
+            isUser
+              ? 'max-w-[88%] rounded-2xl bg-text-primary px-14 py-10'
+              : 'max-w-full rounded-2xl bg-background-secondary px-14 py-10'
+          }>
+          {isUser ? (
+            <AppText className='text-md-sm sm:text-md text-background-primary'>{item.content}</AppText>
+          ) : (
+            <AppMarkdownView isContentReady={!item.isStreaming}>
+              {formatAnswerWithCitations(item.content, item.references)}
+            </AppMarkdownView>
+          )}
+
+          {!isUser && item.collaborationTasks?.length ? (
+            <View className='gap-6 mb-8'>
+              {item.collaborationTasks.map((task) => (
+                <View key={task.id} className='px-8 py-6 rounded-lg bg-background-primary gap-2'>
+                  <View className='flex-row items-center justify-between'>
+                    <AppText className='text-xs font-medium'>{task.display_name || task.name}</AppText>
+                    <AppText className='text-[10px] text-text-secondary'>
+                      {collaborationStatusLabel(task.status)}
                     </AppText>
                   </View>
-                )}
-                <FullScreenSearchModal
-                  data={selectableModels}
-                  renderTrigger={renderTrigger}
-                  selectedItemId={modelId}
-                  onSelectItem={onSelectModel}
-                  searchPlaceholder={translate('TEXT_SELECT_A_MODEL')}
-                  refreshControl={<AppRefreshControl onRefresh={refetchModels} refreshing={isModelsRefetching} />}
-                />
-              </View>
-            )
-          }
-          onGoBack={handleGoBackPress}
-          accessoryRight={
-            <IconButton
+                  {task.progress?.tool_name ? (
+                    <AppText className='text-[10px] text-text-secondary'>正在调用 {task.progress.tool_name}</AppText>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {item.isStreaming ? (
+            <AppText numberOfLines={3} className='text-xs text-text-secondary mt-8'>
+              {formatAnswerWithCitations(item.progress || (item.content ? '' : '正在处理…'), item.references)}
+            </AppText>
+          ) : null}
+
+          {!isUser && item.content ? (
+            <AppPressable className='self-start mt-8 active:opacity-60' onPress={() => void handleCopy(item.content)}>
+              <AppText className='text-xs text-brand-primary'>复制</AppText>
+            </AppPressable>
+          ) : null}
+
+          {item.error ? <AppText className='text-sm text-red-500 mt-8'>{item.error}</AppText> : null}
+
+          {documents.length > 0 ? (
+            <View className='gap-4 mt-10'>
+              {documents.map((document, index) => (
+                <AppPressable
+                  key={document.key}
+                  className='px-8 py-6 rounded-lg bg-background-primary active:opacity-70'
+                  onPress={() => openCitation(document.references[0])}>
+                  <AppText numberOfLines={1} className='text-xs text-text-secondary'>
+                    [{index + 1}] {document.title}
+                  </AppText>
+                </AppPressable>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      </AppPressable>
+    );
+  };
+
+  const displayTitle = title || sessionQuery.data?.title || '聊天';
+
+  return (
+    <ScreenWrapper
+      safeAreaProps={{ edges: ['bottom'] }}
+      screenProps={{
+        scrollDisabled: true,
+        noOutsideSpacing: true,
+        header: (
+          <AppHeader
+            title={
+              <AppPressable className='flex-row items-center gap-4 max-w-full' onPress={openScope}>
+                <View className='items-center'>
+                  <AppText numberOfLines={1} className='text-md-sm sm:text-md font-medium'>
+                    {displayTitle}
+                  </AppText>
+                  <AppText numberOfLines={1} className='text-[10px] text-text-secondary'>
+                    {agentLabel}
+                  </AppText>
+                </View>
+                <Icon
+                  name='chevronDown'
+                  width={14}
+                  height={14} />
+              </AppPressable>
+            }
+            onGoBack={router.back}
+            accessoryRight={<IconButton
+              iconName='database'
               className='p-0'
-              iconName='moreDots'
-              isInactive={isOfflineMode}
-              // NOTE: Temporary chats are never persisted — none of the chat actions (pin, rename,
-              // clone, archive, delete, share, move-to-folder) are meaningful for one.
-              disabled={!chat || isTemporaryChat}
-              onPress={() => {
-                if (!chat || isTemporaryChat) return;
-                chatActionsSheetRef.current?.present(chat);
-              }}
+              onPress={openScope} />}
+          />
+        ),
+      }}>
+      <View className='flex-1' style={{ paddingBottom: keyboardHeight }}>
+        {messagesQuery.isLoading ? (
+          <AppSpinner isFullScreen />
+        ) : (
+          <FlatList
+            ref={listRef}
+            style={{ flex: 1 }}
+            data={messages}
+            keyExtractor={(message) => message.id}
+            renderItem={renderMessage}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 16, gap: 14 }}
+            keyboardShouldPersistTaps='handled'
+            maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+            ListHeaderComponent={
+              hasMore ? (
+                <AppButton
+                  text={isLoadingOlder ? '加载中…' : '加载更早'}
+                  variant='ghost'
+                  size='sm'
+                  isLoading={isLoadingOlder}
+                  onPress={loadOlder}
+                />
+              ) : null
+            }
+            ListEmptyComponent={
+              <View className='items-center pt-40 gap-8'>
+                <AppText className='text-md-sm sm:text-md text-text-secondary'>问点什么吧</AppText>
+                <AppText className='text-sm text-text-secondary'>回答会流式出现，引用可点开查看</AppText>
+              </View>
+            }
+          />
+        )}
+
+        {isAgentUnbound ? (
+          <AppText className='px-16 py-8 text-sm text-red-500'>
+            默认 Agent 未绑定模型，请先在 WeKnora 控制台配置 builtin-smart-reasoning 的 model_id。
+          </AppText>
+        ) : null}
+
+        <View className='flex-row items-end gap-8 px-12 py-8 bg-background-primary'>
+          <View className='flex-1'>
+            <AppTextInput
+              value={input}
+              onChangeText={setInput}
+              placeholder='输入问题…'
+              multiline
+              maxHeight={120}
+              className='max-h-[120px]'
+              onSubmitEditing={() => void handleSend()}
             />
-          }
-        />
-      }
-      scrollDisabled>
-      <NoConnectionBanner isVisible={isOfflineMode} />
-      <Chat
-        chatId={id}
-        isNewChat={!!isNewChat}
-        selectedModelId={modelId}
-        resetToChatsList={handleResetToChatsList} />
-      <ChatActionsMenuSheet
-        ref={chatActionsSheetRef}
-        goToChat={navigateToClonedChat}
-        isInChat />
-    </AppScreen>
+          </View>
+          {isStreaming ? (
+            <IconButton
+              iconName='stop'
+              className='p-8 mb-4'
+              onPress={handleStop} />
+          ) : (
+            <IconButton
+              iconName='arrowUp'
+              className='p-8 mb-4'
+              isInactive={!input.trim()}
+              disabled={isAgentUnbound}
+              onPress={() => void handleSend()}
+            />
+          )}
+        </View>
+      </View>
+
+      <AppBottomSheet
+        ref={scopeSheetRef}
+        onBackdropPress={() => scopeSheetRef.current?.close()}
+        content={
+          <View className='gap-12 pb-8'>
+            <AppText className='text-xs text-text-secondary'>Agent</AppText>
+            <ScrollView className='max-h-[220px]'>
+              {agents.map((agent) => (
+                <AppPressable
+                  key={agent.id}
+                  className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary mb-6 active:opacity-70'
+                  onPress={() => setDraftAgentId(agent.id)}>
+                  <View className='flex-1'>
+                    <AppText className='text-sm font-medium'>{agent.name}</AppText>
+                    <AppText className='text-[10px] text-text-secondary'>
+                      {agent.config.agent_mode || 'smart-reasoning'}
+                    </AppText>
+                  </View>
+                  <AppText className='text-brand-primary'>{draftAgentId === agent.id ? '✓' : ''}</AppText>
+                </AppPressable>
+              ))}
+            </ScrollView>
+
+            <AppText className='text-xs text-text-secondary'>知识库（不选 = 全部）</AppText>
+            <ScrollView className='max-h-[260px]'>
+              <AppPressable
+                className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary mb-6 active:opacity-70'
+                onPress={() => setDraftKbIds([])}>
+                <AppText className='text-sm font-medium'>全部知识库</AppText>
+                <AppText className='text-brand-primary'>{draftKbIds.length === 0 ? '✓' : ''}</AppText>
+              </AppPressable>
+
+              {knowledgeBases.map((knowledgeBase) => {
+                const selected = draftKbIds.includes(knowledgeBase.id);
+
+                return (
+                  <AppPressable
+                    key={knowledgeBase.id}
+                    className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary mb-6 active:opacity-70'
+                    onPress={() => toggleKb(knowledgeBase.id)}>
+                    <View className='flex-1'>
+                      <AppText className='text-sm font-medium'>{knowledgeBase.name}</AppText>
+                      {knowledgeBase.description ? (
+                        <AppText numberOfLines={1} className='text-[10px] text-text-secondary'>
+                          {knowledgeBase.description}
+                        </AppText>
+                      ) : null}
+                    </View>
+                    <AppText className='text-brand-primary'>{selected ? '✓' : ''}</AppText>
+                  </AppPressable>
+                );
+              })}
+
+              {!kbQuery.isLoading && knowledgeBases.length === 0 ? (
+                <AppText className='text-sm text-text-secondary px-12 py-10'>工作区还没有知识库</AppText>
+              ) : null}
+            </ScrollView>
+
+            <AppButton text='应用' onPress={applyScope} />
+          </View>
+        }
+      />
+
+      <AppBottomSheet
+        ref={citationSheetRef}
+        onBackdropPress={closeCitation}
+        content={
+          <View className='gap-12 pb-8'>
+            <AppText className='text-md-sm sm:text-md font-medium'>{selectedCitation?.title}</AppText>
+            <ScrollView className='max-h-[360px]'>
+              <AppText className='text-sm text-text-secondary'>{selectedCitation?.content}</AppText>
+            </ScrollView>
+            <AppButton
+              text='关闭'
+              variant='outline'
+              onPress={closeCitation} />
+          </View>
+        }
+      />
+    </ScreenWrapper>
   );
 }

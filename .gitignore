@@ -76,3 +76,16 @@ claude.local.md
 
 # Generated diagram WebView HTML (npm run diagrams:build)
 libs/mobile/shared/features/markdown-view/src/lib/components/diagram-renderer/renderer.html
+
+# Vendored WeKnora backend (services/weknora) local secrets/data
+/services/weknora/.env
+/services/weknora/.env.*
+!/services/weknora/.env.example
+!/services/weknora/.env.lite.example
+/services/weknora/.local-data/
+/services/weknora/frontend/node_modules/
+/services/weknora/docreader/.venv/
+/services/weknora/**/__pycache__/
+/services/weknora/WeKnora
+/services/weknora/WeKnora-lite
+/services/weknora/web/

@@ -64,7 +64,6 @@
     "expo-splash-screen": "~57.0.5",
     "expo-sqlite": "~57.0.4",
     "expo-status-bar": "~57.0.1",
-    "expo-store-review": "~57.0.1",
     "expo-updates": "~57.0.10",
     "html-entities": "^2.6.0",
     "i18n-js": "^4.5.1",
@@ -187,8 +186,11 @@
     "apps/*"
   ],
   "lint-staged": {
-    "*.{ts,tsx}": "tsc-files --noEmit types.d.ts",
-    "*.{ts,tsx,js,html,json,md}": "prettier --write",
-    "*.{ts,tsx,js}": "eslint --cache --fix"
+    "apps/**/*.{ts,tsx}": "tsc-files --noEmit types.d.ts",
+    "libs/**/*.{ts,tsx}": "tsc-files --noEmit types.d.ts",
+    "apps/**/*.{ts,tsx,js,html,json,md}": "prettier --write",
+    "libs/**/*.{ts,tsx,js,html,json,md}": "prettier --write",
+    "apps/**/*.{ts,tsx,js}": "eslint --cache --fix",
+    "libs/**/*.{ts,tsx,js}": "eslint --cache --fix"
   }
 }

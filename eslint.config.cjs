@@ -14,6 +14,7 @@ module.exports = [
       '**/*.cjs',
       '**/*.mjs',
       'apps/*/app.config.ts',
+      'services/weknora/**',
     ],
   },
   ...ronasitConfig,

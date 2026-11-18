@@ -1,0 +1,228 @@
+# 项目协作规范
+
+## 项目概述
+
+**WeKnora Mobile**：Open MobileUI 的 Android fork，Expo 57 + React Native 0.86 + Nx 20 单仓；数据层已替换为 WeKnora 0.9.x 的 REST + POST SSE，保留 Open MobileUI 的 UI 组件/主题/交互资产。
+
+> **README.md / CONTRIBUTING.md 是上游 Open WebUI 版本的文档，包含大量已废弃的 Open WebUI 功能与命令。本文档是当前 fork 的唯一事实源。** 不要因为 README 写了 Open WebUI / iOS / 多模型就照做。
+
+- **WeKnora 服务端在本仓库 `services/weknora/`**（0.9.0 运行子集，独立 Go/Vue/Python 工程）。改后端先读 `services/weknora/AGENTS.md`，在后端目录执行命令，不要混用根 Nx/npm。
+
+## 项目结构与模块组织
+
+```
+apps/mobile/app/                     Expo Router 路由
+  (auth)/                            登录（WeKnora 邮箱密码）
+  (main)/(tabs)/chat.tsx             问答 Tab：新会话页
+  (main)/(tabs)/knowledge.tsx        知识库 Tab：KB 列表
+  (main)/chat/[id].tsx               聊天详情（Tab 外，全屏）
+  (main)/chat/list.tsx               历史会话（Tab 外，从问答 header 进入）
+  (main)/knowledge/[id].tsx          KB 详情：文档/上传/预览/搜索
+  (main)/settings.tsx                账号/服务器/知识库管理/退出
+libs/shared/data-access/weknora/     新 WeKnora 数据层（本文档重点）
+  src/auth.ts sessions.ts messages.ts chat.ts references.ts
+  src/sse/parser.ts reducer.ts       SSE 解析与纯状态机
+  src/documents.ts kb.ts search.ts   KB/文档/搜索
+  src/secure-store.ts http.ts state.ts
+libs/shared/data-access/api/         旧 Open WebUI 数据层，保留但新页面不用
+libs/mobile/*                        UI kit、主题、markdown、auth/chat 旧 feature
+apps/mobile/tools/gradle/aliyun.init.gradle  Maven 阿里云镜像（应纳入版本控制）
+apps/mobile/android/                 Expo prebuild 产物（.gitignore 忽略）
+services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（独立工程）
+  cmd/ internal/ frontend/ docreader/ migrations/ config/ docker/
+  go.mod Makefile docker-compose.yml
+```
+
+- 顶层导航只有两个真实 Tab：**问答 / 知识库**。聊天详情、KB 详情、设置都在 Tab 外 Stack，避免 Tab 栏压输入框和引用弹层。
+- 新页面放在对应 `(tabs)` 或 Stack 路由；不要把所有功能塞进设置页。
+- **新增 Nx lib 必须同步**：`tsconfig.base.json` 的 paths、`project.json`（含 `test` target）、`tsconfig.json`/`tsconfig.lib.json`/`tsconfig.spec.json`、`eslint.config.cjs`、`src/index.ts`。只建目录不注册，import 会解析不到。
+
+## 构建、测试与开发命令
+
+| 命令 | 用途 |
+| --- | --- |
+| `npm install` | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted` |
+| `npx nx test shared/data-access/weknora --runInBand` | **首选验证**：WeKnora 数据层 25 条单测 |
+| `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit` | 数据层类型检查 |
+| `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生） |
+| `cd apps/mobile && npx expo prebuild -p android --clean --no-install` | 重新生成 `apps/mobile/android`；会删除该目录 |
+| `cd services/weknora && go build ./cmd/server` | 编译 WeKnora 后端（本机首选门禁） |
+| `cd services/weknora && go test ./<包> -count=1` | 后端测试；Windows 本机 `gojieba` cgo 会崩，测试放 Linux/CI |
+| `cd services/weknora/frontend && npm ci && npm run build` | 管理前端构建（独立锁文件） |
+| `docker compose -f services/weknora/docker-compose.yml up -d` | 启动本地 WeKnora 依赖（先按 `.env.example` 建 `.env`） |
+
+### Android release 构建（本机验证过的链路）
+
+```bash
+cd apps/mobile/android
+export JAVA_HOME="D:/software/jdk-21.0.12.1+1"
+export ANDROID_HOME="D:/Android/Sdk"
+test -f ../tools/gradle/aliyun.init.gradle
+
+# 本机 gradle wrapper 下载 services.gradle.org 会超时；优先使用已下载的 9.3.1 发行版
+GRADLE_BIN=$(find "$HOME/.gradle/wrapper/dists/gradle-9.3.1-bin" \
+  -path '*/gradle-9.3.1/bin/gradle' | head -1)
+SENTRY_DISABLE_AUTO_UPLOAD=true "$GRADLE_BIN" assembleRelease \
+  -I ../tools/gradle/aliyun.init.gradle --no-daemon
+```
+
+- 产物：`apps/mobile/android/app/build/outputs/apk/release/app-release.apk`。
+- **必须设置 `SENTRY_DISABLE_AUTO_UPLOAD=true`**，否则没有 Sentry token 时 `SentryUpload` 任务会让构建失败。
+- 当前 release 使用 **debug keystore**（`app/build.gradle` 的 `signingConfigs.debug`），仅用于真机联调，不能当正式发布包。
+- 不要在没有确认的情况下改 release keystore / 上架配置。
+- `prebuild --clean` 会删 `android/`，所以 Maven 镜像脚本放 `apps/mobile/tools/gradle/`（受版本控制），不要只放 `android/`。
+
+### 真机联调
+
+```bash
+adb devices
+adb install -r -d apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的 WeKnora
+```
+
+- 手机与 PC 同局域网时，App 服务器地址填 PC 当前局域网 IP（不要写死固定 IP）。
+- App 默认 `http://localhost:8080`；登录页可改。
+- 真机验证必须读 `logcat`；`UIManagerHelper` soft exception 是已知的 RN Modal 问题，当前应保持为 0；`UiAutomation` 的 FATAL 来自 uiautomator 工具进程，不是 App 崩溃。
+
+## 常见改动怎么做
+
+- **新增 WeKnora API**：在 `libs/shared/data-access/weknora/src/<域>.ts` 加函数 → 在 `src/index.ts` 导出 → 加 colocated `.spec.ts`（如涉及纯逻辑）→ 跑首选测试。不要在页面里直接 `fetch`。
+- **新增页面**：`apps/mobile/app/(main)/...`；顶层功能进 `(tabs)`，详情页留在 `(main)` Stack。路由文件名即路径，详情页不要在 Tab 内，否则 Tab 栏会压住输入框/底部弹层。
+- **改 WeKnora 服务端**：进入 `services/weknora`，按该目录的 `AGENTS.md`；不要从根目录跑 Go/Vue 命令，也不要把后端加入 Nx/npm workspace。RBAC、迁移、检索流水线的约束见嵌套规范。
+- **新增 Agent/KB 选择**：复用 `AppBottomSheet` + `AppButton`/`AppPressable`；KB 选择按 session 存 `appStorageService.weknoraKbScopes`，请求时传 `knowledge_base_ids`。
+- **新增引用来源**：改 `references.ts` 的 `referencesFromToolResult`/`referencesFromAgentSteps`；实时流与历史消息共用同一套逻辑。
+- **新增 SSE 事件**：改 `sse/parser.ts`（如需）与 `sse/reducer.ts`，补 `reducer.spec.ts`；不要在 UI 里解析帧。
+- **文件上传**：必须用 `expo-file-system` 的 `File`，`form.append('file', new File(uri), name)`；不要用 RN 的 `{uri,name,type}`（Expo 全局 fetch 会报 `Unsupported FormDataPart implementation`）。
+- **新建 KB 的模型**：`listModels('Embedding')` 会在客户端再过滤 `type === 'Embedding'`；服务端 `?type=` 不可靠，别删这个过滤。
+- **快速问答**：已从移动端 UI 砍掉。Agent 列表过滤 `builtin-quick-answer` 和 `agent_mode === 'quick-answer'`；默认/回退 `builtin-smart-reasoning`。不要重新加回新建会话页。
+
+## 禁区
+
+- 不要改 `libs/shared/data-access/api/**` 来适配 WeKnora；那是旧 Open WebUI 数据层，新页面只用 `data-access/weknora`。需要旧代码时先确认调用方。
+- 不要把 `services/weknora` 加入根 npm workspaces 或 Nx 项目图；它有自己的 `go.mod`、`frontend/package-lock.json` 和 Python 工程。根 tsc/eslint/prettier/lint-staged 已排除该目录。
+- 不要提交 `services/weknora/.env`、`.local-data`、`frontend/node_modules`、`docreader/.venv` 或 Docker 数据卷；只提交 `.env.example`。
+- 不要把 JWT/refresh token 放 MMKV 或硬编码；只走 `expo-secure-store`（`secure-store.ts`）。
+- 不要把模型 API Key 放进 App；模型配置在 WeKnora 服务端。
+- 不要用 RN `Modal` 做引用详情/会话操作/知识库操作；使用 `AppBottomSheet`。RN Modal 会触发 `Fabric View [-1] does not have SurfaceId` soft exception。
+- 不要在聊天页恢复 `ScreenWrapper isKeyboardAvoiding` 或 `KeyboardAvoidingView` 作为键盘方案；实测无效。当前方案是监听 `keyboardDidShow/Hide` 给内容加 `paddingBottom: keyboardHeight`，并开启 `tabBarHideOnKeyboard`。
+- 不要用 `EventSource`；聊天是 POST SSE，必须用 `expo/fetch`（`sse/transport` 已在 `chat.ts` 封装）。
+- 不要把 `resource://` 等私有 scheme 直接上屏；文档预览已走 `requestBase64`，引用正文里的图片代理尚未完整实现，遇到时先补 `ProtectedFileService`，不要直接渲染原始 URL。
+- 不要提交 `android/`、`renderer.html`、`.env*`、keystore；`android/` 和生成文件已在 `.gitignore`。
+- 不要因为 `npx tsc -p apps/mobile/tsconfig.app.json` 报 `markdown-it-math/no-default-renderer` 就大改 moduleResolution；这是仓库既有基线问题，不属于新代码回归。
+- 不要在未确认时做 `git push`、发版、删库/删数据、改正式签名。
+
+## Agent 自主决策与复用约定
+
+- 默认选型：Android-only；Expo Router；现有 UI kit/主题/`AppBottomSheet`；WeKnora 直连（不做 BFF）；默认 Agent 智能推理；不新增录音 Tab，等真实录音流程再上。
+- 目录落点：数据层进 `libs/shared/data-access/weknora`；页面进 `apps/mobile/app`；共享 UI 进 `libs/mobile/shared/ui`。优先复用现有组件/工具，不重复造轮子。
+- 授权边界：缺凭证、不可逆操作（push/删库/发版/扣费/改正式签名）停下确认；其余按最低成本可复用方案直接做，不逐段请示。
+- 接任务先补齐五件套：背景、交付物、不做边界、约束、验收。遇到“优化下/完善下”先翻译成可测量标准再开工。
+
+## 最短验证闭环
+
+**首选**：
+
+```bash
+npx nx test shared/data-access/weknora --runInBand
+```
+
+当前 4 个 suite / 25 条测试，必须全绿。涉及 UI/原生时再追加：
+
+```bash
+cd apps/mobile
+npx expo export --platform android --output-dir ../../dist/weknora-export
+# 或按上面的 Gradle 命令构建 release APK，再 adb install 真机验证
+```
+
+Expo 命令必须在 `apps/mobile` 下执行；在仓库根跑会命中根 `babel.config.json` / 不存在的 `App` 入口而失败。
+
+**后端改动**单独验证：
+
+```bash
+cd services/weknora
+go build ./cmd/server
+# Linux/CI 再跑：go test ./<改动包> -count=1
+```
+
+Windows 本机 `go test ./docs ./internal/router` 会在 `internal/types` 初始化 `gojieba` 时 cgo 崩溃（原始 WeKnora 同样复现）；没有 Linux/Docker 环境时只报编译通过，不要声称测试通过。
+
+单测通过不等于 UI/真机通过；没有设备时明确报告“未做真机验证”，不要用构建成功代替。
+
+## 任务执行与报告约定
+
+- 复杂任务先定位根因/明确方案再拆分；≤3 文件局部改动直接改并验证。步骤 ≥3 用 todo 跟踪，一次一个 in_progress，完成立即标 completed。
+- 交付报告按“改了什么 → 验证命令与结果 → 已知限制”写；不得用“应该/大概/看起来”代替证据。
+- 真机问题优先看 `adb logcat`、`uiautomator dump`、截图；定位不到就停手质疑假设，不要连续试错。
+- 临时验证数据（测试会话/KB/文档）在 ledger 记录；未经用户说“入库”不要写素材库。
+
+## 编码风格与命名约定
+
+- TypeScript strict；单引号、分号、2 空格；ESLint + Prettier（`npm run format` 会 `prettier --write` + `eslint --fix`）。
+- 路由文件用 kebab-case；React 组件 PascalCase；数据层函数 camelCase。
+- WeKnora wire payload 是 snake_case（`knowledge_base_id`、`response_type`），类型定义处已用 `eslint-disable @typescript-eslint/naming-convention`；不要为了命名规则改 wire 字段。
+- 库内用 named export；`app/**` 页面用 default export（Expo Router 要求）。
+
+## 测试指南
+
+- WeKnora 数据层用 Jest + ts-jest，spec 与源码同目录：`*.spec.ts`；纯函数（SSE parser/reducer、citations、references）必须有测试。
+- 测试命令：`npx nx test shared/data-access/weknora --runInBand`。`--runInBand` 是本机稳定跑法。
+- 不要给 UI 页面造大量 mock 来“证明”通过；UI 用 Metro export + 真机/截图验证。
+- 当前仓库没有可依赖的移动端 UI 测试套件；`npx nx test mobile` 不要当作主门禁。
+
+## 提交与 PR 规范
+
+- 仓库是 upstream fork；当前工作区包含未提交的 fork 改动，不要直接 push 到上游分支。
+- 遵循全局 Git 规则：显式路径 `git add`，不 `git add -A`；每个验证通过的小目标单独提交；默认不 push。
+- 本仓库的 `.agents/`（方案/ledger）是本地工作记录，不要混入产品代码提交。
+
+## 架构概览与关键机制
+
+### 认证
+
+- `weknoraAuth$` 是 App 唯一登录态；`app/index.tsx` 等 `useRootNavigationState()` 就绪后再 reset，避免“navigation object hasn't been initialized”。
+- token 在 `expo-secure-store`；刷新是单飞 Promise，成功后**先写 refresh 再写 access**；刷新响应里的 access + refresh 必须一起保存（旋转语义）。
+- `hydrateAuth` 有 6 秒上限；服务端不可达时落到登录页，不卡 splash。
+- `request` 默认 15 秒超时；401 自动刷新并重试一次。旧 `authState$`/MMKV token 仍存在但新根导航不再使用。
+
+### 聊天 SSE
+
+- `startChatStream`：`POST /api/v1/agent-chat/:session_id`（智能推理/自定义 Agent）或 `/knowledge-chat/:session_id`（普通 RAG）；体含 `agent_enabled`、`agent_id`、`knowledge_base_ids`、`disable_title`。
+- 帧格式 `event: message` + `data: <json>`；`response_type` 包括 `agent_query`、`answer`、`thinking`、`progress`、`references`、`session_title`、`tool_call`、`tool_result`、`collaboration_status`、`complete`、`stop`、`error`、`heartbeat`。
+- `data.event_id` 是 answer 段 key；`data.replace` 覆盖该段，`progress` 同 key 覆盖；error 是终态，后续 complete 不覆盖。
+- 断线重连用 `GET /sessions/continue-stream/:session_id?message_id=`，从 offset 0 重放；重放前必须清空本地段。
+- 停止 = abort + `POST /sessions/:id/stop {message_id}`；两者都要。
+- 引用：`tool_result` 的 `search_knowledge`/`search_results` 与 `read_document` 数据 → `referencesFromToolResult`；历史消息从 `agent_steps.tool_calls[].result.data` 回填；内联 `<kb .../>` 转 `[n](citation-<id>)`。
+- Agent 模式可能触发 `spawn_agent`/`wait_agent`，UI 用 `collaboration_status.tasks` 显示子任务卡片；不要把它当成普通 answer 文本。
+
+### WeKnora 服务端
+
+- 后端不在本仓库；本地开发服务默认 `http://localhost:8080`，API 前缀 `/api/v1`。
+- `builtin-smart-reasoning` 必须同时绑定 KnowledgeQA chat 模型和 Rerank 模型；缺 rerank 时服务端会报 `rerank model is not configured`。这是服务端配置，不是 App 能修的。
+- App 不保存模型 API Key；模型由服务端 `/api/v1/models` 配置，客户端只读模型列表。
+- dev 测试数据（M0 测试库/测试会话）不属于产品初始化，清理前确认引用验证是否还需要。
+
+### 知识库
+
+- KB 列表/详情/上传/轮询/预览/搜索都在 `data-access/weknora`；不要在页面里拼 URL。
+- 上传后每 3 秒轮询 `parse_status`，终态停止；`pending/processing/finalizing` 才算活动。
+- 文档删除要乐观移除 + 1.2 秒后刷新，否则立即 refetch 可能读到旧行。
+- 预览走 `requestBase64` → WebView；文字/图片可用，PDF 暂只提示不支持。
+- `hybrid-search` 是 KB 内原始召回；问答走 Agent 的 `search_knowledge`，两者不要混。
+
+### 导航/UI
+
+- 首页 reset 到 `(tabs)/chat`（新会话）；发送才 `createSession`，用 `initialQuery` 自动发一次，避免空会话。
+- 历史列表 header 必须有返回：`router.replace('/chat')`；否则 Tab 外 Stack 会死胡同。
+- Tab 页 `ScreenWrapper` 不重复 top safe-area；键盘靠手动 `keyboardHeight` padding + `tabBarHideOnKeyboard`。
+- 新会话的 KB 选择只在右上角数据库图标；不要放回输入框上方。
+
+## 安全与配置说明
+
+- 环境变量只列名，不写值：`EXPO_PUBLIC_WEKNORA_API_URL`、`EXPO_PUBLIC_APP_ID`、`EXPO_PUBLIC_APP_NAME`、`EXPO_PUBLIC_APP_SLUG`、`EXPO_PUBLIC_APP_SCHEME`、`EXPO_PUBLIC_APP_ENV`、`SENTRY_DSN`；旧 Supabase 变量仅为兼容保留。
+- 模型 API Key 只存在 WeKnora 服务端；App 只持有用户 JWT。
+- 构建开关：`SENTRY_DISABLE_AUTO_UPLOAD=true`（本机无 Sentry token）。
+- 不要读取/提交 `.env`、`.env.local`；模板见 `apps/mobile/.env.template`。
+
+## 文档维护约定（常驻，不删除）
+
+当本文档缺失/过时导致你走弯路时，在任务收尾顺手更新对应章节，只改受影响的最小范围。公共接口、命令、目录约定变化必须同步更新；一次性的会话经验不写入，只收下次还会踩的坑。

@@ -26,6 +26,7 @@ export const navigationConfig = {
   },
   main: {
     root: groups.main,
+    tabs: '(tabs)',
     settings: 'settings',
     chat: {
       index: prefixes.chat,

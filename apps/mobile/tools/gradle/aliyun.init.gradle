@@ -1,0 +1,41 @@
+// Local build workaround: dl.google.com / repo.maven.apache.org are unreachable
+// from this network, so rewrite those Maven repository URLs to Aliyun mirrors.
+def redirect = { repo ->
+    if (!(repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository)) {
+        return
+    }
+    def u = repo.url.toString()
+    if (u.contains('repo.maven.apache.org') || u.contains('repo1.maven.org')) {
+        repo.url = new URI('https://maven.aliyun.com/repository/public')
+    } else if (u.contains('dl.google.com') || u.contains('maven.google.com')) {
+        repo.url = new URI('https://maven.aliyun.com/repository/google')
+    }
+}
+
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
+        maven { url = uri('https://maven.aliyun.com/repository/public') }
+        maven { url = uri('https://maven.aliyun.com/repository/google') }
+        gradlePluginPortal()
+    }
+}
+
+gradle.beforeProject { project ->
+    project.repositories.all { redirect(it) }
+    project.buildscript.repositories.all { redirect(it) }
+    project.repositories {
+        maven { url = uri('https://maven.aliyun.com/repository/google') }
+        maven { url = uri('https://maven.aliyun.com/repository/public') }
+    }
+    project.buildscript.repositories {
+        maven { url = uri('https://maven.aliyun.com/repository/google') }
+        maven { url = uri('https://maven.aliyun.com/repository/public') }
+        maven { url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
+    }
+}
+
+gradle.afterProject { project ->
+    project.repositories.all { redirect(it) }
+    project.buildscript.repositories.all { redirect(it) }
+}

@@ -1,0 +1,2 @@
+# Vendored WeKnora backend has its own Go/Vue/Python toolchain.
+services/weknora

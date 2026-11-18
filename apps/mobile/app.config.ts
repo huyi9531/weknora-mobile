@@ -8,7 +8,7 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
   const projectId = process.env.EXPO_PUBLIC_PROJECT_ID;
   const appEnv = new AppEnv((process.env.EXPO_PUBLIC_APP_ENV as AppEnvName) || 'development');
 
-  const appId = process.env.EXPO_PUBLIC_APP_ID;
+  const appId = process.env.EXPO_PUBLIC_APP_ID || 'com.weknora.mobile';
   const iosAppStoreId = process.env.EXPO_PUBLIC_IOS_APP_STORE_ID;
   const playStoreAppId = process.env.EXPO_PUBLIC_PLAY_STORE_APP_ID || appId;
 
@@ -26,9 +26,9 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return {
-    name: process.env.EXPO_PUBLIC_APP_NAME as string,
-    slug: process.env.EXPO_PUBLIC_APP_SLUG as string,
-    scheme: process.env.EXPO_PUBLIC_APP_SCHEME as string,
+    name: process.env.EXPO_PUBLIC_APP_NAME || 'WeKnora',
+    slug: process.env.EXPO_PUBLIC_APP_SLUG || 'weknora-mobile',
+    scheme: process.env.EXPO_PUBLIC_APP_SCHEME || 'weknora',
     owner: process.env.EXPO_PUBLIC_APP_OWNER as string,
     version: '1.19.1',
     userInterfaceStyle: 'automatic',
@@ -64,6 +64,7 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
     },
     android: {
       package: appId,
+      softwareKeyboardLayoutMode: 'resize',
       playStoreUrl: `https://play.google.com/store/apps/details?id=${playStoreAppId}`,
       versionCode: appEnv.select({
         default: 15,
@@ -88,6 +89,7 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
         },
       ],
       'expo-asset',
+      'expo-secure-store',
       [
         'expo-splash-screen',
         {

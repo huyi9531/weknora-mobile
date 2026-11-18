@@ -11,6 +11,8 @@ export const storage = new MMKV({
 class AppStorageService {
   public token = new StorageItem('token', storage);
   public apiUrl = new StorageItem('apiUrl', storage);
+  public weknoraApiUrl = new StorageItem('weknoraApiUrl', storage);
+  public weknoraKbScopes = new StorageItem('weknoraKbScopes', storage);
   public locale = new StorageItem('locale', storage);
   public markdownRenderer = new StorageItem('markdownRenderer', storage);
   public hapticFeedback = new StorageItem('hapticFeedback', storage);

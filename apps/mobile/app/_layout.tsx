@@ -2,23 +2,19 @@ import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useSelector } from '@legendapp/state/react';
 import { DiagramRenderer } from '@open-webui-react-native/mobile/shared/features/markdown-view';
 import { ToastProvider } from '@open-webui-react-native/mobile/shared/features/toast';
-import { useLogout } from '@open-webui-react-native/mobile/shared/features/use-logout';
 import { colors, fonts, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import { StatusBar, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { navigationConfig } from '@open-webui-react-native/mobile/shared/utils/navigation';
 import { beforeBreadcrumb } from '@open-webui-react-native/shared/data-access/api-client';
 import { appState$ } from '@open-webui-react-native/shared/data-access/app-state';
-import { authState$ } from '@open-webui-react-native/shared/data-access/auth';
 import {
   queryPersister,
   persistStorageConfig,
 } from '@open-webui-react-native/shared/data-access/persist-query-storage';
 import { queryClient } from '@open-webui-react-native/shared/data-access/query-client';
-import { useSocket } from '@open-webui-react-native/shared/data-access/websocket';
-import { useNetworkConnection } from '@open-webui-react-native/shared/features/network';
+import { hydrateAuth, weknoraAuth$ } from '@open-webui-react-native/shared/data-access/weknora';
 import { constants, LanguageCode } from '@open-webui-react-native/shared/utils/config';
 import { setupReactotron } from '@open-webui-react-native/shared/utils/reactotron';
-import { supabaseService } from '@open-webui-react-native/shared/utils/supabase-service';
 import { i18n, setLanguage } from '@ronas-it/react-native-common-modules/i18n';
 import * as Sentry from '@sentry/react-native';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
@@ -121,8 +117,7 @@ Object.entries({ en, ru, es, pt, fr, de, zh, ja, ro }).forEach(([locale, plurali
 
 const useLanguage = setLanguage(translations, constants.defaultLocale);
 
-setupReactotron('open-web-ui');
-supabaseService.init();
+setupReactotron('weknora-mobile');
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
@@ -133,12 +128,9 @@ export const unstable_settings = {
 };
 
 function App(): ReactElement | null {
-  const { logout } = useLogout();
-  const { isOfflineMode } = useNetworkConnection();
   const { isDarkColorScheme } = useColorScheme();
 
-  const isAuthenticated = useSelector(authState$.isAuthenticated);
-  const isUnauthorized = useSelector(authState$.isUnauthorized);
+  const isAuthenticated = useSelector(weknoraAuth$.isAuthenticated);
 
   const baseTheme = isDarkColorScheme ? DarkTheme : DefaultTheme;
   const navigationTheme = {
@@ -149,17 +141,10 @@ function App(): ReactElement | null {
     },
   };
 
-  useSocket({ isAuthenticated, isOfflineMode });
-
   useEffect(() => {
     appState$.init();
+    hydrateAuth();
   }, []);
-
-  useEffect(() => {
-    if (isUnauthorized && !isOfflineMode) {
-      logout();
-    }
-  }, [isUnauthorized, isOfflineMode]);
 
   return (
     <ThemeProvider value={navigationTheme}>

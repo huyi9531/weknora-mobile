@@ -1,0 +1,233 @@
+import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
+import {
+  AppBottomSheet,
+  AppButton,
+  AppHeader,
+  AppPressable,
+  AppSpinner,
+  AppText,
+  BottomSheetTextInput,
+  IconButton,
+  View,
+} from '@open-webui-react-native/mobile/shared/ui/ui-kit';
+import {
+  createKnowledgeBase,
+  deleteKnowledgeBase,
+  listKnowledgeBases,
+  listModels,
+  toggleKnowledgeBasePin,
+  type WkKnowledgeBase,
+} from '@open-webui-react-native/shared/data-access/weknora';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import { ReactElement, useRef, useState } from 'react';
+import { Alert, FlatList, RefreshControl } from 'react-native';
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+
+export default function KnowledgeListScreen(): ReactElement {
+  const queryClient = useQueryClient();
+  const createSheetRef = useRef<BottomSheetModal>(null);
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [embeddingModelId, setEmbeddingModelId] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
+  const [error, setError] = useState('');
+
+  const knowledgeBasesQuery = useQuery({
+    queryKey: ['weknora', 'knowledge-bases'],
+    queryFn: listKnowledgeBases,
+  });
+
+  const modelsQuery = useQuery({
+    queryKey: ['weknora', 'models', 'Embedding'],
+    queryFn: () => listModels('Embedding'),
+    enabled: isSheetOpen,
+  });
+
+  const models = modelsQuery.data ?? [];
+  const selectedModelId = embeddingModelId || models[0]?.id || '';
+
+  const openCreate = (): void => {
+    setName('');
+    setDescription('');
+    setEmbeddingModelId('');
+    setError('');
+    setIsSheetOpen(true);
+    requestAnimationFrame(() => createSheetRef.current?.present());
+  };
+
+  const closeCreate = (): void => {
+    createSheetRef.current?.close();
+    setIsSheetOpen(false);
+  };
+
+  const handleCreate = async (): Promise<void> => {
+    const trimmedName = name.trim();
+
+    if (!trimmedName || !selectedModelId) {
+      setError(!trimmedName ? '请填写知识库名称' : '工作区没有 embedding 模型，请先去 Web 控制台配置');
+
+      return;
+    }
+
+    setIsCreating(true);
+    setError('');
+
+    try {
+      await createKnowledgeBase({
+        name: trimmedName,
+        description: description.trim(),
+        embeddingModelId: selectedModelId,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-bases'] });
+      closeCreate();
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : '创建知识库失败');
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const showActions = (knowledgeBase: WkKnowledgeBase): void => {
+    Alert.alert(knowledgeBase.name, '选择操作', [
+      {
+        text: knowledgeBase.is_pinned ? '取消置顶' : '置顶',
+        onPress: () => {
+          void (async () => {
+            try {
+              await toggleKnowledgeBasePin(knowledgeBase.id);
+              await queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-bases'] });
+            } catch (pinError) {
+              Alert.alert('操作失败', pinError instanceof Error ? pinError.message : '无法切换置顶');
+            }
+          })();
+        },
+      },
+      {
+        text: '删除',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await deleteKnowledgeBase(knowledgeBase.id);
+              await queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-bases'] });
+            } catch (deleteError) {
+              Alert.alert('删除失败', deleteError instanceof Error ? deleteError.message : '无法删除知识库');
+            }
+          })();
+        },
+      },
+      { text: '取消', style: 'cancel' },
+    ]);
+  };
+
+  const renderItem = ({ item }: { item: WkKnowledgeBase }): ReactElement => (
+    <AppPressable
+      className='px-16 py-14 rounded-2xl bg-background-secondary active:opacity-70'
+      onPress={() => router.push(`/knowledge/${item.id}`)}
+      onLongPress={() => showActions(item)}>
+      <AppText className='text-md-sm sm:text-md font-medium'>
+        {item.is_pinned ? '[置顶] ' : ''}
+        {item.name}
+      </AppText>
+      {item.description ? (
+        <AppText numberOfLines={2} className='text-xs text-text-secondary mt-4'>
+          {item.description}
+        </AppText>
+      ) : null}
+      <AppText className='text-xs text-text-secondary mt-6'>
+        {item.knowledge_count ?? 0} 篇文档
+        {item.is_processing ? ' · 解析中' : ''}
+      </AppText>
+    </AppPressable>
+  );
+
+  return (
+    <ScreenWrapper safeAreaProps={{ edges: [] }} screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
+      <View className='flex-1'>
+        <AppHeader
+          title='知识库'
+          accessoryLeft={<IconButton
+            iconName='settings'
+            className='p-0'
+            onPress={() => router.push('/settings')} />}
+          accessoryRight={<IconButton
+            iconName='plusInCircle'
+            className='p-0'
+            onPress={openCreate} />}
+        />
+
+        {knowledgeBasesQuery.isLoading ? (
+          <AppSpinner isFullScreen />
+        ) : (
+          <FlatList
+            data={knowledgeBasesQuery.data ?? []}
+            keyExtractor={(item) => item.id}
+            renderItem={renderItem}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 8 }}
+            refreshControl={
+              <RefreshControl refreshing={knowledgeBasesQuery.isRefetching} onRefresh={knowledgeBasesQuery.refetch} />
+            }
+            ListEmptyComponent={
+              <View className='items-center pt-40 gap-8'>
+                <AppText className='text-md-sm sm:text-md text-text-secondary'>还没有知识库</AppText>
+                <AppText className='text-sm text-text-secondary'>点右上角 + 创建</AppText>
+              </View>
+            }
+          />
+        )}
+      </View>
+
+      <AppBottomSheet
+        ref={createSheetRef}
+        onBackdropPress={closeCreate}
+        content={
+          <View className='gap-12 pb-8'>
+            <AppText className='text-md-sm sm:text-md font-medium'>新建知识库</AppText>
+            <AppText className='text-xs text-text-secondary'>名称</AppText>
+            <BottomSheetTextInput
+              value={name}
+              onChangeText={setName}
+              placeholder='例如：产品手册'
+              autoFocus />
+            <AppText className='text-xs text-text-secondary'>描述（可选）</AppText>
+            <BottomSheetTextInput
+              value={description}
+              onChangeText={setDescription}
+              placeholder='这个知识库放什么' />
+
+            <AppText className='text-xs text-text-secondary'>Embedding 模型</AppText>
+            {modelsQuery.isLoading ? (
+              <AppSpinner />
+            ) : models.length === 0 ? (
+              <AppText className='text-sm text-red-500'>
+                工作区没有 embedding 模型，请先去 WeKnora Web 控制台配置。
+              </AppText>
+            ) : (
+              models.map((model) => (
+                <AppPressable
+                  key={model.id}
+                  className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
+                  onPress={() => setEmbeddingModelId(model.id)}>
+                  <AppText className='text-sm'>{model.name}</AppText>
+                  <AppText className='text-brand-primary'>{selectedModelId === model.id ? '✓' : ''}</AppText>
+                </AppPressable>
+              ))
+            )}
+
+            {error ? <AppText className='text-sm text-red-500'>{error}</AppText> : null}
+
+            <AppButton
+              text='创建'
+              isLoading={isCreating}
+              disabled={!selectedModelId}
+              onPress={handleCreate} />
+          </View>
+        }
+      />
+
+      <AppText className='text-[10px] text-text-tertiary text-center pb-4'>WeKnora</AppText>
+    </ScreenWrapper>
+  );
+}

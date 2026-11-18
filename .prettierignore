@@ -6,3 +6,6 @@
 **/actions.ts
 **/epics.ts
 **/selectors.ts
+
+# Vendored WeKnora backend
+/services/weknora

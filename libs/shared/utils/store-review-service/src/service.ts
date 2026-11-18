@@ -1,28 +1,12 @@
-import { storeUrl, hasAction, requestReview } from 'expo-store-review';
-import { Linking, Platform } from 'react-native';
-
+// NOTE: Store review is disabled in this build so the app does not depend on
+// Google Play Core (which shows a blocking error dialog when Play is absent).
 class StoreReviewService {
   public async openStoreReview(): Promise<void> {
-    const isAndroid = Platform.OS === 'android';
-    const url = storeUrl();
-
-    const canOpenUrl = url && (await Linking.canOpenURL(url));
-
-    if (canOpenUrl) {
-      await Linking.openURL(`${url}${isAndroid ? '&showAllReviews=true' : `?action=write-review`}`);
-    }
+    return Promise.resolve();
   }
 
   public async requestStoreReview(): Promise<boolean> {
-    const isAvailable = await hasAction();
-
-    if (isAvailable) {
-      await requestReview();
-
-      return true;
-    } else {
-      return false;
-    }
+    return false;
   }
 }
 

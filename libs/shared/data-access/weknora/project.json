@@ -1,0 +1,16 @@
+{
+  "name": "shared/data-access/weknora",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/shared/data-access/weknora/src",
+  "projectType": "library",
+  "tags": ["app:shared", "scope:shared", "type:data-access"],
+  "targets": {
+    "test": {
+      "executor": "@nx/jest:jest",
+      "outputs": ["{workspaceRoot}/coverage/{projectRoot}"],
+      "options": {
+        "jestConfig": "libs/shared/data-access/weknora/jest.config.ts"
+      }
+    }
+  }
+}

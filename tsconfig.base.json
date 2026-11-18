@@ -270,6 +270,7 @@
       ],
       "@open-webui-react-native/shared/data-access/query-client": ["libs/shared/data-access/query-client/src/index.ts"],
       "@open-webui-react-native/shared/data-access/storage": ["libs/shared/data-access/storage/src/index.ts"],
+      "@open-webui-react-native/shared/data-access/weknora": ["libs/shared/data-access/weknora/src/index.ts"],
       "@open-webui-react-native/shared/data-access/websocket": ["libs/shared/data-access/websocket/src/index.ts"],
       "@open-webui-react-native/shared/features/chat-sync": ["libs/shared/features/chat-sync/src/index.ts"],
       "@open-webui-react-native/shared/features/get-chat-as-text": [

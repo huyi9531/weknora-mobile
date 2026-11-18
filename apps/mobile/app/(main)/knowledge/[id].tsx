@@ -1,0 +1,649 @@
+import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
+import {
+  AppBottomSheet,
+  AppButton,
+  AppHeader,
+  AppPressable,
+  AppSpinner,
+  AppText,
+  AppTextInput,
+  BottomSheetTextInput,
+  IconButton,
+  View,
+} from '@open-webui-react-native/mobile/shared/ui/ui-kit';
+import {
+  cancelDocumentParse,
+  createManualDocument,
+  createUrlDocument,
+  deleteDocument,
+  deleteKnowledgeBase,
+  getKnowledgeBase,
+  hybridSearch,
+  listDocuments,
+  previewDocument,
+  reparseDocument,
+  toggleKnowledgeBasePin,
+  updateKnowledgeBase,
+  uploadDocumentFile,
+  type WkKnowledgeDocument,
+  type WkSearchResult,
+} from '@open-webui-react-native/shared/data-access/weknora';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { decode } from 'base64-arraybuffer';
+import * as DocumentPicker from 'expo-document-picker';
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { ReactElement, useCallback, useRef, useState } from 'react';
+import { Alert, FlatList, RefreshControl } from 'react-native';
+import { WebView } from 'react-native-webview';
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+
+const ACTIVE_STATUSES = new Set(['pending', 'processing', 'finalizing']);
+
+const escapeHtml = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const parseStatusLabel = (status: string): string => {
+  switch (status) {
+    case 'pending':
+      return '排队中';
+    case 'processing':
+      return '解析中';
+    case 'finalizing':
+      return '收尾中';
+    case 'completed':
+      return '已完成';
+    case 'failed':
+      return '失败';
+    case 'deleting':
+      return '删除中';
+    case 'cancelled':
+      return '已取消';
+    default:
+      return status;
+  }
+};
+
+export default function KnowledgeDetailScreen(): ReactElement {
+  const params = useLocalSearchParams<{ id: string }>();
+  const knowledgeBaseId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const queryClient = useQueryClient();
+  const addSheetRef = useRef<BottomSheetModal>(null);
+  const composeSheetRef = useRef<BottomSheetModal>(null);
+  const actionsSheetRef = useRef<BottomSheetModal>(null);
+  const editSheetRef = useRef<BottomSheetModal>(null);
+  const previewSheetRef = useRef<BottomSheetModal>(null);
+
+  const [composeMode, setComposeMode] = useState<'manual' | 'url' | null>(null);
+  const [docTitle, setDocTitle] = useState('');
+  const [docContent, setDocContent] = useState('');
+  const [docUrl, setDocUrl] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [previewDoc, setPreviewDoc] = useState<WkKnowledgeDocument | null>(null);
+  const [previewData, setPreviewData] = useState<{ contentType: string; base64: string } | null>(null);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+
+  const knowledgeBaseQuery = useQuery({
+    queryKey: ['weknora', 'knowledge-base', knowledgeBaseId],
+    queryFn: () => getKnowledgeBase(knowledgeBaseId),
+    enabled: Boolean(knowledgeBaseId),
+  });
+
+  const documentsQuery = useQuery({
+    queryKey: ['weknora', 'documents', knowledgeBaseId],
+    queryFn: () => listDocuments(knowledgeBaseId, 1, 50),
+    enabled: Boolean(knowledgeBaseId),
+    refetchInterval: (query) => {
+      const items = query.state.data?.items ?? [];
+
+      return items.some((item) => ACTIVE_STATUSES.has(item.parse_status)) ? 3000 : false;
+    },
+  });
+
+  const refreshDocuments = useCallback(async (): Promise<void> => {
+    await queryClient.invalidateQueries({
+      queryKey: ['weknora', 'documents', knowledgeBaseId],
+    });
+  }, [knowledgeBaseId, queryClient]);
+
+  const searchResultsQuery = useQuery({
+    queryKey: ['weknora', 'kb-search', knowledgeBaseId, searchQuery],
+    queryFn: () => hybridSearch(knowledgeBaseId, searchQuery),
+    enabled: Boolean(knowledgeBaseId && searchQuery),
+  });
+
+  const openAddSheet = (): void => {
+    requestAnimationFrame(() => addSheetRef.current?.present());
+  };
+
+  const openCompose = (mode: 'manual' | 'url'): void => {
+    setComposeMode(mode);
+    setDocTitle('');
+    setDocContent('');
+    setDocUrl('');
+    addSheetRef.current?.close();
+    requestAnimationFrame(() => composeSheetRef.current?.present());
+  };
+
+  const closeCompose = (): void => {
+    composeSheetRef.current?.close();
+    setComposeMode(null);
+  };
+
+  const openActions = (): void => {
+    setEditName(knowledgeBaseQuery.data?.name || '');
+    setEditDescription(knowledgeBaseQuery.data?.description || '');
+    requestAnimationFrame(() => actionsSheetRef.current?.present());
+  };
+
+  const openEdit = (): void => {
+    actionsSheetRef.current?.close();
+    requestAnimationFrame(() => editSheetRef.current?.present());
+  };
+
+  const togglePin = async (): Promise<void> => {
+    try {
+      await toggleKnowledgeBasePin(knowledgeBaseId);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-base', knowledgeBaseId] }),
+        queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-bases'] }),
+      ]);
+      actionsSheetRef.current?.close();
+    } catch (pinError) {
+      Alert.alert('操作失败', pinError instanceof Error ? pinError.message : '无法切换置顶');
+    }
+  };
+
+  const saveEdit = async (): Promise<void> => {
+    const name = editName.trim();
+
+    if (!name) {
+      Alert.alert('缺少名称', '知识库名称不能为空');
+
+      return;
+    }
+
+    setIsSaving(true);
+
+    try {
+      await updateKnowledgeBase(knowledgeBaseId, {
+        name,
+        description: editDescription.trim(),
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-base', knowledgeBaseId] }),
+        queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-bases'] }),
+      ]);
+      editSheetRef.current?.close();
+    } catch (saveError) {
+      Alert.alert('保存失败', saveError instanceof Error ? saveError.message : '无法更新知识库');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const deleteKnowledgeBaseWithConfirm = (): void => {
+    Alert.alert('删除知识库', '确定删除这个知识库及其全部文档？', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '删除',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await deleteKnowledgeBase(knowledgeBaseId);
+              await queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-bases'] });
+              actionsSheetRef.current?.close();
+              router.back();
+            } catch (deleteError) {
+              Alert.alert('删除失败', deleteError instanceof Error ? deleteError.message : '无法删除知识库');
+            }
+          })();
+        },
+      },
+    ]);
+  };
+
+  const handlePickFile = async (): Promise<void> => {
+    addSheetRef.current?.close();
+
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        copyToCacheDirectory: true,
+      });
+
+      if (result.canceled || !result.assets[0]) {
+        return;
+      }
+
+      const asset = result.assets[0];
+      await uploadDocumentFile(knowledgeBaseId, {
+        uri: asset.uri,
+        name: asset.name,
+        mimeType: asset.mimeType,
+      });
+      await refreshDocuments();
+    } catch (uploadError) {
+      Alert.alert('上传失败', uploadError instanceof Error ? uploadError.message : '无法上传文件');
+    }
+  };
+
+  const handleSubmit = async (): Promise<void> => {
+    const title = docTitle.trim();
+
+    if (composeMode === 'manual' && (!title || !docContent.trim())) {
+      Alert.alert('缺少内容', '请填写标题和正文');
+
+      return;
+    }
+
+    if (composeMode === 'url' && !docUrl.trim()) {
+      Alert.alert('缺少链接', '请填写 URL');
+
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      if (composeMode === 'manual') {
+        await createManualDocument(knowledgeBaseId, title, docContent.trim());
+      } else if (composeMode === 'url') {
+        await createUrlDocument(knowledgeBaseId, docUrl.trim(), title);
+      }
+
+      await refreshDocuments();
+      closeCompose();
+    } catch (submitError) {
+      Alert.alert('添加失败', submitError instanceof Error ? submitError.message : '无法添加文档');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const showDocumentActions = (document: WkKnowledgeDocument): void => {
+    Alert.alert(document.title || document.file_name || '文档', '选择操作', [
+      {
+        text: '重解析',
+        onPress: () => {
+          void (async () => {
+            try {
+              await reparseDocument(document.id);
+              await refreshDocuments();
+            } catch (reparseError) {
+              Alert.alert('重解析失败', reparseError instanceof Error ? reparseError.message : '操作失败');
+            }
+          })();
+        },
+      },
+      {
+        text: '删除',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await deleteDocument(document.id);
+              queryClient.setQueryData<{ items: Array<WkKnowledgeDocument>; total: number }>(
+                ['weknora', 'documents', knowledgeBaseId],
+                (current) =>
+                  current
+                    ? {
+                        ...current,
+                        items: current.items.filter((item) => item.id !== document.id),
+                        total: Math.max(0, current.total - 1),
+                      }
+                    : current,
+              );
+              // The list endpoint can briefly return the just-deleted row;
+              // keep the optimistic removal and refresh after the write settles.
+              setTimeout(() => {
+                void refreshDocuments();
+              }, 1200);
+            } catch (deleteError) {
+              Alert.alert('删除失败', deleteError instanceof Error ? deleteError.message : '无法删除文档');
+            }
+          })();
+        },
+      },
+      { text: '取消', style: 'cancel' },
+    ]);
+  };
+
+  const cancelParse = async (document: WkKnowledgeDocument): Promise<void> => {
+    try {
+      await cancelDocumentParse(document.id);
+      await refreshDocuments();
+    } catch (cancelError) {
+      Alert.alert('取消失败', cancelError instanceof Error ? cancelError.message : '无法取消解析');
+    }
+  };
+
+  const openPreview = (document: WkKnowledgeDocument): void => {
+    setPreviewDoc(document);
+    setPreviewData(null);
+    setIsPreviewLoading(true);
+    requestAnimationFrame(() => previewSheetRef.current?.present());
+
+    void (async () => {
+      try {
+        const data = await previewDocument(document.id);
+        setPreviewData(data);
+      } catch (previewError) {
+        Alert.alert('预览失败', previewError instanceof Error ? previewError.message : '无法加载预览');
+      } finally {
+        setIsPreviewLoading(false);
+      }
+    })();
+  };
+
+  const closePreview = (): void => {
+    previewSheetRef.current?.close();
+    setPreviewDoc(null);
+    setPreviewData(null);
+  };
+
+  const renderPreview = (): ReactElement => {
+    if (isPreviewLoading) {
+      return <AppSpinner className='py-40' />;
+    }
+
+    if (!previewData) {
+      return <AppText className='text-sm text-text-secondary py-20'>没有可预览的内容</AppText>;
+    }
+
+    const { contentType, base64 } = previewData;
+
+    if (contentType.startsWith('image/')) {
+      return (
+        <WebView source={{ uri: `data:${contentType};base64,${base64}` }} style={{ height: 420, borderRadius: 12 }} />
+      );
+    }
+
+    if (contentType.startsWith('text/') || contentType.includes('json')) {
+      const text = new TextDecoder().decode(decode(base64));
+      const html = contentType.includes('html')
+        ? text
+        : `<html><body style="padding:16px;font-family:sans-serif;font-size:14px;line-height:1.6"><pre style="white-space:pre-wrap;word-break:break-word">${escapeHtml(text)}</pre></body></html>`;
+
+      return <WebView source={{ html }} style={{ height: 420, borderRadius: 12 }} />;
+    }
+
+    return (
+      <AppText className='text-sm text-text-secondary py-20'>当前版本暂不支持内嵌预览 {contentType} 文件。</AppText>
+    );
+  };
+
+  const renderDocument = ({ item }: { item: WkKnowledgeDocument }): ReactElement => (
+    <AppPressable
+      className='px-16 py-14 rounded-2xl bg-background-secondary active:opacity-70'
+      onPress={() => openPreview(item)}
+      onLongPress={() => showDocumentActions(item)}>
+      <View className='flex-row items-start justify-between gap-8'>
+        <View className='flex-1'>
+          <AppText className='text-md-sm sm:text-md font-medium' numberOfLines={1}>
+            {item.title || item.file_name || '未命名文档'}
+          </AppText>
+          <AppText numberOfLines={1} className='text-xs text-text-secondary mt-4'>
+            {item.file_name || item.type || '文档'}
+            {item.file_size ? ` · ${(item.file_size / 1024 / 1024).toFixed(1)}MB` : ''}
+          </AppText>
+        </View>
+        <AppText className={item.parse_status === 'failed' ? 'text-xs text-red-500' : 'text-xs text-text-secondary'}>
+          {parseStatusLabel(item.parse_status)}
+        </AppText>
+      </View>
+
+      {item.error_message ? (
+        <AppText numberOfLines={2} className='text-xs text-red-500 mt-6'>
+          {item.error_message}
+        </AppText>
+      ) : null}
+
+      {ACTIVE_STATUSES.has(item.parse_status) ? (
+        <AppPressable className='self-start mt-6' onPress={() => void cancelParse(item)}>
+          <AppText className='text-xs text-brand-primary'>取消解析</AppText>
+        </AppPressable>
+      ) : null}
+    </AppPressable>
+  );
+
+  const renderSearchResult = ({ item }: { item: WkSearchResult }): ReactElement => (
+    <View className='px-16 py-14 rounded-2xl bg-background-secondary gap-6'>
+      <View className='flex-row items-start justify-between gap-8'>
+        <AppText className='text-md-sm sm:text-md font-medium flex-1' numberOfLines={1}>
+          {item.knowledge_title || '文档'}
+        </AppText>
+        <AppText className='text-[10px] text-text-secondary'>
+          {item.match_type === 1 ? '关键词' : '语义'}
+          {typeof item.score === 'number' ? ` · ${item.score.toFixed(3)}` : ''}
+        </AppText>
+      </View>
+      <AppText numberOfLines={5} className='text-sm text-text-secondary'>
+        {item.content || '（没有正文）'}
+      </AppText>
+    </View>
+  );
+
+  return (
+    <ScreenWrapper safeAreaProps={{ edges: ['bottom'] }} screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
+      <View className='flex-1'>
+        <AppHeader
+          title={knowledgeBaseQuery.data?.name || '知识库'}
+          onGoBack={router.back}
+          accessoryRight={
+            <View className='flex-row gap-8'>
+              <IconButton
+                iconName='moreDots'
+                className='p-0'
+                onPress={openActions} />
+              <IconButton
+                iconName='plusInCircle'
+                className='p-0'
+                onPress={openAddSheet} />
+            </View>
+          }
+        />
+
+        <View className='px-16 pb-8 flex-row gap-8'>
+          <View className='flex-1'>
+            <AppTextInput
+              value={searchText}
+              onChangeText={setSearchText}
+              placeholder='在知识库内搜索'
+              returnKeyType='search'
+              onSubmitEditing={() => setSearchQuery(searchText.trim())}
+            />
+          </View>
+          {searchQuery ? (
+            <AppButton
+              text='清除'
+              variant='ghost'
+              size='sm'
+              onPress={() => {
+                setSearchText('');
+                setSearchQuery('');
+              }}
+            />
+          ) : null}
+        </View>
+
+        {searchQuery ? (
+          <FlatList
+            style={{ flex: 1 }}
+            data={searchResultsQuery.data ?? []}
+            keyExtractor={(item) => item.id}
+            renderItem={renderSearchResult}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 8 }}
+            refreshControl={
+              <RefreshControl refreshing={searchResultsQuery.isRefetching} onRefresh={searchResultsQuery.refetch} />
+            }
+            ListEmptyComponent={
+              searchResultsQuery.isLoading ? (
+                <AppSpinner className='pt-40' />
+              ) : (
+                <View className='items-center pt-40 gap-8'>
+                  <AppText className='text-md-sm sm:text-md text-text-secondary'>没有匹配结果</AppText>
+                  <AppText className='text-sm text-text-secondary'>换个关键词试试</AppText>
+                </View>
+              )
+            }
+          />
+        ) : documentsQuery.isLoading ? (
+          <AppSpinner isFullScreen />
+        ) : (
+          <FlatList
+            style={{ flex: 1 }}
+            data={documentsQuery.data?.items ?? []}
+            keyExtractor={(item) => item.id}
+            renderItem={renderDocument}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 8 }}
+            refreshControl={
+              <RefreshControl refreshing={documentsQuery.isRefetching} onRefresh={documentsQuery.refetch} />
+            }
+            ListEmptyComponent={
+              <View className='items-center pt-40 gap-8'>
+                <AppText className='text-md-sm sm:text-md text-text-secondary'>还没有文档</AppText>
+                <AppText className='text-sm text-text-secondary'>点右上角 + 上传文件或添加文本</AppText>
+              </View>
+            }
+          />
+        )}
+      </View>
+
+      <AppBottomSheet
+        ref={addSheetRef}
+        onBackdropPress={() => addSheetRef.current?.close()}
+        content={
+          <View className='gap-8 pb-8'>
+            <AppText className='text-md-sm sm:text-md font-medium'>添加文档</AppText>
+            <AppButton text='上传文件' onPress={() => void handlePickFile()} />
+            <AppButton
+              text='手动文本'
+              variant='outline'
+              onPress={() => openCompose('manual')} />
+            <AppButton
+              text='从 URL 导入'
+              variant='outline'
+              onPress={() => openCompose('url')} />
+          </View>
+        }
+      />
+
+      <AppBottomSheet
+        ref={composeSheetRef}
+        onBackdropPress={closeCompose}
+        content={
+          <View className='gap-12 pb-8'>
+            <AppText className='text-md-sm sm:text-md font-medium'>
+              {composeMode === 'manual' ? '手动文本' : '从 URL 导入'}
+            </AppText>
+            <AppText className='text-xs text-text-secondary'>标题</AppText>
+            <BottomSheetTextInput
+              value={docTitle}
+              onChangeText={setDocTitle}
+              placeholder='文档标题' />
+
+            {composeMode === 'manual' ? (
+              <React.Fragment>
+                <AppText className='text-xs text-text-secondary'>正文（Markdown）</AppText>
+                <BottomSheetTextInput
+                  value={docContent}
+                  onChangeText={setDocContent}
+                  placeholder='粘贴或输入正文'
+                  multiline
+                  className='min-h-[160px]'
+                />
+              </React.Fragment>
+            ) : (
+              <React.Fragment>
+                <AppText className='text-xs text-text-secondary'>URL</AppText>
+                <BottomSheetTextInput
+                  value={docUrl}
+                  onChangeText={setDocUrl}
+                  placeholder='https://example.com/page'
+                  autoCapitalize='none'
+                  autoCorrect={false}
+                  keyboardType='url'
+                />
+              </React.Fragment>
+            )}
+
+            <AppButton
+              text='添加'
+              isLoading={isSubmitting}
+              onPress={handleSubmit} />
+          </View>
+        }
+      />
+
+      <AppBottomSheet
+        ref={actionsSheetRef}
+        onBackdropPress={() => actionsSheetRef.current?.close()}
+        content={
+          <View className='gap-8 pb-8'>
+            <AppText className='text-md-sm sm:text-md font-medium'>知识库操作</AppText>
+            <AppButton
+              text={knowledgeBaseQuery.data?.is_pinned ? '取消置顶' : '置顶'}
+              variant='outline'
+              onPress={togglePin}
+            />
+            <AppButton
+              text='编辑信息'
+              variant='outline'
+              onPress={openEdit} />
+            <AppButton
+              text='删除知识库'
+              variant='outline'
+              onPress={deleteKnowledgeBaseWithConfirm} />
+          </View>
+        }
+      />
+
+      <AppBottomSheet
+        ref={editSheetRef}
+        onBackdropPress={() => editSheetRef.current?.close()}
+        content={
+          <View className='gap-12 pb-8'>
+            <AppText className='text-md-sm sm:text-md font-medium'>编辑知识库</AppText>
+            <AppText className='text-xs text-text-secondary'>名称</AppText>
+            <BottomSheetTextInput
+              value={editName}
+              onChangeText={setEditName}
+              placeholder='知识库名称' />
+            <AppText className='text-xs text-text-secondary'>描述</AppText>
+            <BottomSheetTextInput
+              value={editDescription}
+              onChangeText={setEditDescription}
+              placeholder='知识库描述' />
+            <AppButton
+              text='保存'
+              isLoading={isSaving}
+              onPress={saveEdit} />
+          </View>
+        }
+      />
+
+      <AppBottomSheet
+        ref={previewSheetRef}
+        onBackdropPress={closePreview}
+        content={
+          <View className='gap-12 pb-8'>
+            <AppText className='text-md-sm sm:text-md font-medium' numberOfLines={1}>
+              {previewDoc?.title || previewDoc?.file_name || '文档预览'}
+            </AppText>
+            {renderPreview()}
+            <AppButton
+              text='关闭'
+              variant='outline'
+              onPress={closePreview} />
+          </View>
+        }
+      />
+    </ScreenWrapper>
+  );
+}

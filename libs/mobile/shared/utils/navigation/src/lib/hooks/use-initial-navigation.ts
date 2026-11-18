@@ -13,14 +13,11 @@ export const useInitialNavigation = (): { resetToCreateChatScreen: () => void; r
           state: {
             routes: [
               {
-                name: navigationConfig.main.chat.index,
+                name: navigationConfig.main.tabs,
                 state: {
                   routes: [
                     {
-                      name: navigationConfig.main.chat.list,
-                    },
-                    {
-                      name: navigationConfig.main.chat.create,
+                      name: navigationConfig.main.chat.index,
                     },
                   ],
                 },
