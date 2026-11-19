@@ -140,7 +140,7 @@ export default function PNoteTestScreen(): ReactElement {
   };
 
   const transferFirst = (): void => {
-    const first = fileList[0];
+    const first = fileList[fileList.length - 1];
 
     if (!first || typeof first.name !== 'string') {
       log('no file');
@@ -204,7 +204,7 @@ export default function PNoteTestScreen(): ReactElement {
             variant='outline'
             onPress={listFiles} />
           <AppButton
-            text='传第一个'
+            text='传最新'
             size='sm'
             variant='outline'
             disabled={!fileList.length}

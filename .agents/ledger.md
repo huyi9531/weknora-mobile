@@ -47,3 +47,4 @@
 - 2026-11-19 最终真机复测：安装 release APK 后录 2 秒 m4a（0.4MB），标题生成为 `录音-2026-11-19-131525.m4a`，上传后 parse completed；此前的 1.0MB 真实环境录音已转写并命中搜索 — 测试录音均已删除，M0 测试库保留 ASR 配置。
 - 2026-11-19 PNote 录音卡 native spike 跑通：本地 Expo module 包 `pnote_20260313081243.aar`，扫描到 `CB08 / D1:A1:D6:00:00:01`，连接、文件列表、4.3KB `.opus` 文件传输均成功；SDK 文件是 40 字节裸 Opus 帧，测试屏用 Ogg Opus 封装后 ffprobe 可读，上传 KB 成功。当前卡片里的 2 秒测试音频无有效语音（DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT`），需要用户录一句真实语音再复测 ASR。
 - 2026-11-19 ASR 客户端把 `SUCCESS_WITH_NO_VALID_FRAGMENT` 视为空转写而非任务失败，避免无语音录音卡在 processing；PNote AAR 需要 `org.xutils` 与本地 Maven repo，已加 Expo config plugin 保证 `prebuild --clean` 不丢配置。
+- 2026-11-19 PNote 全链路真机成功：用户在录音卡录 15 秒语音 → 蓝牙同步 30KB 原始 Opus → native 封装 Ogg → 上传 KB → paraformer-v2 转写 `1 2 3 4 5 6 7 8 9 10，这是录音卡测试，请把这句话转成文字。` → 知识库搜索命中；测试文档已删除，测试会话已删除。

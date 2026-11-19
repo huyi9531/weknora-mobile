@@ -236,12 +236,25 @@ class PNoteModule : Module(), DeviceDataListener {
     // temporary .opus stream.
     try {
       val event = JSONObject(data)
-      if (event.optString("cmd") == "5") {
-        val payload = event.optJSONObject("data")
-        when (payload?.optInt("record_file_state", -1)) {
-          0 -> finishTransfer(true)
-          1, 2, 3 -> finishTransfer(false, "record_file_state=${payload.optInt("record_file_state")}")
-          else -> Unit
+      when (event.optString("cmd")) {
+        "5" -> {
+          val payload = event.optJSONObject("data")
+          when (payload?.optInt("record_file_state", -1)) {
+            0 -> finishTransfer(true)
+            1, 2, 3 -> finishTransfer(false, "record_file_state=${payload.optInt("record_file_state")}")
+            else -> Unit
+          }
+        }
+        "8" -> {
+          // The physical record button is a request; the device only starts
+          // after the app acknowledges it.
+          when (event.optJSONObject("data")?.optInt("event", -1)) {
+            1 -> PNote.startBtnBackRecord()
+            3 -> PNote.stopBtnBackRecord()
+            5 -> PNote.pauseBtnBackRecord()
+            7 -> PNote.continueBtnBackRecord()
+            else -> Unit
+          }
         }
       }
     } catch (_: Exception) {
