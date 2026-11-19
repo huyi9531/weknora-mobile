@@ -221,6 +221,7 @@ go build ./cmd/server
 
 - 首页 reset 到 `(tabs)/chat`（新会话）；发送才 `createSession`，用 `initialQuery` 自动发一次，避免空会话。
 - 历史列表 header 必须有返回：`router.replace('/chat')`；否则 Tab 外 Stack 会死胡同。
+- 新会话发送后用 `replace` 进聊天详情，栈内没有上一页；详情返回按钮必须 `router.canGoBack() ? back() : replace('/chat')`，不能直接 `router.back()`。
 - Tab 页 `ScreenWrapper` 不重复 top safe-area；键盘靠手动 `keyboardHeight` padding + `tabBarHideOnKeyboard`。
 - 新会话的 KB 选择只在右上角数据库图标；不要放回输入框上方。
 

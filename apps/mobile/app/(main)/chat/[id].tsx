@@ -505,6 +505,16 @@ export default function ChatScreen(): ReactElement {
 
   const displayTitle = title || sessionQuery.data?.title || '聊天';
 
+  const handleGoBack = useCallback((): void => {
+    if (router.canGoBack()) {
+      router.back();
+
+      return;
+    }
+
+    router.replace('/chat');
+  }, []);
+
   return (
     <ScreenWrapper
       safeAreaProps={{ edges: ['bottom'] }}
@@ -529,7 +539,7 @@ export default function ChatScreen(): ReactElement {
                   height={14} />
               </AppPressable>
             }
-            onGoBack={router.back}
+            onGoBack={handleGoBack}
             accessoryRight={<IconButton
               iconName='database'
               className='p-0'
