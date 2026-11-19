@@ -1,4 +1,5 @@
 import { AppMarkdownView } from '@open-webui-react-native/mobile/shared/features/markdown-view';
+import { PNoteImportContent } from '@open-webui-react-native/mobile/shared/features/pnote';
 import { useAudioRecorder } from '@open-webui-react-native/mobile/shared/features/use-audio-recorder';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import {
@@ -93,7 +94,9 @@ export default function KnowledgeDetailScreen(): ReactElement {
   const editSheetRef = useRef<BottomSheetModal>(null);
   const previewSheetRef = useRef<BottomSheetModal>(null);
   const recordingSheetRef = useRef<BottomSheetModal>(null);
+  const pnoteSheetRef = useRef<BottomSheetModal>(null);
   const recordingSessionRef = useRef(0);
+  const [pnoteSession, setPnoteSession] = useState(0);
 
   const { startRecording: startAudioRecording, stopRecording: stopAudioRecording } = useAudioRecorder();
   const stopRecordingRef = useRef(stopAudioRecording);
@@ -332,6 +335,35 @@ export default function KnowledgeDetailScreen(): ReactElement {
     } finally {
       setIsUploadingRecording(false);
     }
+  };
+
+  const closePNoteImport = (): void => {
+    const session = pnoteSession;
+    pnoteSheetRef.current?.close();
+    setTimeout(() => {
+      setPnoteSession((current) => (current === session ? 0 : current));
+    }, 300);
+  };
+
+  const openPNoteImport = (): void => {
+    const knowledgeBase = knowledgeBaseQuery.data;
+
+    if (!knowledgeBase?.asr_config?.enabled || !knowledgeBase.asr_config.model_id) {
+      addSheetRef.current?.close();
+      Alert.alert('未开启语音识别', '请先在知识库设置里选择 ASR 模型，才能把录音卡文件转写入库。', [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '去设置',
+          onPress: () => setTimeout(openEdit, 250),
+        },
+      ]);
+
+      return;
+    }
+
+    addSheetRef.current?.close();
+    setPnoteSession((current) => current + 1);
+    setTimeout(() => pnoteSheetRef.current?.present(), 250);
   };
 
   const cancelRecording = async (): Promise<void> => {
@@ -683,6 +715,10 @@ export default function KnowledgeDetailScreen(): ReactElement {
                 iconName='microphone'
                 onPress={() => void openRecording()} />
               <ActionSheetItem
+                title='录音卡导入'
+                iconName='headphones'
+                onPress={openPNoteImport} />
+              <ActionSheetItem
                 title='上传文件'
                 iconName='uploadFile'
                 onPress={() => void handlePickFile()} />
@@ -702,6 +738,30 @@ export default function KnowledgeDetailScreen(): ReactElement {
               onPress={() => addSheetRef.current?.close()}
             />
           </View>
+        }
+      />
+
+      <AppBottomSheet
+        ref={pnoteSheetRef}
+        onBackdropPress={closePNoteImport}
+        content={
+          pnoteSession > 0 ? (
+            <PNoteImportContent
+              key={pnoteSession}
+              knowledgeBaseId={knowledgeBaseId}
+              asrEnabled={Boolean(
+                knowledgeBaseQuery.data?.asr_config?.enabled && knowledgeBaseQuery.data?.asr_config?.model_id,
+              )}
+              onClose={closePNoteImport}
+              onImported={refreshDocuments}
+              onOpenAsrSettings={() => {
+                closePNoteImport();
+                setTimeout(openEdit, 350);
+              }}
+            />
+          ) : (
+            <View />
+          )
         }
       />
 

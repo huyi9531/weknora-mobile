@@ -18,10 +18,12 @@ object OpusOgg {
   fun convert(input: File, output: File): Boolean {
     return try {
       val raw = input.readBytes()
-      if (raw.isEmpty()) {
+      // A partial packet means the BLE stream ended mid-frame. Uploading a
+      // truncated Opus packet would produce an undecodable file.
+      if (raw.isEmpty() || raw.size % FRAME_BYTES != 0) {
         return false
       }
-      val count = (raw.size + FRAME_BYTES - 1) / FRAME_BYTES
+      val count = raw.size / FRAME_BYTES
       val serial = Random().nextInt()
       var sequence = 0
       FileOutputStream(output).use { out ->

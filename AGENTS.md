@@ -43,6 +43,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
 | `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 25 条单测                       |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡事件/文件名解析 10 条单测                              |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
@@ -124,9 +125,10 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的 
 
 ```bash
 npx nx test shared/data-access/weknora --runInBand
+npx nx test mobile-shared-features-pnote --runInBand
 ```
 
-当前 4 个 suite / 25 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡解析 10 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -213,12 +215,16 @@ go build ./cmd/server
 
 ### 录音卡（PNote）
 
-- Android 录音卡 SDK 在 `apps/mobile/modules/pnote/`：AAR 放在 `android/libs/com/wind/pnote/...`（本地 Maven repo），JS 入口为 `modules/pnote/index.ts`。`apps/mobile/tools/plugins/withPnoteRepo.js` 负责把这些 repo 注入 `android/build.gradle`，否则 `prebuild --clean` 后 app 解析不到 AAR。
-- `apps/mobile/package.json` 的 `expo.autolinking.nativeModulesDir` 指向 `./modules`；原生模块通过 Expo `requireNativeModule('PNote')` 暴露。
-- 当前只做文件同步，不做 BLE 实时音频流。SDK 文件数据是 40 字节裸 Opus 帧；native module 在传输完成后用 Ogg Opus 封装，JS 只上传最终 `.ogg`，不在 App 里转写。
-- 扫描/连接需要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位权限）；连接后调用 `syncTime`/`sendAppShowState`。
-- 测试入口 `(main)/pnote-test.tsx` 是 spike 页面，不是最终 UI；设置页的“录音卡测试”入口在正式收口时移除。
-- 当前卡片自带测试音频可能没有语音，DashScope 会返回 `SUCCESS_WITH_NO_VALID_FRAGMENT`；这应视为空转写而不是任务失败。
+- Android 录音卡 SDK 在 `apps/mobile/modules/pnote/`：AAR 放在 `android/libs/com/wind/pnote/...`（本地 Maven repo）。`apps/mobile/tools/plugins/withPnoteRepo.js` 负责把这些 repo 注入 `android/build.gradle`，否则 `prebuild --clean` 后 app 解析不到 AAR。
+- 正式 JS/UI 在 `libs/mobile/shared/features/pnote/`（`PNoteImportContent`、事件解析、Ogg 文件名）；旧 `modules/pnote/index.ts` 仅为兼容保留，不要再把业务逻辑写回 native module 目录。
+- 入口是知识库详情 → 添加文档 → **录音卡导入**；测试页和设置页的“录音卡测试”已移除。
+- 只做文件同步，不做 BLE 实时音频流。SDK 文件数据是 40 字节裸 Opus 帧；native 在传输完成后用 Ogg Opus 封装，JS 只上传最终 `.ogg`，不在 App 里转写。
+- 扫描/连接需要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位权限）；连接后调用 `syncTime`/`sendAppShowState(1)`。
+- 固件连接成功事件可能是 `connect_state:"true"`，不一定是 `"1"`；文件列表会先发真实文件、再发一条空 `finish:1`，空包不能覆盖已有列表。传输终态用 `onTransferComplete`/`onTransferError`，不要轮询 `getLastTransfer`。
+- 物理录音键 `cmd:8` 需要 App 回应 `startBtnBackRecord`/`stopBtnBackRecord`；后台不保证响应，当前只支持前台导入。
+- 上传复用 `uploadDocumentFile`，文件名 `录音卡-YYYYMMDD-HHmmss.ogg`；上传后由知识库文档列表 3 秒轮询 `parse_status`。导入完成默认保留设备文件，删除需用户手动操作。
+- 无语音录音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 应视为空转写而不是任务失败。
+- `PNoteImportContent` 的清理会停止扫描、取消传输、关闭连接；不要用 RN `Modal` 或新增第三个 Tab。
 
 ### 知识库
 

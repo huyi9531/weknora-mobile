@@ -1,0 +1,203 @@
+export type PNoteDevice = {
+  name: string;
+  address: string;
+  productType?: string;
+};
+
+export type PNoteConnection = {
+  connected: boolean;
+  name?: string;
+  address?: string;
+};
+
+export type PNoteFile = {
+  name: string;
+  size: number;
+  time: number;
+};
+
+export type PNoteEvent = {
+  cmd: string;
+  state: string;
+  finish?: string;
+  data?: unknown;
+};
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+
+const asString = (value: unknown): string | undefined => {
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  if (typeof value === 'number') {
+    return String(value);
+  }
+
+  return undefined;
+};
+
+const asNumber = (value: unknown): number | undefined => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+
+  return undefined;
+};
+
+/**
+ * The vendor SDK sends JSON strings, but some firmware revisions omit fields
+ * or send numeric values as strings. Keep the parser defensive so one malformed
+ * packet does not take down the import sheet.
+ */
+export function parsePNoteEvent(raw: string): PNoteEvent {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+
+    if (typeof parsed === 'object' && parsed !== null) {
+      const record = parsed as Record<string, unknown>;
+
+      return {
+        cmd: asString(record.cmd) ?? '',
+        state: asString(record.state) ?? '',
+        finish: asString(record.finish),
+        data: record.data,
+      };
+    }
+  } catch {
+    // Fall through to a diagnostic event.
+  }
+
+  return { cmd: '', state: '', data: { raw } };
+}
+
+export function parseDevice(event: PNoteEvent): PNoteDevice | null {
+  if (event.cmd !== '1') {
+    return null;
+  }
+
+  const data = asRecord(event.data);
+  const name = asString(data?.name);
+  const address = asString(data?.address);
+
+  if (!name || !address) {
+    return null;
+  }
+
+  return {
+    name,
+    address,
+    productType: asString(data?.productType),
+  };
+}
+
+export function parseConnection(event: PNoteEvent): PNoteConnection | null {
+  if (event.cmd !== '2') {
+    return null;
+  }
+
+  const data = asRecord(event.data);
+
+  const rawState = data?.connect_state;
+
+  return {
+    // Firmware versions have used "1", 1, and "true" for the same state.
+    connected: rawState === true || rawState === 1 || rawState === '1' || rawState === 'true',
+    name: asString(data?.name),
+    address: asString(data?.address),
+  };
+}
+
+export function parseFileList(event: PNoteEvent): Array<PNoteFile> | null {
+  if (event.cmd !== '4' || !Array.isArray(event.data)) {
+    return null;
+  }
+
+  return event.data
+    .map((item) => {
+      const record = asRecord(item);
+      const name = asString(record?.name);
+
+      if (!name) {
+        return null;
+      }
+
+      return {
+        name,
+        size: asNumber(record?.size) ?? 0,
+        time: asNumber(record?.time) ?? 0,
+      };
+    })
+    .filter((item): item is PNoteFile => item !== null)
+    .sort((left, right) => right.name.localeCompare(left.name));
+}
+
+export function parseTransferState(event: PNoteEvent): { state: number; name?: string } | null {
+  if (event.cmd !== '5') {
+    return null;
+  }
+
+  const data = asRecord(event.data);
+  const state = asNumber(data?.record_file_state);
+
+  if (state === undefined) {
+    return null;
+  }
+
+  return { state, name: asString(data?.name) };
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0 B';
+  }
+
+  if (bytes < 1024) {
+    return `${Math.round(bytes)} B`;
+  }
+
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(Number.isFinite(seconds) ? seconds : 0));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remaining = total % 60;
+  const pad = (value: number): string => String(value).padStart(2, '0');
+
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(remaining)}` : `${pad(minutes)}:${pad(remaining)}`;
+}
+
+/**
+ * The card uses filenames like note20260408-063435.opus. Keep that timestamp
+ * in the KB document title so several imports never overwrite each other.
+ */
+export function documentNameForCard(fileName: string): string {
+  const cardTimestamp = /note(\d{8})-(\d{6})/i.exec(fileName);
+
+  if (cardTimestamp) {
+    return `录音卡-${cardTimestamp[1]}-${cardTimestamp[2]}.ogg`;
+  }
+
+  const now = new Date();
+  const pad = (value: number): string => String(value).padStart(2, '0');
+
+  return `录音卡-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.ogg`;
+}
+
+// eslint-disable-next-line @typescript-eslint/naming-convention
+export function isAsrConfigured(asrConfig?: { enabled?: boolean; model_id?: string }): boolean {
+  return Boolean(asrConfig?.enabled && asrConfig.model_id);
+}

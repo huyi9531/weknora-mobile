@@ -1,0 +1,175 @@
+import { requireNativeModule } from 'expo-modules-core';
+import { Platform } from 'react-native';
+
+import { parsePNoteEvent, type PNoteEvent } from './pure';
+
+export type PNoteTransferProgress = {
+  name: string;
+  bytes: number;
+  total: number;
+};
+
+export type PNoteTransferComplete = {
+  name: string;
+  path: string;
+  bytes: number;
+  format: string;
+};
+
+export type PNoteTransferError = {
+  name: string;
+  message: string;
+};
+
+type NativeSubscription = { remove: () => void };
+
+type PNoteNativeModule = {
+  initialize: () => void;
+  startSearch: () => void;
+  stopSearch: () => void;
+  connectDevice: (name: string, address: string) => void;
+  closeConnect: () => void;
+  isDeviceConnected: () => void;
+  getRecordFileList: () => void;
+  startTransfer: (name: string, totalBytes: number) => string;
+  getLastTransfer: () => { path: string | null; format: string };
+  stopTransfer: (name: string) => void;
+  deleteFile: (name: string) => void;
+  deleteAllFiles: () => void;
+  getBattery: () => void;
+  getSn: () => void;
+  getCapacity: () => void;
+  getRecordState: () => void;
+  getRecordingFileName: () => void;
+  getRecordingTime: () => void;
+  syncTime: () => void;
+  sendAppShowState: (state: number) => void;
+  addListener: (event: string, listener: (payload: unknown) => void) => NativeSubscription;
+};
+
+let nativeModule: PNoteNativeModule | null | undefined;
+
+function native(): PNoteNativeModule {
+  if (nativeModule === undefined) {
+    try {
+      nativeModule = requireNativeModule<PNoteNativeModule>('PNote');
+    } catch {
+      nativeModule = null;
+    }
+  }
+
+  if (!nativeModule) {
+    throw new Error('录音卡模块不可用，请确认安装的是 Android 正式包');
+  }
+
+  return nativeModule;
+}
+
+export function isPNoteAvailable(): boolean {
+  if (Platform.OS !== 'android') {
+    return false;
+  }
+
+  try {
+    native();
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const rawFromPayload = (payload: unknown): string => {
+  if (typeof payload === 'string') {
+    return payload;
+  }
+
+  if (typeof payload === 'object' && payload !== null && typeof (payload as { raw?: unknown }).raw === 'string') {
+    return (payload as { raw: string }).raw;
+  }
+
+  return JSON.stringify(payload);
+};
+
+const asNumber = (value: unknown): number => {
+  const parsed = typeof value === 'number' ? value : Number(value);
+
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+export interface PNoteSubscriptions {
+  onEvent?: (event: PNoteEvent) => void;
+  onProgress?: (progress: PNoteTransferProgress) => void;
+  onComplete?: (result: PNoteTransferComplete) => void;
+  onError?: (error: PNoteTransferError) => void;
+}
+
+/**
+ * Keep the vendor SDK's JSON shape behind one adapter. UI code should never
+ * parse expo event payloads or vendor cmd numbers directly.
+ */
+export function subscribePNote(handlers: PNoteSubscriptions): () => void {
+  let module: PNoteNativeModule;
+
+  try {
+    module = native();
+  } catch {
+    return () => undefined;
+  }
+
+  const subscriptions: Array<NativeSubscription> = [
+    module.addListener('onDeviceEvent', (payload) => {
+      handlers.onEvent?.(parsePNoteEvent(rawFromPayload(payload)));
+    }),
+    module.addListener('onTransferProgress', (payload) => {
+      const record = (payload ?? {}) as Record<string, unknown>;
+      handlers.onProgress?.({
+        name: String(record.name ?? ''),
+        bytes: asNumber(record.bytes),
+        total: asNumber(record.total),
+      });
+    }),
+    module.addListener('onTransferComplete', (payload) => {
+      const record = (payload ?? {}) as Record<string, unknown>;
+      const path = typeof record.path === 'string' ? record.path : '';
+
+      if (!path) {
+        handlers.onError?.({ name: String(record.name ?? ''), message: '录音文件路径为空' });
+
+        return;
+      }
+
+      handlers.onComplete?.({
+        name: String(record.name ?? ''),
+        path,
+        bytes: asNumber(record.bytes),
+        format: String(record.format ?? 'unknown'),
+      });
+    }),
+    module.addListener('onTransferError', (payload) => {
+      const record = (payload ?? {}) as Record<string, unknown>;
+      handlers.onError?.({
+        name: String(record.name ?? ''),
+        message: String(record.message ?? '录音传输失败'),
+      });
+    }),
+  ];
+
+  return () => subscriptions.forEach((subscription) => subscription.remove());
+}
+
+export const pnote = {
+  initialize: (): void => native().initialize(),
+  startSearch: (): void => native().startSearch(),
+  stopSearch: (): void => native().stopSearch(),
+  connectDevice: (name: string, address: string): void => native().connectDevice(name, address),
+  closeConnect: (): void => native().closeConnect(),
+  getRecordFileList: (): void => native().getRecordFileList(),
+  startTransfer: (name: string, totalBytes: number): string => native().startTransfer(name, totalBytes),
+  stopTransfer: (name: string): void => native().stopTransfer(name),
+  deleteFile: (name: string): void => native().deleteFile(name),
+  deleteAllFiles: (): void => native().deleteAllFiles(),
+  getLastTransfer: (): { path: string | null; format: string } => native().getLastTransfer(),
+  syncTime: (): void => native().syncTime(),
+  sendAppShowState: (state: number): void => native().sendAppShowState(state),
+};

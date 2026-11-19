@@ -1,0 +1,16 @@
+{
+  "name": "mobile-shared-features-pnote",
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/mobile/shared/features/pnote/src",
+  "projectType": "library",
+  "tags": ["app:mobile", "scope:shared", "type:features"],
+  "targets": {
+    "test": {
+      "executor": "@nx/jest:jest",
+      "outputs": ["{workspaceRoot}/coverage/{projectRoot}"],
+      "options": {
+        "jestConfig": "libs/mobile/shared/features/pnote/jest.config.ts"
+      }
+    }
+  }
+}

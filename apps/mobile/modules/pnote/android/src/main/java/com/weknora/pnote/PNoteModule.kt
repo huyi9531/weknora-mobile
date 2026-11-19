@@ -1,7 +1,7 @@
 package com.weknora.pnote
 
 import android.content.Context
-import android.util.Log
+import android.os.SystemClock
 import com.wind.pnote.ui.DeviceDataListener
 import com.wind.pnote.ui.PNote
 import expo.modules.kotlin.modules.Module
@@ -27,6 +27,8 @@ class PNoteModule : Module(), DeviceDataListener {
   private var transferTotal = 0L
   private var lastTransferPath: String? = null
   private var lastTransferFormat: String = "unknown"
+  private var lastProgressAt = 0L
+  private var lastProgressBytes = 0L
 
   override fun definition() = ModuleDefinition {
     Name("PNote")
@@ -72,7 +74,7 @@ class PNoteModule : Module(), DeviceDataListener {
 
     Function("stopTransfer") { name: String ->
       PNote.stopGetFile(name)
-      closeOutput()
+      cancelTransfer("transfer cancelled")
     }
 
     Function("deleteFile") { name: String ->
@@ -116,7 +118,7 @@ class PNoteModule : Module(), DeviceDataListener {
     }
 
     OnDestroy {
-      closeOutput()
+      cancelTransfer("module destroyed")
     }
   }
 
@@ -126,17 +128,17 @@ class PNoteModule : Module(), DeviceDataListener {
       return
     }
     PNote.init(context, this)
-    PNote.setShowLog(true)
+    PNote.setShowLog(false)
     initialized = true
   }
 
   @Synchronized
   private fun startTransfer(name: String, totalBytes: Long): String {
     ensureInitialized()
-    closeOutput()
+    cancelTransfer("previous transfer replaced")
 
     val directory = File(context.filesDir, "pnote").apply { mkdirs() }
-    val safeName = name.replace('\\', '_').replace('/', '_').ifBlank { "recording.opus" }
+    val safeName = name.replace('\\', '_').replace('/', '_').replace("..", "_").ifBlank { "recording.opus" }
     val file = File(directory, safeName)
     output = FileOutputStream(file, false)
     transferName = name
@@ -144,7 +146,8 @@ class PNoteModule : Module(), DeviceDataListener {
     transferBytes = 0
     transferTotal = totalBytes
 
-    Log.i("PNoteBridge", "startTransfer name=$name total=$totalBytes")
+    lastProgressAt = 0
+    lastProgressBytes = 0
     PNote.startGetFile(name, 0)
     return file.absolutePath
   }
@@ -157,6 +160,14 @@ class PNoteModule : Module(), DeviceDataListener {
     val name = transferName
     val bytes = transferBytes
     val total = transferTotal
+    val now = SystemClock.elapsedRealtime()
+    val step = maxOf(1024L, total / 100)
+
+    if (now - lastProgressAt < 100 && bytes - lastProgressBytes < step && bytes < total) {
+      return
+    }
+    lastProgressAt = now
+    lastProgressBytes = bytes
 
     appContext.mainQueue.launch {
       sendEvent("onTransferProgress", mapOf("name" to name, "bytes" to bytes.toDouble(), "total" to total.toDouble()))
@@ -165,32 +176,53 @@ class PNoteModule : Module(), DeviceDataListener {
 
   @Synchronized
   private fun finishTransfer(success: Boolean, message: String? = null) {
-    val name = transferName
+    val name = transferName ?: return
     val rawPath = transferPath
     val bytes = transferBytes
-    closeOutput()
+    if (!success || rawPath == null) {
+      failTransfer(name, message ?: "transfer failed", rawPath)
 
-    if (success && rawPath != null) {
-      val raw = File(rawPath)
-      val ogg = File(raw.parentFile, raw.nameWithoutExtension + ".ogg")
-      val converted = OpusOgg.convert(raw, ogg)
-      val finalPath = if (converted) ogg.absolutePath else rawPath
-      val format = if (converted) "ogg" else readFormat(rawPath)
-      if (converted) {
-        raw.delete()
-      }
-      lastTransferPath = finalPath
-      lastTransferFormat = format
-      Log.i("PNoteBridge", "finish path=$finalPath bytes=$bytes format=$format")
+      return
+    }
+
+    val raw = File(rawPath)
+    val ogg = File(raw.parentFile, raw.nameWithoutExtension + ".ogg")
+    val converted = OpusOgg.convert(raw, ogg)
+    if (!converted) {
+      failTransfer(name, "无法封装录音文件", rawPath)
+
+      return
+    }
+
+    raw.delete()
+    lastTransferPath = ogg.absolutePath
+    lastTransferFormat = "ogg"
+    closeOutput()
+    appContext.mainQueue.launch {
+      sendEvent(
+        "onTransferComplete",
+        mapOf("name" to name, "path" to ogg.absolutePath, "bytes" to bytes.toDouble(), "format" to "ogg")
+      )
+    }
+  }
+
+  private fun failTransfer(name: String, message: String, rawPath: String?) {
+    closeOutput()
+    rawPath?.let { File(it).delete() }
+    appContext.mainQueue.launch {
+      sendEvent("onTransferError", mapOf("name" to name, "message" to message))
+    }
+  }
+
+  @Synchronized
+  private fun cancelTransfer(message: String) {
+    val name = transferName
+    val rawPath = transferPath
+    closeOutput()
+    rawPath?.let { File(it).delete() }
+    if (name != null) {
       appContext.mainQueue.launch {
-        sendEvent(
-          "onTransferComplete",
-          mapOf("name" to name, "path" to finalPath, "bytes" to bytes.toDouble(), "format" to format)
-        )
-      }
-    } else {
-      appContext.mainQueue.launch {
-        sendEvent("onTransferError", mapOf("name" to name, "message" to (message ?: "transfer failed")))
+        sendEvent("onTransferError", mapOf("name" to name, "message" to message))
       }
     }
   }
@@ -210,26 +242,7 @@ class PNoteModule : Module(), DeviceDataListener {
     transferTotal = 0
   }
 
-  private fun readFormat(path: String): String {
-    return try {
-      val header = ByteArray(16)
-      File(path).inputStream().use { it.read(header) }
-      Log.i("PNoteBridge", "header=" + header.joinToString(" ") { "%02x".format(it) })
-      if (header[0] == 'O'.code.toByte() && header[1] == 'g'.code.toByte() &&
-        header[2] == 'g'.code.toByte() && header[3] == 'S'.code.toByte()
-      ) {
-        "ogg"
-      } else {
-        "unknown"
-      }
-    } catch (_: Exception) {
-      "unknown"
-    }
-  }
-
   override fun onDeviceDataEvent(data: String) {
-    Log.i("PNoteBridge", "event=$data")
-
     // Handle the terminal transfer event before forwarding it. Conversion to
     // Ogg happens synchronously here, so a listener that asks for the final
     // path while handling the raw event sees the converted file, not the
@@ -271,7 +284,6 @@ class PNoteModule : Module(), DeviceDataListener {
   }
 
   override fun onDeviceFileData(data: ByteArray) {
-    Log.i("PNoteBridge", "file chunk=${data.size}")
     writeChunk(data)
   }
 }

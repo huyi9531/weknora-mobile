@@ -48,3 +48,6 @@
 - 2026-11-19 PNote 录音卡 native spike 跑通：本地 Expo module 包 `pnote_20260313081243.aar`，扫描到 `CB08 / D1:A1:D6:00:00:01`，连接、文件列表、4.3KB `.opus` 文件传输均成功；SDK 文件是 40 字节裸 Opus 帧，测试屏用 Ogg Opus 封装后 ffprobe 可读，上传 KB 成功。当前卡片里的 2 秒测试音频无有效语音（DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT`），需要用户录一句真实语音再复测 ASR。
 - 2026-11-19 ASR 客户端把 `SUCCESS_WITH_NO_VALID_FRAGMENT` 视为空转写而非任务失败，避免无语音录音卡在 processing；PNote AAR 需要 `org.xutils` 与本地 Maven repo，已加 Expo config plugin 保证 `prebuild --clean` 不丢配置。
 - 2026-11-19 PNote 全链路真机成功：用户在录音卡录 15 秒语音 → 蓝牙同步 30KB 原始 Opus → native 封装 Ogg → 上传 KB → paraformer-v2 转写 `1 2 3 4 5 6 7 8 9 10，这是录音卡测试，请把这句话转成文字。` → 知识库搜索命中；测试文档已删除，测试会话已删除。
+- 2026-11-19 录音卡正式导入面板完成：知识库详情 → 添加文档 → 录音卡导入 → 扫描/连接/文件列表/选择/传输/Ogg/上传，真机导入 15 秒语音后 KB 出现 `录音卡-20260408-063435.ogg`，parse completed，搜索命中 — 不再需要设置页 spike 入口 — App 仍只支持前台单设备同步。
+- 2026-11-19 PNote 固件连接事件实际返回 `connect_state:"true"`，不是文档写的 `"1"`；文件列表会先发真实行再发空 `finish:1`，空终态包不能覆盖列表 — 两个问题都在真机复现并修复 — 解析层需同时接受字符串/数字/布尔状态。
+- 2026-11-19 正式收口新增 `libs/mobile/shared/features/pnote`，把事件解析、文件名、导入面板与 native 目录解耦；`modules/pnote/index.ts` 仅保留兼容 re-export — 根 `.gitignore` 的 `android` 规则需要显式白名单本地 module 源码/AAR — 已用 10 条纯解析测试覆盖连接/文件列表/传输状态。
