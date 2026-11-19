@@ -44,3 +44,4 @@
 - 2026-11-19 本机 dev 增加 ASR 模型 `paraformer-v2`，并把 `M0 测试库` 的 ASR 配置打开；测试音频 `paraformer-test.wav` 已删除 — 只保留模型配置供录音联调 — 上线前按环境重新配置模型 Key。
 - 2026-11-19 手机端新增知识库详情录音入口并完成真机闭环：麦克风权限 → 录音 → 上传 1.0MB m4a → 服务端 paraformer-v2 → parse completed → 知识库搜索命中真实转写（“那个东西到了吗…”）— 初版录音面板在 add-document sheet 关闭时被一并收起，改为启动成功后延迟 present；测试录音已删除。
 - 2026-11-19 用官方样例拼接出 6.4 分钟 WAV，走 KB 上传→paraformer-v2→切块→hybrid-search，解析 completed 且检索命中；测试文档已删除 — 证明超过 qwen3-asr-flash 5 分钟上限的链路可用 — 手机端真机录音仍待设备恢复。
+- 2026-11-19 最终真机复测：安装 release APK 后录 2 秒 m4a（0.4MB），标题生成为 `录音-2026-11-19-131525.m4a`，上传后 parse completed；此前的 1.0MB 真实环境录音已转写并命中搜索 — 测试录音均已删除，M0 测试库保留 ASR 配置。
