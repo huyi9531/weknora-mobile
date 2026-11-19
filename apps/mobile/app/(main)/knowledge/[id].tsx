@@ -86,6 +86,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
   const editSheetRef = useRef<BottomSheetModal>(null);
   const previewSheetRef = useRef<BottomSheetModal>(null);
   const recordingSheetRef = useRef<BottomSheetModal>(null);
+  const recordingSessionRef = useRef(0);
 
   const { startRecording: startAudioRecording, stopRecording: stopAudioRecording } = useAudioRecorder();
   const [isRecording, setIsRecording] = useState(false);
@@ -255,15 +256,27 @@ export default function KnowledgeDetailScreen(): ReactElement {
       return;
     }
 
+    const session = recordingSessionRef.current + 1;
+    recordingSessionRef.current = session;
     addSheetRef.current?.close();
     setRecordSeconds(0);
     requestAnimationFrame(() => recordingSheetRef.current?.present());
 
     try {
       await startAudioRecording();
+
+      // The user may have cancelled while the microphone was warming up.
+      if (recordingSessionRef.current !== session) {
+        await stopAudioRecording();
+
+        return;
+      }
+
       setIsRecording(true);
     } catch {
-      recordingSheetRef.current?.close();
+      if (recordingSessionRef.current === session) {
+        recordingSheetRef.current?.close();
+      }
     }
   };
 
@@ -300,6 +313,8 @@ export default function KnowledgeDetailScreen(): ReactElement {
   };
 
   const cancelRecording = async (): Promise<void> => {
+    recordingSessionRef.current += 1;
+
     try {
       if (isRecording) {
         setIsRecording(false);
