@@ -818,6 +818,7 @@ export class PNoteSession {
     } catch (error) {
       this.setOperationError(error, '无法停止录音');
       this.setState({ recordingState: 'idle' });
+      this.closeIfUnused();
 
       return;
     }
@@ -916,6 +917,8 @@ export class PNoteSession {
         }
 
         this.setState({ phase: 'idle', device: null });
+      } else if (this.state.phase === 'listing') {
+        this.setState({ phase: this.state.device ? 'connected' : 'idle' });
       }
 
       this.sendAppShowState(2);
@@ -932,6 +935,10 @@ export class PNoteSession {
         pnote.getCapacity();
       } catch {
         // The card may have disconnected while the app was backgrounded.
+      }
+
+      if (this.state.phase === 'connected') {
+        this.refreshFiles();
       }
     } else if (this.consumers > 0 && this.autoConnectRequested) {
       void this.autoConnect();

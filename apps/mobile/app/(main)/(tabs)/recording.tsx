@@ -591,10 +591,14 @@ export default function RecordingScreen(): ReactElement {
               </View>
 
               {isImporting ? (
-                <AppButton
-                  text='取消传输'
-                  variant='outline'
-                  onPress={cancelTransfer} />
+                session.transfer ? (
+                  <AppButton
+                    text='取消传输'
+                    variant='outline'
+                    onPress={cancelTransfer} />
+                ) : (
+                  <AppText className='text-xs text-text-secondary'>正在上传，请稍候…</AppText>
+                )
               ) : (
                 <View className='gap-6'>
                   <AppButton
