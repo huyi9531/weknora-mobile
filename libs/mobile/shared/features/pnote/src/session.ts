@@ -284,7 +284,9 @@ export class PNoteSession {
 
     if (connection) {
       if (connection.connected) {
+        this.clearTimer('scan');
         this.clearTimer('connect');
+        this.stopSearch();
         this.autoConnectRequested = false;
         this.receivedFiles = false;
         const deviceInfo: PNoteDevice = {
