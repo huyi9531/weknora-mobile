@@ -105,6 +105,14 @@ class PNoteModule : Module(), DeviceDataListener {
       PNote.startRecord()
     }
 
+    Function("pauseRecord") {
+      PNote.pauseRecord()
+    }
+
+    Function("continueRecord") {
+      PNote.continueRecord()
+    }
+
     Function("stopRecord") {
       PNote.stopRecord()
     }

@@ -14,6 +14,7 @@
 apps/mobile/app/                     Expo Router 路由
   (auth)/                            登录（WeKnora 邮箱密码）
   (main)/(tabs)/chat.tsx             问答 Tab：新会话页
+  (main)/(tabs)/recording.tsx        录音 Tab：录音卡连接/录音/文件导入
   (main)/(tabs)/knowledge.tsx        知识库 Tab：KB 列表
   (main)/chat/[id].tsx               聊天详情（Tab 外，全屏）
   (main)/chat/list.tsx               历史会话（Tab 外，从问答 header 进入）
@@ -26,6 +27,7 @@ libs/shared/data-access/weknora/     新 WeKnora 数据层（本文档重点）
   src/secure-store.ts http.ts state.ts
 libs/shared/data-access/api/         旧 Open WebUI 数据层，保留但新页面不用
 libs/mobile/*                        UI kit、主题、markdown、auth/chat 旧 feature
+libs/mobile/shared/features/pnote/   PNote 共享会话、导入面板、事件解析
 apps/mobile/tools/gradle/aliyun.init.gradle  Maven 阿里云镜像（应纳入版本控制）
 apps/mobile/android/                 Expo prebuild 产物（.gitignore 忽略）
 services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（独立工程）
@@ -33,7 +35,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
   go.mod Makefile docker-compose.yml
 ```
 
-- 顶层导航只有两个真实 Tab：**问答 / 知识库**。聊天详情、KB 详情、设置都在 Tab 外 Stack，避免 Tab 栏压输入框和引用弹层。
+- 顶层导航有三个真实 Tab：**问答 / 录音 / 知识库**。录音 Tab 是录音卡主入口；聊天详情、KB 详情、设置都在 Tab 外 Stack，避免 Tab 栏压输入框和引用弹层。
 - 新页面放在对应 `(tabs)` 或 Stack 路由；不要把所有功能塞进设置页。
 - **新增 Nx lib 必须同步**：`tsconfig.base.json` 的 paths、`project.json`（含 `test` target）、`tsconfig.json`/`tsconfig.lib.json`/`tsconfig.spec.json`、`eslint.config.cjs`、`src/index.ts`。只建目录不注册，import 会解析不到。
 
@@ -43,7 +45,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
 | `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 25 条单测                       |
-| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡事件/文件名解析 10 条单测                              |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡事件/会话/文件名解析 18 条单测                              |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
@@ -114,7 +116,7 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的 
 
 ## Agent 自主决策与复用约定
 
-- 默认选型：Android-only；Expo Router；现有 UI kit/主题/`AppBottomSheet`；WeKnora 直连（不做 BFF）；默认 Agent 智能推理；不新增录音 Tab，等真实录音流程再上。
+- 默认选型：Android-only；Expo Router；现有 UI kit/主题/`AppBottomSheet`；WeKnora 直连（不做 BFF）；默认 Agent 智能推理；录音卡入口固定在底部中间 Tab，不新增其他录音入口。
 - 目录落点：数据层进 `libs/shared/data-access/weknora`；页面进 `apps/mobile/app`；共享 UI 进 `libs/mobile/shared/ui`。优先复用现有组件/工具，不重复造轮子。
 - 授权边界：缺凭证、不可逆操作（push/删库/发版/扣费/改正式签名）停下确认；其余按最低成本可复用方案直接做，不逐段请示。
 - 接任务先补齐五件套：背景、交付物、不做边界、约束、验收。遇到“优化下/完善下”先翻译成可测量标准再开工。
@@ -128,7 +130,7 @@ npx nx test shared/data-access/weknora --runInBand
 npx nx test mobile-shared-features-pnote --runInBand
 ```
 
-当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡解析 10 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡解析/会话 18 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -216,16 +218,21 @@ go build ./cmd/server
 ### 录音卡（PNote）
 
 - Android 录音卡 SDK 在 `apps/mobile/modules/pnote/`：AAR 放在 `android/libs/com/wind/pnote/...`（本地 Maven repo）。`apps/mobile/tools/plugins/withPnoteRepo.js` 负责把这些 repo 注入 `android/build.gradle`，否则 `prebuild --clean` 后 app 解析不到 AAR。
-- 正式 JS/UI 在 `libs/mobile/shared/features/pnote/`（`PNoteImportContent`、事件解析、Ogg 文件名）；旧 `modules/pnote/index.ts` 仅为兼容保留，不要再把业务逻辑写回 native module 目录。
-- 入口是知识库详情 → 添加文档 → **录音卡导入**；测试页和设置页的“录音卡测试”已移除。
+- 正式 JS/UI 在 `libs/mobile/shared/features/pnote/`（`session.ts`、`PNoteImportContent`、事件解析、Ogg 文件名）；旧 `modules/pnote/index.ts` 仅为兼容保留，不要再把业务逻辑写回 native module 目录。
+- 主入口是底部中间 **录音 Tab**（`apps/mobile/app/(main)/(tabs)/recording.tsx`）；知识库详情 → 添加文档 → **录音卡导入** 保留为指定 KB 快捷入口。两个入口必须共用 `pnoteSession`，不要各自 `subscribePNote`/`connectDevice`。
+- 录音 Tab 在获得焦点时自动连接：优先上次设备地址（5 秒），失败后扫描（15 秒）；只在焦点内自动连接，不在 App 启动时后台连接。切走 Tab 或 App 进入后台会停止扫描/传输；录音中可保留连接，停止后若无人使用则关闭。
+- 录音页的导入目标来自 `appStorageService.pnoteTargetKbId`，只能选启用 ASR 的知识库；没有可用 KB 不允许导入。知识库详情入口的目标固定为当前 KB。
+- `pnoteSession.acquire()` 使用引用计数；录音 Tab 和导入面板同时打开时只创建一个 native 订阅。最后一个使用者释放后才停止扫描/关闭连接（录音中除外）。
+- 录音控制：`startRecord`/`pauseRecord`/`continueRecord`/`stopRecord`；`cmd:3 record_state=0/1/2` 同步停止/录音/暂停。`cmd:8` 物理键仍由 native 即时 ack；正式 UI 只保留物理键和录音 Tab。
 - 只做文件同步，不做 BLE 实时音频流。SDK 文件数据是 40 字节裸 Opus 帧；native 在传输完成后用 Ogg Opus 封装，JS 只上传最终 `.ogg`，不在 App 里转写。
 - 扫描/连接需要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位权限）；连接后调用 `syncTime`/`sendAppShowState(1)`。
 - 固件连接成功事件可能是 `connect_state:"true"`，不一定是 `"1"`；文件列表会先发真实文件、再发一条空 `finish:1`，空包不能覆盖已有列表。传输终态用 `onTransferComplete`/`onTransferError`，不要轮询 `getLastTransfer`。
 - 物理录音键 `cmd:8` 需要 App 回应 `startBtnBackRecord`/`stopBtnBackRecord`；后台不保证响应，当前只支持前台导入。
 - 上传复用 `uploadDocumentFile`，文件名 `录音卡-YYYYMMDD-HHmmss.ogg`；上传后由知识库文档列表 3 秒轮询 `parse_status`。导入完成默认保留设备文件，删除需用户手动操作。
 - 无语音录音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 应视为空转写而不是任务失败。
-- `PNoteImportContent` 的清理会停止扫描、取消传输、关闭连接；不要用 RN `Modal` 或新增第三个 Tab。
-- 自动化/诊断可用 native `startRecord`/`stopRecord` 发起卡片录音；正式 UI 不暴露这两个按钮，录音入口只保留设备物理键。
+- `PNoteImportContent` 的清理由共享会话的 `acquire/release` 负责，不要自己订阅 native 事件；不要用 RN `Modal`。
+- 自动化/诊断可用 native `startRecord`/`stopRecord` 发起卡片录音；正式 UI 只通过录音 Tab 或设备物理键录音。
+- 厂商 SDK 资料在 `docs/pnote-android-sdk/` 与 `docs/android|iOS SDK开发文档*.md`；AAR 运行时副本仍在 `apps/mobile/modules/pnote/android/libs/`，两处都要保留。
 
 ### 知识库
 

@@ -23,6 +23,17 @@ export default function TabsLayout(): ReactElement {
         }}
       />
       <Tabs.Screen
+        name='recording'
+        options={{
+          title: '录音',
+          tabBarIcon: ({ color, size }) => <Icon
+            name='microphone'
+            width={size}
+            height={size}
+            color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name='knowledge'
         options={{
           title: '知识库',

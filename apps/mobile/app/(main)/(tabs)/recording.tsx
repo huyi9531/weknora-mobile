@@ -1,0 +1,703 @@
+import {
+  documentNameForCard,
+  formatDuration,
+  formatFileSize,
+  isAsrConfigured,
+  pnoteSession,
+  usePNoteSession,
+  type PNoteFile,
+} from '@open-webui-react-native/mobile/shared/features/pnote';
+import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
+import {
+  AppBottomSheet,
+  AppButton,
+  AppHeader,
+  AppPressable,
+  AppSpinner,
+  AppText,
+  Icon,
+  View,
+} from '@open-webui-react-native/mobile/shared/ui/ui-kit';
+import { appStorageService } from '@open-webui-react-native/shared/data-access/storage';
+import {
+  listDocuments,
+  listKnowledgeBases,
+  uploadDocumentFile,
+  type WkKnowledgeBase,
+} from '@open-webui-react-native/shared/data-access/weknora';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router, useFocusEffect } from 'expo-router';
+import { ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AppState, RefreshControl, ScrollView } from 'react-native';
+import type { BottomSheetModal } from '@gorhom/bottom-sheet';
+
+type FileStatus = {
+  state: 'queued' | 'transferring' | 'uploading' | 'done' | 'error';
+  progress: number;
+  message?: string;
+};
+
+const parseStatusLabel = (status: string): string => {
+  switch (status) {
+    case 'pending':
+      return '排队中';
+    case 'processing':
+      return '转写中';
+    case 'finalizing':
+      return '收尾中';
+    case 'completed':
+      return '已完成';
+    case 'failed':
+      return '失败';
+    case 'cancelled':
+      return '已取消';
+    default:
+      return status;
+  }
+};
+
+const formatBattery = (battery: number | null): string => {
+  if (battery === null) {
+    return '—';
+  }
+
+  return battery === 110 ? '充电中' : `${battery}%`;
+};
+
+const formatCapacity = (capacity: { residueSpace: number; totalSpace: number } | null): string => {
+  if (!capacity) {
+    return '—';
+  }
+
+  return `${formatFileSize(capacity.residueSpace * 1024)} 可用`;
+};
+
+const asrKnowledgeBases = (items: Array<WkKnowledgeBase>): Array<WkKnowledgeBase> =>
+  items.filter((item) => isAsrConfigured(item.asr_config));
+
+export default function RecordingScreen(): ReactElement {
+  const session = usePNoteSession();
+  const queryClient = useQueryClient();
+  const kbSheetRef = useRef<BottomSheetModal>(null);
+  const focusedRef = useRef(false);
+  const mountedRef = useRef(true);
+  const [targetKbId, setTargetKbId] = useState(() => appStorageService.pnoteTargetKbId.get() ?? '');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [statuses, setStatuses] = useState<Record<string, FileStatus>>({});
+  const [isImporting, setIsImporting] = useState(false);
+  const [summary, setSummary] = useState('');
+
+  const knowledgeBasesQuery = useQuery({
+    queryKey: ['weknora', 'knowledge-bases'],
+    queryFn: listKnowledgeBases,
+    staleTime: 60_000,
+  });
+  const knowledgeBases = knowledgeBasesQuery.data ?? [];
+  const availableKbs = useMemo(() => asrKnowledgeBases(knowledgeBases), [knowledgeBases]);
+  const targetKb = availableKbs.find((item) => item.id === targetKbId) ?? null;
+
+  const documentsQuery = useQuery({
+    queryKey: ['weknora', 'documents', targetKbId],
+    queryFn: () => listDocuments(targetKbId, 1, 30),
+    enabled: Boolean(targetKb),
+    refetchInterval: 5000,
+  });
+
+  const recentImports = useMemo(
+    () =>
+      (documentsQuery.data?.items ?? [])
+        .filter((item) => /^录音卡-/.test(item.file_name ?? item.title ?? ''))
+        .slice(0, 3),
+    [documentsQuery.data],
+  );
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (availableKbs.length === 0) {
+      return;
+    }
+
+    if (!availableKbs.some((item) => item.id === targetKbId)) {
+      const next = availableKbs[0]?.id ?? '';
+      setTargetKbId(next);
+      appStorageService.pnoteTargetKbId.set(next || null);
+    }
+  }, [availableKbs, targetKbId]);
+
+  useEffect(() => {
+    setSelected((current) => new Set([...current].filter((name) => session.files.some((file) => file.name === name))));
+  }, [session.files]);
+
+  useFocusEffect(
+    useCallback(() => {
+      focusedRef.current = true;
+      const release = pnoteSession.acquire({ autoConnect: true });
+
+      return () => {
+        focusedRef.current = false;
+        release();
+      };
+    }, []),
+  );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (status) => {
+      const active = status === 'active';
+      pnoteSession.setForeground(active);
+
+      if (active && focusedRef.current) {
+        const phase = pnoteSession.getSnapshot().phase;
+
+        if (phase === 'idle' || phase === 'error') {
+          void pnoteSession.autoConnect();
+        }
+      }
+    });
+
+    return () => subscription.remove();
+  }, []);
+
+  const selectTargetKb = (id: string): void => {
+    setTargetKbId(id);
+    appStorageService.pnoteTargetKbId.set(id);
+    kbSheetRef.current?.close();
+    void queryClient.invalidateQueries({ queryKey: ['weknora', 'documents', id] });
+  };
+
+  const openKbSheet = (): void => {
+    requestAnimationFrame(() => kbSheetRef.current?.present());
+  };
+
+  const refreshDocuments = (): void => {
+    if (targetKbId) {
+      void queryClient.invalidateQueries({ queryKey: ['weknora', 'documents', targetKbId] });
+    }
+  };
+
+  const setFileStatus = (name: string, status: FileStatus): void => {
+    setStatuses((current) => ({ ...current, [name]: status }));
+  };
+
+  const toggleFile = (fileName: string): void => {
+    if (isImporting) {
+      return;
+    }
+
+    setSelected((current) => {
+      const next = new Set(current);
+
+      if (next.has(fileName)) {
+        next.delete(fileName);
+      } else {
+        next.add(fileName);
+      }
+
+      return next;
+    });
+  };
+
+  const importSelected = async (): Promise<void> => {
+    if (!targetKb || isImporting) {
+      return;
+    }
+
+    const items = session.files.filter((file) => selected.has(file.name));
+
+    if (items.length === 0) {
+      setSummary('先选择要导入的录音。');
+
+      return;
+    }
+
+    setSummary('');
+    setIsImporting(true);
+    let completed = 0;
+    let failed = false;
+
+    for (const file of items) {
+      if (!mountedRef.current) {
+        return;
+      }
+
+      try {
+        setFileStatus(file.name, { state: 'queued', progress: 0 });
+        const transfer = await pnoteSession.transferFile(file, {
+          onProgress: (progress) => {
+            const ratio = progress.total > 0 ? Math.min(1, progress.bytes / progress.total) : 0;
+            setFileStatus(progress.name, { state: 'transferring', progress: ratio });
+          },
+        });
+
+        if (!mountedRef.current) {
+          return;
+        }
+
+        setFileStatus(file.name, { state: 'uploading', progress: 1 });
+        await uploadDocumentFile(targetKb.id, {
+          uri: transfer.path.startsWith('file://') ? transfer.path : `file://${transfer.path}`,
+          name: documentNameForCard(file.name),
+          mimeType: 'audio/ogg',
+        });
+        setFileStatus(file.name, { state: 'done', progress: 1 });
+        completed += 1;
+      } catch (error) {
+        failed = true;
+
+        if (mountedRef.current) {
+          setFileStatus(file.name, {
+            state: 'error',
+            progress: 0,
+            message: error instanceof Error ? error.message : '导入失败',
+          });
+        }
+        break;
+      }
+    }
+
+    if (!mountedRef.current) {
+      return;
+    }
+
+    setIsImporting(false);
+    refreshDocuments();
+
+    if (!failed) {
+      setSummary(`已导入 ${completed} 条录音到「${targetKb.name}」，服务端正在转写。`);
+      setSelected(new Set());
+    }
+  };
+
+  const cancelTransfer = (): void => {
+    const name = session.transfer?.name;
+    pnoteSession.cancelTransfer();
+    setIsImporting(false);
+    setSummary('已取消传输。');
+
+    if (name) {
+      setFileStatus(name, { state: 'error', progress: 0, message: '已取消传输' });
+    }
+  };
+
+  const deleteSelected = (): void => {
+    const names = session.files.filter((file) => selected.has(file.name)).map((file) => file.name);
+
+    if (names.length === 0) {
+      return;
+    }
+
+    Alert.alert('删除录音卡文件', `确定从录音卡删除选中的 ${names.length} 条录音？删除后无法恢复。`, [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '删除',
+        style: 'destructive',
+        onPress: () => {
+          pnoteSession.deleteFiles(names);
+          setSelected(new Set());
+          setStatuses((current) => {
+            const next = { ...current };
+            names.forEach((name) => delete next[name]);
+
+            return next;
+          });
+          setSummary(`已请求删除 ${names.length} 条录音卡文件。`);
+        },
+      },
+    ]);
+  };
+
+  const onRefresh = (): void => {
+    void knowledgeBasesQuery.refetch();
+    pnoteSession.refreshFiles();
+    void documentsQuery.refetch();
+  };
+
+  const connectionStatus = (): string => {
+    if (session.phase === 'scanning') {
+      return '正在扫描…';
+    }
+
+    if (session.phase === 'connecting') {
+      return '连接中…';
+    }
+
+    if (session.phase === 'listing') {
+      return '读取文件…';
+    }
+
+    return '已连接';
+  };
+
+  const canRecord = Boolean(session.device) && session.phase === 'connected';
+  const isRecording = session.recordingState === 'recording';
+  const isPaused = session.recordingState === 'paused';
+  const isSaving = session.recordingState === 'saving';
+
+  return (
+    <ScreenWrapper safeAreaProps={{ edges: [] }} screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
+      <View className='flex-1'>
+        <AppHeader
+          title='录音'
+          accessoryRight={
+            <AppPressable className='px-8 py-4 active:opacity-70' onPress={openKbSheet}>
+              <AppText className='text-sm text-brand-primary'>知识库</AppText>
+            </AppPressable>
+          }
+        />
+
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 12 }}
+          refreshControl={<RefreshControl refreshing={session.phase === 'listing'} onRefresh={onRefresh} />}>
+          {!session.available ? (
+            <View className='rounded-2xl bg-status-danger/10 px-12 py-10'>
+              <AppText className='text-sm text-status-danger'>
+                当前安装包不包含录音卡模块，请安装 Android 正式包。
+              </AppText>
+            </View>
+          ) : null}
+
+          {session.error ? (
+            <View className='rounded-2xl bg-status-danger/10 px-12 py-10'>
+              <AppText className='text-sm text-status-danger'>{session.error}</AppText>
+            </View>
+          ) : null}
+
+          {session.notice ? <AppText className='text-sm text-text-secondary'>{session.notice}</AppText> : null}
+
+          <View className='rounded-2xl bg-background-secondary px-16 py-16 gap-10'>
+            <View className='flex-row items-center justify-between gap-8'>
+              <View className='gap-2'>
+                <AppText className='text-md-sm sm:text-md font-medium'>{session.device?.name || '录音卡'}</AppText>
+                <AppText className='text-xs text-text-secondary'>
+                  {session.device?.address || '打开此页会自动连接上次使用的录音卡'}
+                </AppText>
+              </View>
+              <AppText className='text-xs text-brand-primary'>
+                {session.device ? connectionStatus() : session.phase === 'scanning' ? '扫描中' : '未连接'}
+              </AppText>
+            </View>
+
+            {session.phase === 'scanning' || session.phase === 'connecting' ? (
+              <View className='items-center gap-8 py-8'>
+                <AppSpinner />
+                <AppText className='text-sm text-text-secondary'>
+                  {session.phase === 'connecting' ? '正在连接录音卡…' : '正在扫描附近的录音卡…'}
+                </AppText>
+                <AppButton
+                  text={session.phase === 'connecting' ? '取消连接' : '停止扫描'}
+                  size='sm'
+                  variant='outline'
+                  onPress={() => pnoteSession.disconnect()}
+                />
+              </View>
+            ) : null}
+
+            {session.device ? (
+              <View className='flex-row gap-16'>
+                <View className='flex-1'>
+                  <AppText className='text-xs text-text-secondary'>电量</AppText>
+                  <AppText className='text-sm font-medium'>{formatBattery(session.battery)}</AppText>
+                </View>
+                <View className='flex-1'>
+                  <AppText className='text-xs text-text-secondary'>存储</AppText>
+                  <AppText className='text-sm font-medium'>{formatCapacity(session.capacity)}</AppText>
+                </View>
+                <View className='flex-row gap-8 items-center'>
+                  <AppButton
+                    text='刷新文件'
+                    size='sm'
+                    variant='outline'
+                    disabled={isImporting || session.phase === 'listing'}
+                    onPress={() => pnoteSession.refreshFiles()}
+                  />
+                  <AppButton
+                    text='断开'
+                    size='sm'
+                    variant='outline'
+                    disabled={isImporting || isRecording || isPaused || isSaving}
+                    onPress={() => pnoteSession.disconnect()}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {!session.device && session.phase !== 'scanning' && session.phase !== 'connecting' ? (
+              <View className='gap-8'>
+                {session.phase === 'permission-required' ? (
+                  <AppButton text='授予蓝牙权限' onPress={() => void pnoteSession.autoConnect()} />
+                ) : (
+                  <AppButton
+                    text='扫描录音卡'
+                    variant='outline'
+                    onPress={() => void pnoteSession.startScan(false)} />
+                )}
+
+                {session.devices.length > 0 ? (
+                  <View className='gap-6'>
+                    {session.devices.map((device) => (
+                      <AppPressable
+                        key={device.address}
+                        className='flex-row items-center justify-between rounded-xl bg-background-primary px-12 py-10 active:opacity-70'
+                        onPress={() => pnoteSession.connect(device)}>
+                        <View>
+                          <AppText className='text-sm font-medium'>{device.name}</AppText>
+                          <AppText className='text-xs text-text-secondary'>{device.address}</AppText>
+                        </View>
+                        <AppText className='text-sm text-brand-primary'>连接</AppText>
+                      </AppPressable>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+
+          <View className='items-center rounded-2xl bg-background-secondary px-16 py-20 gap-8'>
+            <AppText className='text-sm text-text-secondary'>
+              {isSaving ? '正在保存录音…' : isRecording ? '正在录音' : isPaused ? '录音已暂停' : '准备录音'}
+            </AppText>
+            <AppText className='text-h1 font-medium'>{formatDuration(session.recordingSeconds)}</AppText>
+
+            {isSaving ? (
+              <AppSpinner />
+            ) : (
+              <View className='items-center gap-12'>
+                {!isRecording && !isPaused ? (
+                  <AppPressable
+                    className='h-64 w-64 items-center justify-center rounded-full bg-text-primary active:opacity-80'
+                    disabled={!canRecord}
+                    onPress={() => pnoteSession.startRecording()}>
+                    <Icon
+                      name='microphone'
+                      width={32}
+                      height={32}
+                      color='#FFFFFF' />
+                  </AppPressable>
+                ) : null}
+
+                {isRecording || isPaused ? (
+                  <View className='flex-row gap-12'>
+                    <AppButton
+                      text={isRecording ? '暂停' : '继续'}
+                      variant='outline'
+                      onPress={() => (isRecording ? pnoteSession.pauseRecording() : pnoteSession.continueRecording())}
+                    />
+                    <AppButton text='停止并保存' onPress={() => void pnoteSession.stopRecording()} />
+                  </View>
+                ) : null}
+
+                {!isRecording && !isPaused ? (
+                  <AppText className='text-xs text-text-secondary'>
+                    {canRecord ? '也可以直接按录音卡上的录音键' : '连接录音卡后即可开始录音'}
+                  </AppText>
+                ) : null}
+              </View>
+            )}
+          </View>
+
+          <View className='rounded-2xl bg-background-secondary px-16 py-14 gap-8'>
+            <View className='flex-row items-center justify-between gap-8'>
+              <AppText className='text-sm font-medium'>导入到</AppText>
+              <AppPressable onPress={openKbSheet} className='px-4 py-4 active:opacity-70'>
+                <AppText className='text-sm text-brand-primary'>更换</AppText>
+              </AppPressable>
+            </View>
+            <AppText className='text-sm'>{targetKb ? targetKb.name : '还没有启用语音识别的知识库'}</AppText>
+            <AppText className='text-xs text-text-secondary'>
+              {targetKb ? '录音会上传到这个知识库并自动转写。' : '请先到知识库开启 ASR，录音才能入库。'}
+            </AppText>
+            {!targetKb ? (
+              <AppButton
+                text='去知识库开启 ASR'
+                size='sm'
+                variant='outline'
+                onPress={() => router.navigate('/knowledge')}
+              />
+            ) : null}
+          </View>
+
+          {session.device && session.phase === 'connected' && session.files.length === 0 ? (
+            <AppText className='text-xs text-text-tertiary'>录音卡里还没有录音文件，可以按录音键开始录音。</AppText>
+          ) : null}
+
+          {session.files.length > 0 ? (
+            <View className='rounded-2xl bg-background-secondary px-16 py-14 gap-8'>
+              <View className='flex-row items-center justify-between'>
+                <AppText className='text-sm font-medium'>待入库录音 · {session.files.length} 条</AppText>
+                <AppPressable
+                  className='px-4 py-4 active:opacity-70'
+                  disabled={isImporting}
+                  onPress={() => setSelected(new Set(session.files.map((file) => file.name)))}>
+                  <AppText className='text-xs text-brand-primary'>全选</AppText>
+                </AppPressable>
+              </View>
+
+              <View className='gap-6'>
+                {session.files.map((file: PNoteFile) => {
+                  const status = statuses[file.name];
+                  const isSelected = selected.has(file.name);
+
+                  return (
+                    <AppPressable
+                      key={file.name}
+                      className='rounded-xl bg-background-primary px-12 py-10 active:opacity-70'
+                      disabled={isImporting}
+                      onPress={() => toggleFile(file.name)}>
+                      <View className='flex-row items-start gap-8'>
+                        <AppText className='w-20 text-sm text-brand-primary'>{isSelected ? '✓' : '○'}</AppText>
+                        <View className='flex-1 gap-2'>
+                          <AppText className='text-sm font-medium' numberOfLines={1}>
+                            {file.name}
+                          </AppText>
+                          <AppText className='text-xs text-text-secondary'>
+                            {formatFileSize(file.size)} · {formatDuration(file.time)}
+                          </AppText>
+
+                          {status ? (
+                            <View className='gap-4 pt-4'>
+                              {status.state === 'transferring' ? (
+                                <View className='h-4 overflow-hidden rounded-full bg-background-tertiary'>
+                                  <View
+                                    className='h-4 rounded-full bg-brand-primary'
+                                    style={{ width: `${Math.round(status.progress * 100)}%` }}
+                                  />
+                                </View>
+                              ) : null}
+                              <AppText
+                                className={
+                                  status.state === 'error'
+                                    ? 'text-xs text-status-danger'
+                                    : 'text-xs text-text-secondary'
+                                }>
+                                {status.state === 'queued' && '等待传输'}
+                                {status.state === 'transferring' && `传输中 ${Math.round(status.progress * 100)}%`}
+                                {status.state === 'uploading' && '上传中…'}
+                                {status.state === 'done' && '已上传，等待服务端解析'}
+                                {status.state === 'error' && (status.message || '导入失败')}
+                              </AppText>
+                            </View>
+                          ) : null}
+                        </View>
+                      </View>
+                    </AppPressable>
+                  );
+                })}
+              </View>
+
+              {isImporting ? (
+                <AppButton
+                  text='取消传输'
+                  variant='outline'
+                  onPress={cancelTransfer} />
+              ) : (
+                <View className='gap-6'>
+                  <AppButton
+                    text={`导入并入库${selected.size > 0 ? `（${selected.size}）` : ''}`}
+                    disabled={!targetKb || selected.size === 0}
+                    onPress={() => void importSelected()}
+                  />
+                  <AppPressable
+                    className='self-center px-8 py-4 active:opacity-70'
+                    disabled={selected.size === 0}
+                    onPress={deleteSelected}>
+                    <AppText
+                      className={selected.size > 0 ? 'text-xs text-status-danger' : 'text-xs text-text-tertiary'}>
+                      删除选中录音卡文件
+                    </AppText>
+                  </AppPressable>
+                </View>
+              )}
+            </View>
+          ) : null}
+
+          {summary ? <AppText className='text-sm text-brand-primary'>{summary}</AppText> : null}
+
+          {recentImports.length > 0 ? (
+            <View className='rounded-2xl bg-background-secondary px-16 py-14 gap-8'>
+              <View className='flex-row items-center justify-between'>
+                <AppText className='text-sm font-medium'>最近导入</AppText>
+                <AppPressable className='px-4 py-4 active:opacity-70' onPress={refreshDocuments}>
+                  <AppText className='text-xs text-brand-primary'>刷新</AppText>
+                </AppPressable>
+              </View>
+              {recentImports.map((item) => (
+                <View key={item.id} className='flex-row items-center justify-between gap-8'>
+                  <View className='flex-1'>
+                    <AppText className='text-sm' numberOfLines={1}>
+                      {item.file_name || item.title}
+                    </AppText>
+                    {item.error_message ? (
+                      <AppText className='text-xs text-status-danger' numberOfLines={2}>
+                        {item.error_message}
+                      </AppText>
+                    ) : null}
+                  </View>
+                  <AppText
+                    className={
+                      item.parse_status === 'failed' ? 'text-xs text-status-danger' : 'text-xs text-text-secondary'
+                    }>
+                    {parseStatusLabel(item.parse_status)}
+                  </AppText>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </ScrollView>
+      </View>
+
+      <AppBottomSheet
+        ref={kbSheetRef}
+        onBackdropPress={() => kbSheetRef.current?.close()}
+        content={
+          <View className='gap-12 pb-8'>
+            <AppText className='text-md-sm sm:text-md font-medium'>录音导入目标</AppText>
+            <AppText className='text-sm text-text-secondary'>只有启用语音识别的知识库才能接收录音卡文件。</AppText>
+            {availableKbs.length === 0 ? (
+              <View className='rounded-xl bg-status-warning/10 px-12 py-10'>
+                <AppText className='text-sm text-status-warning'>
+                  还没有启用 ASR 的知识库，请先在知识库设置中开启。
+                </AppText>
+                <AppButton
+                  text='去知识库'
+                  size='sm'
+                  variant='outline'
+                  onPress={() => {
+                    kbSheetRef.current?.close();
+                    router.navigate('/knowledge');
+                  }}
+                />
+              </View>
+            ) : (
+              <ScrollView style={{ maxHeight: 340 }} nestedScrollEnabled>
+                <View className='gap-6'>
+                  {availableKbs.map((item) => (
+                    <AppPressable
+                      key={item.id}
+                      className='flex-row items-center justify-between rounded-xl bg-background-secondary px-12 py-10 active:opacity-70'
+                      onPress={() => selectTargetKb(item.id)}>
+                      <View className='flex-1'>
+                        <AppText className='text-sm font-medium'>{item.name}</AppText>
+                        <AppText className='text-xs text-text-secondary'>ASR 已启用</AppText>
+                      </View>
+                      {item.id === targetKbId ? <AppText className='text-sm text-brand-primary'>当前</AppText> : null}
+                    </AppPressable>
+                  ))}
+                </View>
+              </ScrollView>
+            )}
+            <AppButton
+              text='关闭'
+              variant='outline'
+              onPress={() => kbSheetRef.current?.close()} />
+          </View>
+        }
+      />
+    </ScreenWrapper>
+  );
+}

@@ -55,3 +55,7 @@
 - 2026-11-19 补测无语音：新 `server.exe` 已用旧进程环境重建并重启（保留 JWT/AES/DB/Redis 配置），静音 Ogg 上传后 `parse_status=completed` 且无 error；此前 `SUCCESS_WITH_NO_VALID_FRAGMENT` 会卡住的问题已在运行中的新二进制验证。
 - 2026-11-19 取消传输仍未被真机命中：15 秒文件约 1.5 秒完成，adb 连点取消时已进入上传；native `stopTransfer` 取消路径有实现但缺少可靠回归，保留为待测项。
 - 2026-11-19 临时录音测试页和设置入口已移除；native 保留 startRecord/stopRecord 诊断能力，不进入正式 UI。
+- 2026-11-19 录音卡升级为底部中间“录音”Tab，并抽出 `pnoteSession` 单一 native 订阅/引用计数 — 录音 Tab 与知识库导入面板不再各自 connect/订阅 — 自动连接只在 Tab 获得焦点时启动，避免 App 启动即占卡。
+- 2026-11-19 录音 Tab 自动连接优先读 `pnoteLastDevice` 直连 5 秒，失败再扫描 15 秒；权限/蓝牙/系统语音助手占用均落到可重试错误态 — 目标 KB 存 `pnoteTargetKbId`，只列 `asr_config` 已启用的库 — 没有 ASR KB 时禁止导入。
+- 2026-11-19 增加 `pauseRecord`/`continueRecord` 和 `getRecordState`/电池/容量包装；录音状态以 `cmd:3 record_state` 为准，物理键仍由 native ack — 不做 BLE 实时音频，仍只同步录音文件。
+- 2026-11-19 新 Tab/session 验证：pnote 2 suite / 18 tests、weknora 4 suite / 25 tests、lint 0 error、Expo Android bundle 和 release APK 构建通过 — 设备当前未连接，自动连接/录音/导入的真机回归未完成。

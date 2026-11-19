@@ -13,6 +13,8 @@ class AppStorageService {
   public apiUrl = new StorageItem('apiUrl', storage);
   public weknoraApiUrl = new StorageItem('weknoraApiUrl', storage);
   public weknoraKbScopes = new StorageItem('weknoraKbScopes', storage);
+  public pnoteLastDevice = new StorageItem('pnoteLastDevice', storage);
+  public pnoteTargetKbId = new StorageItem('pnoteTargetKbId', storage);
   public locale = new StorageItem('locale', storage);
   public markdownRenderer = new StorageItem('markdownRenderer', storage);
   public hapticFeedback = new StorageItem('hapticFeedback', storage);

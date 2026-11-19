@@ -6,7 +6,10 @@ import {
   parseConnection,
   parseDevice,
   parseFileList,
+  parseBattery,
+  parseCapacity,
   parsePNoteEvent,
+  parseRecordState,
   parseTransferState,
 } from './pure';
 
@@ -72,6 +75,27 @@ describe('parsePNoteEvent', () => {
         parsePNoteEvent('{"cmd":"5","state":"0","data":{"record_file_state":"4","name":"note.opus"}}'),
       ),
     ).toEqual({ state: 4, name: 'note.opus' });
+  });
+
+  it('parses record state and filename', () => {
+    expect(
+      parseRecordState(parsePNoteEvent('{"cmd":"3","state":"0","data":{"record_state":"1","fileName":"note.opus"}}')),
+    ).toEqual({ state: 1, fileName: 'note.opus' });
+    expect(parseRecordState(parsePNoteEvent('{"cmd":"3","data":{"record_state":2}}'))).toEqual({
+      state: 2,
+      fileName: undefined,
+    });
+    expect(parseRecordState(parsePNoteEvent('{"cmd":"4","data":[]}'))).toBeNull();
+  });
+
+  it('parses battery and capacity events', () => {
+    expect(parseBattery(parsePNoteEvent('{"cmd":"6","data":{"cbc":"82"}}'))).toBe(82);
+    expect(parseBattery(parsePNoteEvent('{"cmd":"6","data":{"cbc":"110"}}'))).toBe(110);
+    expect(parseCapacity(parsePNoteEvent('{"cmd":"13","data":{"residueSpace":"1024","totalSpace":8192}}'))).toEqual({
+      residueSpace: 1024,
+      totalSpace: 8192,
+    });
+    expect(parseCapacity(parsePNoteEvent('{"cmd":"6","data":{}}'))).toBeNull();
   });
 });
 

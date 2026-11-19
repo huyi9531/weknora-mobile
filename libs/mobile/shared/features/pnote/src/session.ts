@@ -1,0 +1,997 @@
+/* eslint-disable @typescript-eslint/member-ordering -- Session keeps native event handlers next to the state they mutate and public commands grouped by workflow. */
+import { useSyncExternalStore } from 'react';
+import { PermissionsAndroid, Platform } from 'react-native';
+import { appStorageService } from '@open-webui-react-native/shared/data-access/storage';
+
+import {
+  isPNoteAvailable,
+  pnote,
+  subscribePNote,
+  type PNoteTransferComplete,
+  type PNoteTransferError,
+  type PNoteTransferProgress,
+} from './native';
+import {
+  parseBattery,
+  parseCapacity,
+  parseConnection,
+  parseDevice,
+  parseFileList,
+  parseRecordState,
+  parseTransferState,
+  type PNoteDevice,
+  type PNoteEvent,
+  type PNoteFile,
+} from './pure';
+
+export type PNotePhase = 'idle' | 'permission-required' | 'scanning' | 'connecting' | 'connected' | 'listing' | 'error';
+
+export type PNoteRecordingState = 'idle' | 'recording' | 'paused' | 'saving';
+
+export interface PNoteTransfer {
+  name: string;
+  bytes: number;
+  total: number;
+}
+
+export interface PNoteCapacity {
+  residueSpace: number;
+  totalSpace: number;
+}
+
+export interface PNoteSessionState {
+  available: boolean;
+  phase: PNotePhase;
+  devices: Array<PNoteDevice>;
+  device: PNoteDevice | null;
+  files: Array<PNoteFile>;
+  recordingState: PNoteRecordingState;
+  recordingSeconds: number;
+  recordingFileName: string | null;
+  transfer: PNoteTransfer | null;
+  battery: number | null;
+  capacity: PNoteCapacity | null;
+  error: string;
+  notice: string;
+}
+
+export interface PNoteAcquireOptions {
+  autoConnect?: boolean;
+}
+
+export interface PNoteTransferOptions {
+  onProgress?: (progress: PNoteTransferProgress) => void;
+}
+
+type PendingTransfer = {
+  name: string;
+  timer: ReturnType<typeof setTimeout>;
+  resolve: (result: PNoteTransferComplete) => void;
+  reject: (error: Error) => void;
+};
+
+const initialState: PNoteSessionState = {
+  // Do not touch the native module during bundle evaluation; acquire() checks
+  // availability after Expo has registered the module.
+  available: true,
+  phase: 'idle',
+  devices: [],
+  device: null,
+  files: [],
+  recordingState: 'idle',
+  recordingSeconds: 0,
+  recordingFileName: null,
+  transfer: null,
+  battery: null,
+  capacity: null,
+  error: '',
+  notice: '',
+};
+
+const isGranted = (result: string): boolean => result === PermissionsAndroid.RESULTS.GRANTED;
+
+export async function requestPNotePermissions(): Promise<boolean> {
+  if (Platform.OS !== 'android') {
+    return false;
+  }
+
+  if (Number(Platform.Version) >= 31) {
+    const result = await PermissionsAndroid.requestMultiple([
+      PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
+      PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
+    ]);
+
+    return Object.values(result).every(isGranted);
+  }
+
+  return isGranted(await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION));
+}
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isRecordingActive = (state: PNoteRecordingState): boolean =>
+  state === 'recording' || state === 'paused' || state === 'saving';
+
+const readLastDevice = (): PNoteDevice | null => {
+  try {
+    const raw = appStorageService.pnoteLastDevice.get();
+
+    if (!raw) {
+      return null;
+    }
+
+    const parsed = JSON.parse(raw) as Partial<PNoteDevice>;
+
+    if (!parsed.name || !parsed.address) {
+      return null;
+    }
+
+    return {
+      name: parsed.name,
+      address: parsed.address,
+      productType: parsed.productType,
+    };
+  } catch {
+    return null;
+  }
+};
+
+export class PNoteSession {
+  private state: PNoteSessionState = initialState;
+
+  private listeners = new Set<() => void>();
+
+  private consumers = 0;
+
+  private initialized = false;
+
+  private nativeUnsubscribe: (() => void) | null = null;
+
+  private scanTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private listTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private recordTimer: ReturnType<typeof setInterval> | null = null;
+
+  private recordStartedAt: number | null = null;
+
+  private pendingTransfer: PendingTransfer | null = null;
+
+  private transferProgress: ((progress: PNoteTransferProgress) => void) | null = null;
+
+  private receivedFiles = false;
+
+  private autoConnectRequested = false;
+
+  public subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+
+    return () => this.listeners.delete(listener);
+  };
+
+  public getSnapshot = (): PNoteSessionState => this.state;
+
+  public acquire = (options?: PNoteAcquireOptions): (() => void) => {
+    this.consumers += 1;
+    let released = false;
+
+    const release = (): void => {
+      if (released) {
+        return;
+      }
+
+      released = true;
+      this.release();
+    };
+
+    if (!this.ensureNative()) {
+      return release;
+    }
+
+    if (options?.autoConnect) {
+      void this.autoConnect();
+    }
+
+    return release;
+  };
+
+  private release = (): void => {
+    this.consumers = Math.max(0, this.consumers - 1);
+
+    if (this.consumers > 0) {
+      return;
+    }
+
+    this.clearScanTimers();
+    this.stopSearch();
+    this.cancelPendingTransfer('页面已关闭');
+    this.sendAppShowState(2);
+    this.closeIfUnused();
+  };
+
+  private emit = (): void => {
+    this.listeners.forEach((listener) => listener());
+  };
+
+  private setState = (patch: Partial<PNoteSessionState>): void => {
+    this.state = { ...this.state, ...patch };
+    this.emit();
+  };
+
+  private ensureNative = (): boolean => {
+    if (this.initialized) {
+      return true;
+    }
+
+    if (!isPNoteAvailable()) {
+      this.setState({
+        available: false,
+        phase: 'error',
+        error: '当前安装包不包含录音卡模块，请重新安装 Android 正式包。',
+      });
+
+      return false;
+    }
+
+    try {
+      pnote.initialize();
+      this.nativeUnsubscribe = subscribePNote({
+        onEvent: this.handleEvent,
+        onProgress: this.handleProgress,
+        onComplete: this.handleComplete,
+        onError: this.handleTransferError,
+      });
+      this.initialized = true;
+      this.setState({ available: true });
+
+      return true;
+    } catch (error) {
+      this.setState({
+        available: false,
+        phase: 'error',
+        error: error instanceof Error ? error.message : '录音卡初始化失败',
+      });
+
+      return false;
+    }
+  };
+
+  private handleEvent = (event: PNoteEvent): void => {
+    const device = parseDevice(event);
+
+    if (device) {
+      this.setState({
+        devices: this.state.devices.some((item) => item.address === device.address)
+          ? this.state.devices
+          : [...this.state.devices, device],
+      });
+
+      if (this.autoConnectRequested) {
+        this.autoConnectRequested = false;
+        this.clearScanTimers();
+        this.stopSearch();
+        this.connect(device);
+      } else {
+        this.clearScanTimers();
+        this.stopSearch();
+        this.setState({ phase: 'idle' });
+      }
+    }
+
+    const connection = parseConnection(event);
+
+    if (connection) {
+      if (connection.connected) {
+        this.clearTimer('connect');
+        this.autoConnectRequested = false;
+        this.receivedFiles = false;
+        const deviceInfo: PNoteDevice = {
+          name: connection.name || this.state.device?.name || '录音卡',
+          address: connection.address || this.state.device?.address || '',
+        };
+
+        this.saveLastDevice(deviceInfo);
+        this.setState({
+          device: deviceInfo,
+          phase: 'connected',
+          files: [],
+          error: '',
+          notice: '',
+          recordingState: 'idle',
+          recordingSeconds: 0,
+          recordingFileName: null,
+        });
+
+        try {
+          pnote.sendAppShowState(1);
+          pnote.syncTime();
+          pnote.getBattery();
+          pnote.getCapacity();
+          pnote.getRecordState();
+        } catch {
+          // The device may disappear between the event and these best-effort requests.
+        }
+
+        setTimeout(() => {
+          if (this.state.device?.address === deviceInfo.address) {
+            this.refreshFiles();
+          }
+        }, 300);
+      } else {
+        this.clearTimer('connect');
+        this.clearTimer('list');
+        this.stopRecordTimer();
+        this.setState({
+          device: null,
+          files: [],
+          phase: 'idle',
+          recordingState: 'idle',
+          recordingSeconds: 0,
+          recordingFileName: null,
+          error: '录音卡连接已断开，请重新连接。',
+        });
+        this.closeIfUnused();
+      }
+    }
+
+    const files = parseFileList(event);
+
+    if (files) {
+      this.clearTimer('list');
+
+      if (files.length > 0) {
+        this.receivedFiles = true;
+        this.setState({
+          files,
+          phase: 'connected',
+          error: '',
+          notice: '',
+        });
+      } else if (event.finish === '1' && !this.receivedFiles) {
+        // The card sends the real rows first and then an empty finish packet.
+        // Never let that terminal packet erase the list.
+        this.setState({
+          files: [],
+          phase: 'connected',
+          notice: '录音卡里还没有录音文件。',
+        });
+      }
+    }
+
+    const transfer = parseTransferState(event);
+
+    if (transfer?.state === 4 && transfer.name) {
+      this.setState({
+        transfer: {
+          name: transfer.name,
+          bytes: this.state.transfer?.name === transfer.name ? this.state.transfer.bytes : 0,
+          total: this.state.transfer?.name === transfer.name ? this.state.transfer.total : 0,
+        },
+      });
+    }
+
+    const recording = parseRecordState(event);
+
+    if (recording) {
+      this.handleRecordState(recording.state, recording.fileName);
+    }
+
+    const battery = parseBattery(event);
+
+    if (battery !== null) {
+      this.setState({ battery });
+    }
+
+    const capacity = parseCapacity(event);
+
+    if (capacity) {
+      this.setState({ capacity });
+    }
+  };
+
+  private handleProgress = (progress: PNoteTransferProgress): void => {
+    if (this.pendingTransfer?.name !== progress.name) {
+      return;
+    }
+
+    this.setState({
+      transfer: {
+        name: progress.name,
+        bytes: progress.bytes,
+        total: progress.total,
+      },
+    });
+    this.transferProgress?.(progress);
+  };
+
+  private handleComplete = (result: PNoteTransferComplete): void => {
+    const pending = this.pendingTransfer;
+
+    if (!pending) {
+      return;
+    }
+
+    this.pendingTransfer = null;
+    clearTimeout(pending.timer);
+    this.setState({ transfer: null });
+    pending.resolve(result);
+  };
+
+  private handleTransferError = (error: PNoteTransferError): void => {
+    const pending = this.pendingTransfer;
+
+    if (pending?.name === error.name) {
+      this.pendingTransfer = null;
+      clearTimeout(pending.timer);
+      pending.reject(new Error(error.message));
+    }
+
+    this.setState({
+      transfer: null,
+      error: error.message,
+      phase: this.state.device ? 'connected' : this.state.phase,
+    });
+  };
+
+  private handleRecordState = (state: number, fileName?: string): void => {
+    const wasActive = isRecordingActive(this.state.recordingState);
+
+    if (state === 1) {
+      this.startRecordTimer();
+      this.setState({ recordingState: 'recording', error: '' });
+    } else if (state === 2) {
+      this.stopRecordTimer();
+      this.setState({ recordingState: 'paused' });
+    } else {
+      this.stopRecordTimer();
+      this.setState({
+        recordingState: 'idle',
+        recordingFileName: fileName ?? this.state.recordingFileName,
+      });
+
+      if (wasActive) {
+        setTimeout(() => {
+          if (this.state.device) {
+            this.refreshFiles();
+          }
+
+          this.closeIfUnused();
+        }, 800);
+      }
+    }
+  };
+
+  private clearTimer = (name: 'scan' | 'connect' | 'list'): void => {
+    if (name === 'scan' && this.scanTimer) {
+      clearTimeout(this.scanTimer);
+      this.scanTimer = null;
+    }
+
+    if (name === 'connect' && this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
+
+    if (name === 'list' && this.listTimer) {
+      clearTimeout(this.listTimer);
+      this.listTimer = null;
+    }
+  };
+
+  private clearScanTimers = (): void => {
+    this.clearTimer('scan');
+    this.clearTimer('connect');
+    this.clearTimer('list');
+  };
+
+  private stopSearch = (): void => {
+    try {
+      pnote.stopSearch();
+    } catch {
+      // Best-effort; the card may already be disconnected.
+    }
+  };
+
+  private sendAppShowState = (state: number): void => {
+    try {
+      pnote.sendAppShowState(state);
+    } catch {
+      // The native module may be unavailable during teardown.
+    }
+  };
+
+  private saveLastDevice = (device: PNoteDevice): void => {
+    try {
+      appStorageService.pnoteLastDevice.set(JSON.stringify({ name: device.name, address: device.address }));
+    } catch {
+      // Persistence must not block a connection.
+    }
+  };
+
+  private startRecordTimer = (reset = false): void => {
+    if (reset || this.recordStartedAt === null) {
+      this.recordStartedAt = Date.now() - this.state.recordingSeconds * 1000;
+    }
+
+    if (this.recordTimer) {
+      return;
+    }
+
+    this.recordTimer = setInterval(() => {
+      if (this.recordStartedAt !== null) {
+        // Use wall-clock elapsed time so a backgrounded JS timer does not
+        // under-count after the app returns to the foreground.
+        this.setState({ recordingSeconds: Math.floor((Date.now() - this.recordStartedAt) / 1000) });
+      }
+    }, 1000);
+  };
+
+  private stopRecordTimer = (): void => {
+    if (this.recordTimer) {
+      clearInterval(this.recordTimer);
+      this.recordTimer = null;
+    }
+
+    this.recordStartedAt = null;
+  };
+
+  private cancelPendingTransfer = (message: string): void => {
+    const pending = this.pendingTransfer;
+
+    if (!pending) {
+      return;
+    }
+
+    this.pendingTransfer = null;
+    clearTimeout(pending.timer);
+    pending.reject(new Error(message));
+    this.setState({ transfer: null });
+  };
+
+  public autoConnect = async (): Promise<void> => {
+    if (
+      !this.ensureNative() ||
+      this.state.phase === 'connected' ||
+      this.state.phase === 'connecting' ||
+      this.state.phase === 'scanning' ||
+      Boolean(this.state.device)
+    ) {
+      return;
+    }
+
+    const granted = await requestPNotePermissions();
+
+    if (this.consumers === 0 || !this.initialized) {
+      return;
+    }
+
+    if (!granted) {
+      this.autoConnectRequested = false;
+      this.setState({
+        phase: 'permission-required',
+        error: '需要蓝牙扫描和连接权限才能发现录音卡。',
+      });
+
+      return;
+    }
+
+    const lastDevice = readLastDevice();
+
+    if (lastDevice) {
+      this.autoConnectRequested = true;
+      this.connect(lastDevice, true);
+
+      return;
+    }
+
+    await this.startScan(true);
+  };
+
+  public startScan = async (autoConnect = false): Promise<void> => {
+    if (!this.ensureNative() || this.state.phase === 'scanning' || this.state.phase === 'connecting') {
+      return;
+    }
+
+    const granted = await requestPNotePermissions();
+
+    if (this.consumers === 0 || !this.initialized) {
+      return;
+    }
+
+    if (!granted) {
+      this.autoConnectRequested = false;
+      this.setState({
+        phase: 'permission-required',
+        error: '需要蓝牙扫描和连接权限才能发现录音卡。',
+      });
+
+      return;
+    }
+
+    this.clearScanTimers();
+    this.autoConnectRequested = autoConnect;
+    this.receivedFiles = false;
+    this.setState({
+      devices: [],
+      files: [],
+      device: null,
+      phase: 'scanning',
+      error: '',
+      notice: '',
+    });
+
+    try {
+      pnote.startSearch();
+    } catch (error) {
+      this.setAttemptError(error, '无法开始扫描');
+
+      return;
+    }
+
+    this.scanTimer = setTimeout(() => {
+      this.stopSearch();
+
+      if (this.state.phase === 'scanning') {
+        this.autoConnectRequested = false;
+        this.setState({
+          phase: 'idle',
+          error: '没有发现录音卡，请确认录音卡已开机并靠近手机。',
+        });
+      }
+    }, 15000);
+  };
+
+  public stopScan = (): void => {
+    this.clearTimer('scan');
+    this.stopSearch();
+    this.autoConnectRequested = false;
+
+    if (this.state.phase === 'scanning') {
+      this.setState({ phase: 'idle' });
+    }
+  };
+
+  public connect = (device: PNoteDevice, fallbackToScan = false): void => {
+    if (!this.ensureNative()) {
+      return;
+    }
+
+    this.clearScanTimers();
+    this.stopSearch();
+    this.setState({
+      device,
+      phase: 'connecting',
+      error: '',
+      notice: '',
+    });
+
+    try {
+      pnote.connectDevice(device.name, device.address);
+      pnote.sendAppShowState(1);
+      pnote.syncTime();
+    } catch (error) {
+      this.setAttemptError(error, '连接录音卡失败');
+
+      return;
+    }
+
+    this.connectTimer = setTimeout(
+      () => {
+        if (fallbackToScan) {
+          this.setState({ device: null, phase: 'idle' });
+          void this.startScan(true);
+
+          return;
+        }
+
+        try {
+          pnote.closeConnect();
+        } catch {
+          // Best-effort cleanup after timeout.
+        }
+
+        this.setState({
+          device: null,
+          phase: 'error',
+          error: '连接超时，请确认录音卡在身边后重试。',
+        });
+      },
+      fallbackToScan ? 5000 : 12000,
+    );
+  };
+
+  public disconnect = (): void => {
+    if (isRecordingActive(this.state.recordingState)) {
+      this.setState({ error: '请先停止录音，再断开录音卡。' });
+
+      return;
+    }
+
+    this.clearScanTimers();
+    this.stopSearch();
+    this.stopRecordTimer();
+    this.receivedFiles = false;
+    this.autoConnectRequested = false;
+
+    try {
+      pnote.closeConnect();
+    } catch {
+      // Best-effort disconnect.
+    }
+
+    this.setState({
+      device: null,
+      files: [],
+      phase: 'idle',
+      recordingState: 'idle',
+      recordingSeconds: 0,
+      recordingFileName: null,
+      transfer: null,
+      error: '',
+      notice: '',
+    });
+    this.closeIfUnused();
+  };
+
+  public refreshFiles = (): void => {
+    if (!this.state.device) {
+      return;
+    }
+
+    this.clearTimer('list');
+    this.receivedFiles = false;
+    this.setState({ phase: 'listing', error: '', notice: '' });
+
+    this.listTimer = setTimeout(() => {
+      if (this.state.phase === 'listing') {
+        this.setState({
+          phase: 'connected',
+          error: '读取录音文件超时，请重试。',
+        });
+      }
+    }, 6000);
+
+    try {
+      pnote.getRecordFileList();
+    } catch (error) {
+      this.setOperationError(error, '读取录音文件失败');
+      this.setState({ phase: this.state.device ? 'connected' : 'error' });
+    }
+  };
+
+  public startRecording = (): void => {
+    if (!this.state.device || this.state.phase !== 'connected') {
+      this.setState({ error: '请先连接录音卡，再开始录音。' });
+
+      return;
+    }
+
+    try {
+      pnote.startRecord();
+      this.setState({
+        recordingState: 'recording',
+        recordingSeconds: 0,
+        recordingFileName: null,
+        error: '',
+        notice: '',
+      });
+      this.startRecordTimer(true);
+    } catch (error) {
+      this.setOperationError(error, '无法开始录音');
+    }
+  };
+
+  public pauseRecording = (): void => {
+    try {
+      pnote.pauseRecord();
+      this.stopRecordTimer();
+      this.setState({ recordingState: 'paused' });
+    } catch (error) {
+      this.setOperationError(error, '无法暂停录音');
+    }
+  };
+
+  public continueRecording = (): void => {
+    try {
+      pnote.continueRecord();
+      this.setState({ recordingState: 'recording', error: '' });
+      this.startRecordTimer();
+    } catch (error) {
+      this.setOperationError(error, '无法继续录音');
+    }
+  };
+
+  public stopRecording = async (): Promise<void> => {
+    if (!isRecordingActive(this.state.recordingState)) {
+      return;
+    }
+
+    this.stopRecordTimer();
+    this.setState({ recordingState: 'saving', error: '' });
+
+    try {
+      pnote.stopRecord();
+    } catch (error) {
+      this.setOperationError(error, '无法停止录音');
+      this.setState({ recordingState: 'idle' });
+
+      return;
+    }
+
+    await wait(800);
+
+    if (this.state.device) {
+      this.refreshFiles();
+    }
+
+    this.setState({ recordingState: 'idle' });
+    this.closeIfUnused();
+  };
+
+  public transferFile = (file: PNoteFile, options?: PNoteTransferOptions): Promise<PNoteTransferComplete> => {
+    if (this.pendingTransfer) {
+      return Promise.reject(new Error('已有录音正在传输'));
+    }
+
+    this.transferProgress = options?.onProgress ?? null;
+    this.setState({
+      transfer: { name: file.name, bytes: 0, total: file.size },
+      error: '',
+    });
+
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.cancelPendingTransfer('录音传输超时');
+
+        try {
+          pnote.stopTransfer(file.name);
+        } catch {
+          // Best-effort cancellation.
+        }
+      }, 180000);
+
+      this.pendingTransfer = { name: file.name, timer, resolve, reject };
+
+      try {
+        pnote.startTransfer(file.name, file.size);
+      } catch (error) {
+        this.cancelPendingTransfer(error instanceof Error ? error.message : '无法开始传输录音');
+      }
+    });
+  };
+
+  public cancelTransfer = (): void => {
+    const pending = this.pendingTransfer;
+
+    if (!pending) {
+      return;
+    }
+
+    try {
+      pnote.stopTransfer(pending.name);
+    } catch {
+      // Best-effort cancellation.
+    }
+
+    this.cancelPendingTransfer('已取消传输');
+    this.setState({ phase: this.state.device ? 'connected' : this.state.phase });
+  };
+
+  public deleteFiles = (names: Array<string>): void => {
+    names.forEach((name) => {
+      try {
+        pnote.deleteFile(name);
+      } catch {
+        // The refresh below reports what remains on the card.
+      }
+    });
+    this.setState({
+      files: this.state.files.filter((file) => !names.includes(file.name)),
+      notice: `已请求删除 ${names.length} 条录音卡文件。`,
+    });
+    setTimeout(() => {
+      if (this.state.device) {
+        this.refreshFiles();
+      }
+    }, 600);
+  };
+
+  public setForeground = (foreground: boolean): void => {
+    if (!foreground) {
+      this.clearTimer('scan');
+      this.clearTimer('connect');
+      this.clearTimer('list');
+      this.stopSearch();
+      this.cancelPendingTransfer('App 已进入后台');
+
+      if (this.state.phase === 'scanning' || this.state.phase === 'connecting') {
+        try {
+          pnote.closeConnect();
+        } catch {
+          // Best-effort cancellation of a connection that was in flight.
+        }
+
+        this.setState({ phase: 'idle', device: null });
+      }
+
+      this.sendAppShowState(2);
+
+      return;
+    }
+
+    this.sendAppShowState(1);
+
+    if (this.state.device) {
+      try {
+        pnote.getRecordState();
+        pnote.getBattery();
+        pnote.getCapacity();
+      } catch {
+        // The card may have disconnected while the app was backgrounded.
+      }
+    } else if (this.consumers > 0 && this.autoConnectRequested) {
+      void this.autoConnect();
+    }
+  };
+
+  private setOperationError = (error: unknown, fallback: string): void => {
+    this.setState({
+      error: error instanceof Error ? error.message : fallback,
+    });
+  };
+
+  private setAttemptError = (error: unknown, fallback: string): void => {
+    this.setState({
+      phase: 'error',
+      error: error instanceof Error ? error.message : fallback,
+    });
+  };
+
+  private closeIfUnused = (): void => {
+    if (this.consumers > 0 || isRecordingActive(this.state.recordingState)) {
+      return;
+    }
+
+    this.closeConnection();
+  };
+
+  private closeConnection = (): void => {
+    this.clearScanTimers();
+    this.stopSearch();
+
+    try {
+      pnote.closeConnect();
+    } catch {
+      // Best-effort teardown.
+    }
+
+    this.nativeUnsubscribe?.();
+    this.nativeUnsubscribe = null;
+    this.initialized = false;
+    this.pendingTransfer = null;
+    this.transferProgress = null;
+    this.receivedFiles = false;
+    this.autoConnectRequested = false;
+    this.setState({
+      device: null,
+      files: [],
+      phase: 'idle',
+      recordingState: 'idle',
+      recordingSeconds: 0,
+      recordingFileName: null,
+      transfer: null,
+      battery: null,
+      capacity: null,
+      error: '',
+      notice: '',
+    });
+  };
+}
+
+export const pnoteSession = new PNoteSession();
+
+export function usePNoteSession(): PNoteSessionState {
+  return useSyncExternalStore(pnoteSession.subscribe, pnoteSession.getSnapshot, pnoteSession.getSnapshot);
+}

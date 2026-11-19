@@ -1,41 +1,15 @@
 import { ReactElement, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, PermissionsAndroid, Platform, ScrollView } from 'react-native';
+import { Alert, ScrollView } from 'react-native';
 import { AppButton, AppPressable, AppSpinner, AppText, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { uploadDocumentFile } from '@open-webui-react-native/shared/data-access/weknora';
 
-import {
-  isPNoteAvailable,
-  pnote,
-  subscribePNote,
-  type PNoteTransferComplete,
-  type PNoteTransferProgress,
-} from './native';
-import {
-  documentNameForCard,
-  formatDuration,
-  formatFileSize,
-  parseConnection,
-  parseDevice,
-  parseFileList,
-  parseTransferState,
-  type PNoteDevice,
-  type PNoteFile,
-} from './pure';
-
-type ImportPhase =
-  'idle' | 'scanning' | 'connecting' | 'connected' | 'listing' | 'files' | 'importing' | 'done' | 'error';
+import { documentNameForCard, formatDuration, formatFileSize, type PNoteFile } from './pure';
+import { pnoteSession, usePNoteSession } from './session';
 
 type FileStatus = {
   state: 'queued' | 'transferring' | 'uploading' | 'done' | 'error';
   progress: number;
   message?: string;
-};
-
-type PendingTransfer = {
-  name: string;
-  timer: ReturnType<typeof setTimeout>;
-  resolve: (result: PNoteTransferComplete) => void;
-  reject: (error: Error) => void;
 };
 
 export interface PNoteImportContentProps {
@@ -46,25 +20,6 @@ export interface PNoteImportContentProps {
   onOpenAsrSettings: () => void;
 }
 
-const isGranted = (result: string): boolean => result === PermissionsAndroid.RESULTS.GRANTED;
-
-const requestBluetoothPermissions = async (): Promise<boolean> => {
-  if (Platform.OS !== 'android') {
-    return false;
-  }
-
-  if (Number(Platform.Version) >= 31) {
-    const result = await PermissionsAndroid.requestMultiple([
-      PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
-      PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
-    ]);
-
-    return Object.values(result).every(isGranted);
-  }
-
-  return isGranted(await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION));
-};
-
 export function PNoteImportContent({
   knowledgeBaseId,
   asrEnabled,
@@ -72,347 +27,75 @@ export function PNoteImportContent({
   onImported,
   onOpenAsrSettings,
 }: PNoteImportContentProps): ReactElement {
-  const [phase, setPhase] = useState<ImportPhase>('idle');
-  const [devices, setDevices] = useState<Array<PNoteDevice>>([]);
-  const [connectedDevice, setConnectedDevice] = useState<PNoteDevice | null>(null);
-  const [files, setFiles] = useState<Array<PNoteFile>>([]);
+  const session = usePNoteSession();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<Record<string, FileStatus>>({});
-  const [error, setError] = useState('');
   const [summary, setSummary] = useState('');
-
+  const [done, setDone] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const mountedRef = useRef(true);
-  const scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const connectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const listTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingTransfer = useRef<PendingTransfer | null>(null);
-  const receivedFiles = useRef(false);
 
-  const clearTimer = (timer: { current: ReturnType<typeof setTimeout> | null }): void => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
+  useEffect(() => {
+    if (!asrEnabled) {
+      return;
     }
-  };
+
+    mountedRef.current = true;
+    const release = pnoteSession.acquire();
+
+    return () => {
+      mountedRef.current = false;
+      release();
+    };
+  }, [asrEnabled]);
+
+  useEffect(() => {
+    setSelected((current) => new Set([...current].filter((name) => session.files.some((file) => file.name === name))));
+  }, [session.files]);
+
+  const phase = session.phase;
+  const connectedDevice = session.device;
+  const devices = session.devices;
+  const files = session.files;
+  const error = session.error;
 
   const setFileStatus = (name: string, status: FileStatus): void => {
     setStatuses((current) => ({ ...current, [name]: status }));
   };
 
-  const settleTransfer = (result?: PNoteTransferComplete, message?: string): void => {
-    const pending = pendingTransfer.current;
-
-    if (!pending) {
-      return;
-    }
-
-    pendingTransfer.current = null;
-    clearTimeout(pending.timer);
-
-    if (result) {
-      pending.resolve(result);
-    } else {
-      pending.reject(new Error(message ?? '录音传输失败'));
-    }
-  };
-
-  useEffect(() => {
-    mountedRef.current = true;
-
-    if (!isPNoteAvailable()) {
-      setError('当前安装包不包含录音卡模块，请重新安装 Android 正式包。');
-
-      return () => {
-        mountedRef.current = false;
-      };
-    }
-
-    try {
-      pnote.initialize();
-    } catch (initError) {
-      setError(initError instanceof Error ? initError.message : '录音卡初始化失败');
-
-      return () => {
-        mountedRef.current = false;
-      };
-    }
-
-    const unsubscribe = subscribePNote({
-      onEvent: (event) => {
-        const device = parseDevice(event);
-
-        if (device) {
-          clearTimer(scanTimer);
-          setDevices((current) =>
-            current.some((item) => item.address === device.address) ? current : [...current, device],
-          );
-          setPhase((current) => (current === 'scanning' ? 'idle' : current));
-
-          try {
-            pnote.stopSearch();
-          } catch {
-            // Scanning may already be stopped by the firmware.
-          }
-        }
-
-        const connection = parseConnection(event);
-
-        if (connection) {
-          if (connection.connected) {
-            clearTimer(connectTimer);
-            receivedFiles.current = false;
-            setFiles([]);
-            setSelected(new Set());
-            setConnectedDevice((current) => ({
-              name: connection.name || current?.name || '录音卡',
-              address: connection.address || current?.address || '',
-            }));
-            setPhase('connected');
-            setError('');
-            setTimeout(() => {
-              if (!mountedRef.current) {
-                return;
-              }
-
-              try {
-                setPhase('listing');
-                pnote.getRecordFileList();
-              } catch (listError) {
-                setError(listError instanceof Error ? listError.message : '读取录音文件失败');
-              }
-            }, 300);
-          } else {
-            clearTimer(connectTimer);
-            receivedFiles.current = false;
-            setFiles([]);
-            setSelected(new Set());
-            setConnectedDevice(null);
-            setPhase('idle');
-            setError('录音卡连接已断开，请重新连接。');
-          }
-        }
-
-        const list = parseFileList(event);
-
-        if (list) {
-          clearTimer(listTimer);
-
-          if (list.length > 0) {
-            receivedFiles.current = true;
-            setFiles(list);
-            setSelected((current) => new Set([...current].filter((name) => list.some((file) => file.name === name))));
-            setError('');
-            setPhase('files');
-          } else if (event.finish === '1' && !receivedFiles.current) {
-            // The card sends the real rows first and then an empty finish
-            // packet. Never let that terminal packet erase the list.
-            setFiles([]);
-            setError('录音卡里还没有录音文件。');
-            setPhase('files');
-          }
-        }
-
-        const transfer = parseTransferState(event);
-
-        if (transfer?.state === 4 && transfer.name) {
-          setStatuses((current) => ({
-            ...current,
-            [transfer.name as string]: {
-              state: 'transferring',
-              progress: current[transfer.name as string]?.progress ?? 0,
-            },
-          }));
-        }
-      },
-      onProgress: (progress: PNoteTransferProgress) => {
-        const ratio = progress.total > 0 ? Math.min(1, progress.bytes / progress.total) : 0;
-
-        setFileStatus(progress.name, {
-          state: 'transferring',
-          progress: ratio,
-        });
-      },
-      onComplete: (result) => {
-        setFileStatus(result.name, { state: 'uploading', progress: 1 });
-        settleTransfer(result);
-      },
-      onError: (transferError) => {
-        setFileStatus(transferError.name, {
-          state: 'error',
-          progress: 0,
-          message: transferError.message,
-        });
-        settleTransfer(undefined, transferError.message);
-      },
-    });
-
-    return () => {
-      mountedRef.current = false;
-      unsubscribe();
-      clearTimer(scanTimer);
-      clearTimer(connectTimer);
-      clearTimer(listTimer);
-
-      try {
-        pnote.stopSearch();
-      } catch {
-        // Best-effort cleanup.
-      }
-
-      const pending = pendingTransfer.current;
-
-      if (pending) {
-        pendingTransfer.current = null;
-        clearTimeout(pending.timer);
-        pending.reject(new Error('窗口已关闭'));
-
-        try {
-          pnote.stopTransfer(pending.name);
-        } catch {
-          // Best-effort cleanup.
-        }
-      }
-
-      try {
-        pnote.closeConnect();
-      } catch {
-        // Best-effort cleanup.
-      }
-    };
-    // The subscription owns the PNote lifecycle; state callbacks use setters.
-  }, []);
-
   const startScan = async (): Promise<void> => {
-    if (phase === 'scanning') {
-      return;
-    }
-
-    setError('');
     setSummary('');
-    setDevices([]);
-    setFiles([]);
-    receivedFiles.current = false;
+    setDone(false);
     setSelected(new Set());
     setStatuses({});
-
-    try {
-      const granted = await requestBluetoothPermissions();
-
-      if (!granted) {
-        setError('需要蓝牙扫描和连接权限才能发现录音卡。');
-        setPhase('error');
-
-        return;
-      }
-
-      setPhase('scanning');
-      pnote.startSearch();
-      scanTimer.current = setTimeout(() => {
-        try {
-          pnote.stopSearch();
-        } catch {
-          // Best-effort stop.
-        }
-
-        if (mountedRef.current) {
-          setPhase((current) => (current === 'scanning' ? 'idle' : current));
-          setError('没有发现录音卡，请确认录音卡已开机并靠近手机。');
-        }
-      }, 15000);
-    } catch (scanError) {
-      setPhase('error');
-      setError(scanError instanceof Error ? scanError.message : '无法开始扫描');
-    }
+    await pnoteSession.startScan(false);
   };
 
   const stopScan = (): void => {
-    clearTimer(scanTimer);
-
-    try {
-      pnote.stopSearch();
-    } catch {
-      // Best-effort stop.
-    }
-
-    setPhase(devices.length > 0 ? 'idle' : 'idle');
+    pnoteSession.stopScan();
   };
 
-  const connect = (device: PNoteDevice): void => {
-    setError('');
-    setPhase('connecting');
-    setConnectedDevice(device);
-    clearTimer(connectTimer);
-
-    try {
-      pnote.stopSearch();
-    } catch {
-      // Best-effort stop.
-    }
-
-    try {
-      pnote.connectDevice(device.name, device.address);
-      pnote.sendAppShowState(1);
-      pnote.syncTime();
-    } catch (connectError) {
-      setError(connectError instanceof Error ? connectError.message : '连接录音卡失败');
-      setPhase('error');
-
-      return;
-    }
-
-    connectTimer.current = setTimeout(() => {
-      if (mountedRef.current) {
-        setConnectedDevice(null);
-        setError('连接超时，请确认录音卡在身边后重试。');
-        setPhase('error');
-      }
-    }, 12000);
+  const connect = (device: Parameters<typeof pnoteSession.connect>[0]): void => {
+    setSummary('');
+    setDone(false);
+    pnoteSession.connect(device);
   };
 
   const disconnect = (): void => {
-    clearTimer(connectTimer);
-    clearTimer(listTimer);
-
-    try {
-      pnote.closeConnect();
-    } catch {
-      // Best-effort disconnect.
-    }
-
-    setConnectedDevice(null);
-    setFiles([]);
-    receivedFiles.current = false;
+    setSummary('');
+    setDone(false);
     setSelected(new Set());
     setStatuses({});
-    setPhase('idle');
+    pnoteSession.disconnect();
   };
 
   const refreshFiles = (): void => {
-    if (!connectedDevice) {
-      return;
-    }
-
-    setError('');
-    setPhase('listing');
-    receivedFiles.current = false;
-    clearTimer(listTimer);
-    listTimer.current = setTimeout(() => {
-      if (mountedRef.current) {
-        setError('读取录音文件超时，请重试。');
-        setPhase('files');
-      }
-    }, 6000);
-
-    try {
-      pnote.getRecordFileList();
-    } catch (listError) {
-      setError(listError instanceof Error ? listError.message : '读取录音文件失败');
-      setPhase('error');
-    }
+    setDone(false);
+    pnoteSession.refreshFiles();
   };
 
   const toggleFile = (fileName: string): void => {
-    if (phase === 'importing') {
+    if (isImporting) {
       return;
     }
 
@@ -429,28 +112,22 @@ export function PNoteImportContent({
     });
   };
 
-  const transferFile = (file: PNoteFile): Promise<PNoteTransferComplete> =>
-    new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        settleTransfer(undefined, '录音传输超时');
-      }, 180000);
+  const transferFile = (file: PNoteFile): ReturnType<typeof pnoteSession.transferFile> =>
+    pnoteSession.transferFile(file, {
+      onProgress: (progress) => {
+        const ratio = progress.total > 0 ? Math.min(1, progress.bytes / progress.total) : 0;
 
-      pendingTransfer.current = {
-        name: file.name,
-        timer,
-        resolve,
-        reject,
-      };
-      setFileStatus(file.name, { state: 'transferring', progress: 0 });
-
-      try {
-        pnote.startTransfer(file.name, file.size);
-      } catch (transferError) {
-        settleTransfer(undefined, transferError instanceof Error ? transferError.message : '无法开始传输录音');
-      }
+        setFileStatus(progress.name, {
+          state: 'transferring',
+          progress: ratio,
+        });
+      },
     });
 
-  const uploadTransfer = async (file: PNoteFile, transfer: PNoteTransferComplete): Promise<void> => {
+  const uploadTransfer = async (
+    file: PNoteFile,
+    transfer: Awaited<ReturnType<typeof pnoteSession.transferFile>>,
+  ): Promise<void> => {
     setFileStatus(file.name, { state: 'uploading', progress: 1 });
     const uri = transfer.path.startsWith('file://') ? transfer.path : `file://${transfer.path}`;
 
@@ -463,21 +140,21 @@ export function PNoteImportContent({
   };
 
   const importSelected = async (): Promise<void> => {
-    if (phase === 'importing') {
+    if (isImporting) {
       return;
     }
 
-    const items = files.filter((file) => selected.has(file.name));
+    const items = session.files.filter((file) => selected.has(file.name));
 
     if (items.length === 0) {
-      setError('先选择要导入的录音。');
+      setSummary('先选择要导入的录音。');
 
       return;
     }
 
-    setError('');
     setSummary('');
-    setPhase('importing');
+    setDone(false);
+    setIsImporting(true);
     let completed = 0;
     let failed = false;
 
@@ -505,8 +182,6 @@ export function PNoteImportContent({
             progress: 0,
             message: importError instanceof Error ? importError.message : '导入失败',
           });
-          setError(importError instanceof Error ? importError.message : '导入失败');
-          setPhase('error');
         }
         break;
       }
@@ -520,14 +195,16 @@ export function PNoteImportContent({
       return;
     }
 
+    setIsImporting(false);
+
     if (!failed) {
-      setPhase('done');
+      setDone(true);
       setSummary(`已导入 ${completed} 条录音，服务端正在转写并解析。`);
     }
   };
 
   const deleteSelected = (): void => {
-    const names = files.filter((file) => selected.has(file.name)).map((file) => file.name);
+    const names = session.files.filter((file) => selected.has(file.name)).map((file) => file.name);
 
     if (names.length === 0) {
       return;
@@ -539,14 +216,7 @@ export function PNoteImportContent({
         text: '删除',
         style: 'destructive',
         onPress: () => {
-          names.forEach((name) => {
-            try {
-              pnote.deleteFile(name);
-            } catch {
-              // The refresh below reports what remains on the card.
-            }
-          });
-          setFiles((current) => current.filter((file) => !names.includes(file.name)));
+          pnoteSession.deleteFiles(names);
           setStatuses((current) => {
             const next = { ...current };
             names.forEach((name) => delete next[name]);
@@ -555,27 +225,21 @@ export function PNoteImportContent({
           });
           setSelected(new Set());
           setSummary(`已请求删除 ${names.length} 条录音卡文件。`);
-          setTimeout(refreshFiles, 600);
         },
       },
     ]);
   };
 
   const cancelTransfer = (): void => {
-    const pending = pendingTransfer.current;
+    const name = session.transfer?.name;
 
-    if (!pending) {
-      return;
+    pnoteSession.cancelTransfer();
+    setIsImporting(false);
+    setSummary('已取消传输。');
+
+    if (name) {
+      setFileStatus(name, { state: 'error', progress: 0, message: '已取消传输' });
     }
-
-    try {
-      pnote.stopTransfer(pending.name);
-    } catch {
-      // Best-effort cancellation.
-    }
-
-    settleTransfer(undefined, '已取消传输');
-    setPhase('files');
   };
 
   const selectableFiles = useMemo(() => files.filter((file) => file.name), [files]);
@@ -621,6 +285,8 @@ export function PNoteImportContent({
         </View>
       ) : null}
 
+      {session.notice ? <AppText className='text-sm text-text-secondary'>{session.notice}</AppText> : null}
+
       {phase === 'scanning' ? (
         <View className='items-center gap-8 py-16'>
           <AppSpinner />
@@ -665,14 +331,14 @@ export function PNoteImportContent({
               text='刷新文件'
               size='sm'
               variant='outline'
-              disabled={phase === 'importing' || phase === 'connecting'}
+              disabled={isImporting || phase === 'connecting'}
               onPress={refreshFiles}
             />
             <AppButton
               text='断开'
               size='sm'
               variant='outline'
-              disabled={phase === 'importing'}
+              disabled={isImporting}
               onPress={disconnect} />
           </View>
         </View>
@@ -684,7 +350,7 @@ export function PNoteImportContent({
             text={devices.length > 0 ? '重新扫描' : '扫描录音卡'}
             size='sm'
             variant='outline'
-            disabled={phase === 'importing'}
+            disabled={isImporting}
             onPress={() => void startScan()}
           />
         </View>
@@ -696,7 +362,7 @@ export function PNoteImportContent({
             <AppText className='text-xs text-text-secondary'>录音文件 · {selectableFiles.length} 条</AppText>
             <AppPressable
               className='px-4 py-4 active:opacity-70'
-              disabled={phase === 'importing'}
+              disabled={isImporting}
               onPress={() => setSelected(new Set(selectableFiles.map((file) => file.name)))}>
               <AppText className='text-xs text-brand-primary'>全选</AppText>
             </AppPressable>
@@ -712,7 +378,7 @@ export function PNoteImportContent({
                   <AppPressable
                     key={file.name}
                     className='rounded-xl bg-background-secondary px-12 py-10 active:opacity-70'
-                    disabled={phase === 'importing'}
+                    disabled={isImporting}
                     onPress={() => toggleFile(file.name)}>
                     <View className='flex-row items-start gap-8'>
                       <AppText className='text-sm text-brand-primary w-20'>{isSelected ? '✓' : '○'}</AppText>
@@ -754,7 +420,7 @@ export function PNoteImportContent({
             </View>
           </ScrollView>
 
-          {phase === 'importing' ? (
+          {isImporting ? (
             <AppButton
               text='取消传输'
               variant='outline'
@@ -781,15 +447,11 @@ export function PNoteImportContent({
 
       {summary ? <AppText className='text-sm text-brand-primary'>{summary}</AppText> : null}
 
-      {phase === 'files' || phase === 'done' || phase === 'error' ? (
+      {phase === 'connected' || done || phase === 'error' ? (
         <AppText className='text-xs text-text-tertiary'>
           导入后录音会保留在录音卡上；需要释放空间时可在卡上手动删除。
         </AppText>
       ) : null}
     </View>
   );
-}
-
-export function isPNoteImportSupported(): boolean {
-  return isPNoteAvailable();
 }

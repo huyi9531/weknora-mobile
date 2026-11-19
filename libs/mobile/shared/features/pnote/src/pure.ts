@@ -139,6 +139,47 @@ export function parseFileList(event: PNoteEvent): Array<PNoteFile> | null {
     .sort((left, right) => right.name.localeCompare(left.name));
 }
 
+export function parseRecordState(event: PNoteEvent): { state: number; fileName?: string } | null {
+  if (event.cmd !== '3') {
+    return null;
+  }
+
+  const data = asRecord(event.data);
+  const state = asNumber(data?.record_state);
+
+  if (state === undefined) {
+    return null;
+  }
+
+  return { state, fileName: asString(data?.fileName) };
+}
+
+export function parseBattery(event: PNoteEvent): number | null {
+  if (event.cmd !== '6') {
+    return null;
+  }
+
+  const data = asRecord(event.data);
+
+  return asNumber(data?.cbc) ?? null;
+}
+
+export function parseCapacity(event: PNoteEvent): { residueSpace: number; totalSpace: number } | null {
+  if (event.cmd !== '13') {
+    return null;
+  }
+
+  const data = asRecord(event.data);
+  const residueSpace = asNumber(data?.residueSpace);
+  const totalSpace = asNumber(data?.totalSpace);
+
+  if (residueSpace === undefined || totalSpace === undefined) {
+    return null;
+  }
+
+  return { residueSpace, totalSpace };
+}
+
 export function parseTransferState(event: PNoteEvent): { state: number; name?: string } | null {
   if (event.cmd !== '5') {
     return null;
