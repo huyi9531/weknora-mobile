@@ -20,7 +20,7 @@ import {
 } from '@open-webui-react-native/shared/data-access/weknora';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { ReactElement, useRef, useState } from 'react';
+import React, { ReactElement, useRef, useState } from 'react';
 import { Alert, FlatList, RefreshControl } from 'react-native';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
@@ -31,6 +31,7 @@ export default function KnowledgeListScreen(): ReactElement {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [embeddingModelId, setEmbeddingModelId] = useState('');
+  const [asrModelId, setAsrModelId] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,13 +46,22 @@ export default function KnowledgeListScreen(): ReactElement {
     enabled: isSheetOpen,
   });
 
+  const asrModelsQuery = useQuery({
+    queryKey: ['weknora', 'models', 'ASR'],
+    queryFn: () => listModels('ASR'),
+    enabled: isSheetOpen,
+  });
+
   const models = modelsQuery.data ?? [];
   const selectedModelId = embeddingModelId || models[0]?.id || '';
+  const asrModels = asrModelsQuery.data ?? [];
+  const selectedAsrModelId = asrModelId === 'none' ? '' : asrModelId || asrModels[0]?.id || '';
 
   const openCreate = (): void => {
     setName('');
     setDescription('');
     setEmbeddingModelId('');
+    setAsrModelId('');
     setError('');
     setIsSheetOpen(true);
     requestAnimationFrame(() => createSheetRef.current?.present());
@@ -79,6 +89,7 @@ export default function KnowledgeListScreen(): ReactElement {
         name: trimmedName,
         description: description.trim(),
         embeddingModelId: selectedModelId,
+        asrModelId: selectedAsrModelId || undefined,
       });
       await queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-bases'] });
       closeCreate();
@@ -214,6 +225,35 @@ export default function KnowledgeListScreen(): ReactElement {
                   <AppText className='text-brand-primary'>{selectedModelId === model.id ? '✓' : ''}</AppText>
                 </AppPressable>
               ))
+            )}
+
+            <AppText className='text-xs text-text-secondary'>语音识别（录音入库用，可选）</AppText>
+            {asrModelsQuery.isLoading ? (
+              <AppSpinner />
+            ) : asrModels.length === 0 ? (
+              <AppText className='text-sm text-text-secondary'>
+                还没有 ASR 模型；录音入库前需要先在 WeKnora Web 控制台配置。
+              </AppText>
+            ) : (
+              <React.Fragment>
+                <AppPressable
+                  className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
+                  onPress={() => setAsrModelId('none')}>
+                  <AppText className='text-sm'>不启用（只做文字知识库）</AppText>
+                  <AppText className='text-brand-primary'>{asrModelId === 'none' ? '✓' : ''}</AppText>
+                </AppPressable>
+                {asrModels.map((model) => (
+                  <AppPressable
+                    key={model.id}
+                    className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
+                    onPress={() => setAsrModelId(model.id)}>
+                    <AppText className='text-sm'>{model.name}</AppText>
+                    <AppText className='text-brand-primary'>
+                      {asrModelId !== 'none' && selectedAsrModelId === model.id ? '✓' : ''}
+                    </AppText>
+                  </AppPressable>
+                ))}
+              </React.Fragment>
             )}
 
             {error ? <AppText className='text-sm text-red-500'>{error}</AppText> : null}

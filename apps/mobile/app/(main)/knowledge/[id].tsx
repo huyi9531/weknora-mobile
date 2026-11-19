@@ -1,4 +1,5 @@
 import { AppMarkdownView } from '@open-webui-react-native/mobile/shared/features/markdown-view';
+import { useAudioRecorder } from '@open-webui-react-native/mobile/shared/features/use-audio-recorder';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import {
   AppBottomSheet,
@@ -15,6 +16,7 @@ import {
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import {
   cancelDocumentParse,
+  listModels,
   createManualDocument,
   createUrlDocument,
   deleteDocument,
@@ -34,7 +36,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { decode } from 'base64-arraybuffer';
 import * as DocumentPicker from 'expo-document-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { ReactElement, useCallback, useRef, useState } from 'react';
+import React, { ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, RefreshControl, ScrollView } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
@@ -83,6 +85,12 @@ export default function KnowledgeDetailScreen(): ReactElement {
   const actionsSheetRef = useRef<BottomSheetModal>(null);
   const editSheetRef = useRef<BottomSheetModal>(null);
   const previewSheetRef = useRef<BottomSheetModal>(null);
+  const recordingSheetRef = useRef<BottomSheetModal>(null);
+
+  const { startRecording: startAudioRecording, stopRecording: stopAudioRecording } = useAudioRecorder();
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [isUploadingRecording, setIsUploadingRecording] = useState(false);
 
   const [composeMode, setComposeMode] = useState<'manual' | 'url' | null>(null);
   const [docTitle, setDocTitle] = useState('');
@@ -91,6 +99,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
+  const [editAsrModelId, setEditAsrModelId] = useState<string | null | undefined>(undefined);
   const [isSaving, setIsSaving] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -101,6 +110,12 @@ export default function KnowledgeDetailScreen(): ReactElement {
   const knowledgeBaseQuery = useQuery({
     queryKey: ['weknora', 'knowledge-base', knowledgeBaseId],
     queryFn: () => getKnowledgeBase(knowledgeBaseId),
+    enabled: Boolean(knowledgeBaseId),
+  });
+
+  const asrModelsQuery = useQuery({
+    queryKey: ['weknora', 'models', 'ASR'],
+    queryFn: () => listModels('ASR'),
     enabled: Boolean(knowledgeBaseId),
   });
 
@@ -127,6 +142,16 @@ export default function KnowledgeDetailScreen(): ReactElement {
     enabled: Boolean(knowledgeBaseId && searchQuery),
   });
 
+  useEffect(() => {
+    if (!isRecording) {
+      return;
+    }
+
+    const interval = setInterval(() => setRecordSeconds((seconds) => seconds + 1), 1000);
+
+    return () => clearInterval(interval);
+  }, [isRecording]);
+
   const openAddSheet = (): void => {
     requestAnimationFrame(() => addSheetRef.current?.present());
   };
@@ -152,6 +177,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
   };
 
   const openEdit = (): void => {
+    setEditAsrModelId(undefined);
     actionsSheetRef.current?.close();
     requestAnimationFrame(() => editSheetRef.current?.present());
   };
@@ -184,6 +210,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
       await updateKnowledgeBase(knowledgeBaseId, {
         name,
         description: editDescription.trim(),
+        asrModelId: editAsrModelId,
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-base', knowledgeBaseId] }),
@@ -217,6 +244,70 @@ export default function KnowledgeDetailScreen(): ReactElement {
         },
       },
     ]);
+  };
+
+  const openRecording = async (): Promise<void> => {
+    const knowledgeBase = knowledgeBaseQuery.data;
+
+    if (!knowledgeBase?.asr_config?.enabled || !knowledgeBase.asr_config.model_id) {
+      Alert.alert('未开启语音识别', '请先在知识库设置里选择 ASR 模型，录音才能转写并入库。');
+
+      return;
+    }
+
+    addSheetRef.current?.close();
+    setRecordSeconds(0);
+    requestAnimationFrame(() => recordingSheetRef.current?.present());
+
+    try {
+      await startAudioRecording();
+      setIsRecording(true);
+    } catch {
+      recordingSheetRef.current?.close();
+    }
+  };
+
+  const stopRecordingAndUpload = async (): Promise<void> => {
+    if (!isRecording || isUploadingRecording) {
+      return;
+    }
+
+    setIsRecording(false);
+    setIsUploadingRecording(true);
+
+    try {
+      const uri = await stopAudioRecording();
+
+      if (!uri) {
+        recordingSheetRef.current?.close();
+
+        return;
+      }
+
+      await uploadDocumentFile(knowledgeBaseId, {
+        uri,
+        name: `录音-${new Date().toISOString().replace(/[:.]/g, '-')}.m4a`,
+        mimeType: 'audio/mp4',
+      });
+      await refreshDocuments();
+      recordingSheetRef.current?.close();
+    } catch (recordingError) {
+      recordingSheetRef.current?.close();
+      Alert.alert('录音入库失败', recordingError instanceof Error ? recordingError.message : '无法上传录音');
+    } finally {
+      setIsUploadingRecording(false);
+    }
+  };
+
+  const cancelRecording = async (): Promise<void> => {
+    try {
+      if (isRecording) {
+        setIsRecording(false);
+        await stopAudioRecording();
+      }
+    } finally {
+      recordingSheetRef.current?.close();
+    }
   };
 
   const handlePickFile = async (): Promise<void> => {
@@ -551,6 +642,10 @@ export default function KnowledgeDetailScreen(): ReactElement {
             <AppText className='text-md-sm sm:text-md font-medium'>添加文档</AppText>
             <View className='rounded-2xl overflow-hidden'>
               <ActionSheetItem
+                title='录音'
+                iconName='microphone'
+                onPress={() => void openRecording()} />
+              <ActionSheetItem
                 title='上传文件'
                 iconName='uploadFile'
                 onPress={() => void handlePickFile()} />
@@ -654,6 +749,37 @@ export default function KnowledgeDetailScreen(): ReactElement {
       />
 
       <AppBottomSheet
+        ref={recordingSheetRef}
+        onBackdropPress={() => void cancelRecording()}
+        content={
+          <View className='gap-12 pb-8'>
+            <AppText className='text-md-sm sm:text-md font-medium'>录音入库</AppText>
+            <AppText className='text-sm text-text-secondary'>
+              录音结束后会自动上传，服务端转写并按知识库解析。长录音可能需要几分钟。
+            </AppText>
+            <AppText className='text-2xl font-medium text-center py-12'>
+              {String(Math.floor(recordSeconds / 60)).padStart(2, '0')}:{String(recordSeconds % 60).padStart(2, '0')}
+            </AppText>
+            <View className='flex-row gap-8'>
+              <AppButton
+                text='取消'
+                variant='outline'
+                className='flex-1'
+                disabled={isUploadingRecording}
+                onPress={() => void cancelRecording()}
+              />
+              <AppButton
+                text={isUploadingRecording ? '上传中…' : '完成并入库'}
+                className='flex-1'
+                isLoading={isUploadingRecording}
+                onPress={() => void stopRecordingAndUpload()}
+              />
+            </View>
+          </View>
+        }
+      />
+
+      <AppBottomSheet
         ref={editSheetRef}
         onBackdropPress={() => editSheetRef.current?.close()}
         content={
@@ -669,6 +795,42 @@ export default function KnowledgeDetailScreen(): ReactElement {
               value={editDescription}
               onChangeText={setEditDescription}
               placeholder='知识库描述' />
+
+            <AppText className='text-xs text-text-secondary'>语音识别（录音入库用）</AppText>
+            {asrModelsQuery.isLoading ? (
+              <AppSpinner />
+            ) : (asrModelsQuery.data ?? []).length === 0 ? (
+              <AppText className='text-sm text-text-secondary'>工作区还没有 ASR 模型，请先到 Web 控制台配置。</AppText>
+            ) : (
+              <React.Fragment>
+                <AppPressable
+                  className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
+                  onPress={() => setEditAsrModelId(null)}>
+                  <AppText className='text-sm'>不启用</AppText>
+                  <AppText className='text-brand-primary'>
+                    {(editAsrModelId === undefined ? knowledgeBaseQuery.data?.asr_config?.model_id : editAsrModelId)
+                      ? ''
+                      : '✓'}
+                  </AppText>
+                </AppPressable>
+                {(asrModelsQuery.data ?? []).map((model) => {
+                  const selected =
+                    editAsrModelId === undefined
+                      ? knowledgeBaseQuery.data?.asr_config?.model_id === model.id
+                      : editAsrModelId === model.id;
+
+                  return (
+                    <AppPressable
+                      key={model.id}
+                      className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
+                      onPress={() => setEditAsrModelId(model.id)}>
+                      <AppText className='text-sm'>{model.name}</AppText>
+                      <AppText className='text-brand-primary'>{selected ? '✓' : ''}</AppText>
+                    </AppPressable>
+                  );
+                })}
+              </React.Fragment>
+            )}
             <AppButton
               text='保存'
               isLoading={isSaving}

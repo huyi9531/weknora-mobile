@@ -166,6 +166,7 @@ go build ./cmd/server
 
 - WeKnora 数据层用 Jest + ts-jest，spec 与源码同目录：`*.spec.ts`；纯函数（SSE parser/reducer、citations、references）必须有测试。
 - 测试命令：`npx nx test shared/data-access/weknora --runInBand`。`--runInBand` 是本机稳定跑法。
+- 后端 ASR 协议测试：`cd services/weknora && ./scripts/test-go.sh ./internal/models/asr ./internal/models/providers -count=1`。
 - 不要给 UI 页面造大量 mock 来“证明”通过；UI 用 Metro export + 真机/截图验证。
 - 当前仓库没有可依赖的移动端 UI 测试套件；`npx nx test mobile` 不要当作主门禁。
 
@@ -201,6 +202,7 @@ go build ./cmd/server
 - 新增 REST API：handler 必须带 `@x-agent` / `@x-agent-hint` swagger 注解；router 按现有模式挂 `apiKeyGroup` + 角色（Viewer/Admin/Contributor）+ `KBAccessRead`/`KBAccessWrite`；跑 `make docs` 更新 swagger 并补 `_test.go`。
 - 数据库迁移：在 `migrations/versioned/` 加一对 `NNNNNN_<name>.up.sql` / `.down.sql`；**已合并的迁移只增不改**；`AUTO_MIGRATE=true` 启动时执行。
 - 检索/问答：插件实现 `ActivationEvents()` + `OnEvent()`；新增阶段必须注册到 EventManager，否则不触发。
+- ASR：`qwen3-asr-flash` 走兼容 chat 音频；`paraformer-v2` 走 `internal/models/api/dashscopeasr` 的 DashScope 文件协议（临时 `oss://` 上传 → 异步任务 → 轮询 → 下载 JSON）。它不依赖自有 OSS 或 BFF，但必须使用同一个百炼主账号的 API Key。新增 ASR 模型后要在知识库 `asr_config` 里启用。
 - 生成物：`docs/docs.go`、`docs/swagger.{json,yaml}`、`internal/models/catalog/data/models.generated.json` 不要手改，分别用 `make docs`、`make model-catalog-generate` 重生成。
 - 前端：页面在 `frontend/src/views/`，路由在 `frontend/src/router/`；文案进 `frontend/src/i18n/locales/*.ts`，改完跑 `npm run check-i18n`；构建用 `cd frontend && npm ci && npm run build`。
 - 测试：后端单测用 `./scripts/test-go.sh`；完整 `go test ./...` 需要 Linux/CI 和数据库依赖，不要拿本机 `go build` 冒充测试通过。
@@ -216,6 +218,9 @@ go build ./cmd/server
 - 文档删除要乐观移除 + 1.2 秒后刷新，否则立即 refetch 可能读到旧行。
 - 预览走 `requestBase64` → WebView；文字/图片可用，PDF 暂只提示不支持。
 - `hybrid-search` 是 KB 内原始召回；问答走 Agent 的 `search_knowledge`，两者不要混。
+- 音频文档必须先在 KB 设置里启用 `asr_config`（`enabled: true`、`model_id`、`language`）；更新 KB 时 `asr_config` 要放在 `config` 对象里，创建 KB 时是顶层字段。否则上传音频会在入库前置校验失败。
+- 知识库详情“添加文档”有“录音”：手机只负责录 m4a、调用现有 `uploadDocumentFile`、轮询 `parse_status`；不要在 App 里调用转写接口。
+- 服务端默认单文件上传上限 `MAX_FILE_SIZE_MB=50`；`paraformer-v2` 支持 12 小时/2GB，但部署层和 nginx 也要同步调大，否则长录音会先被上传环节拒绝。
 
 ### 导航/UI
 

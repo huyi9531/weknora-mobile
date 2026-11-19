@@ -37,12 +37,19 @@ export interface WkSession {
   updated_at: string;
 }
 
+export interface WkAsrConfig {
+  enabled: boolean;
+  model_id: string;
+  language?: string;
+}
+
 export interface WkKnowledgeBase {
   id: string;
   name: string;
   description?: string;
   type?: string;
   embedding_model_id?: string;
+  asr_config?: WkAsrConfig;
   knowledge_count?: number;
   chunk_count?: number;
   is_processing?: boolean;

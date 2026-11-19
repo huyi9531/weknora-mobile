@@ -17,6 +17,8 @@ export async function createKnowledgeBase(input: {
   name: string;
   description?: string;
   embeddingModelId: string;
+  asrModelId?: string;
+  asrLanguage?: string;
 }): Promise<WkKnowledgeBase> {
   const response = await request<{ data: WkKnowledgeBase }>('/knowledge-bases', {
     method: 'POST',
@@ -25,6 +27,15 @@ export async function createKnowledgeBase(input: {
       name: input.name,
       description: input.description ?? '',
       embedding_model_id: input.embeddingModelId,
+      ...(input.asrModelId
+        ? {
+            asr_config: {
+              enabled: true,
+              model_id: input.asrModelId,
+              language: input.asrLanguage ?? 'zh',
+            },
+          }
+        : {}),
     }),
   });
 
@@ -37,7 +48,7 @@ export async function deleteKnowledgeBase(id: string): Promise<void> {
 
 export async function updateKnowledgeBase(
   id: string,
-  input: { name: string; description?: string },
+  input: { name: string; description?: string; asrModelId?: string | null; asrLanguage?: string },
 ): Promise<WkKnowledgeBase> {
   const response = await request<{ data: WkKnowledgeBase }>(`/knowledge-bases/${id}`, {
     method: 'PUT',
@@ -45,6 +56,19 @@ export async function updateKnowledgeBase(
     body: JSON.stringify({
       name: input.name,
       description: input.description ?? '',
+      ...(input.asrModelId !== undefined
+        ? {
+            config: {
+              asr_config: input.asrModelId
+                ? {
+                    enabled: true,
+                    model_id: input.asrModelId,
+                    language: input.asrLanguage ?? 'zh',
+                  }
+                : { enabled: false, model_id: '' },
+            },
+          }
+        : {}),
     }),
   });
 

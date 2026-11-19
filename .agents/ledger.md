@@ -39,3 +39,7 @@
 - 2026-11-18 最新包 `weknora-mobile-tabs_c31f29e4.apk`；手机已拿走，待下次插回复测键盘/历史返回/KB 范围恢复。
 - 2026-11-18 `expo/fetch` 作为 POST SSE 传输 — 零新增依赖，Expo 57 自带 ReadableStream — 若真机发现流式不工作，回退到 `react-native-sse`，接口已封在 `chat.ts`。
 - 2026-11-18 dev 数据：创建 `M0 测试库`（含 `M0 颜色代号.md`）并把 smart-reasoning 的 KB 范围设为 all — 用于验证引用渲染 — 后续清理时删除该库/文档。
+- 2026-11-19 `paraformer-v2` 用百炼官方临时文件接口直接上传音频得到 `oss://` URL，再走异步转写任务 — 不引入自有 OSS/BFF，App 只上传 KB 文档 — 已用官方样例音频验证 3.8 秒转写；生产需同账号 API Key 和可用的临时文件接口。
+- 2026-11-19 知识库更新接口的 `asr_config` 必须放在 `config` 下，创建接口才是顶层 `asr_config` — 第一次直接 PUT 顶层字段被忽略，服务端返回 enabled=false — 已在 `kb.ts` 修正并用 API 验证创建/更新。
+- 2026-11-19 本机 dev 增加 ASR 模型 `paraformer-v2`，并把 `M0 测试库` 的 ASR 配置打开；测试音频 `paraformer-test.wav` 已删除 — 只保留模型配置供录音联调 — 上线前按环境重新配置模型 Key。
+- 2026-11-19 手机端新增知识库详情录音入口；当前 ADB 无设备（`adb devices` 为空），未做真机录音上传验证 — 已通过 Expo Android export 与 release 构建，需设备恢复后补录。
