@@ -233,13 +233,13 @@ func TestChatServedCeilingCountsTheWholeDataURI(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// Only qwen3-asr-flash takes the audio in the request. Alibaba's other
-// recognition models want a public URL or an asynchronous task, so a row
-// naming one is refused with the reason rather than sent a chat request.
-func TestAlibabaRecognitionModelsOtherThanQwenASRFlashAreRefused(t *testing.T) {
+// Only qwen3-asr-flash takes the audio in the request; paraformer-v2 is
+// served by the asynchronous DashScope file protocol. The remaining names
+// are still refused rather than sent a chat request.
+func TestAlibabaRecognitionModelsWithoutAProtocolAreRefused(t *testing.T) {
 	_, err := NewASR(&Config{
 		Source: types.ModelSourceRemote, Provider: "aliyun",
-		BaseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", ModelName: "paraformer-v2", APIKey: "k",
+		BaseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", ModelName: "fun-asr", APIKey: "k",
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "public file URL")

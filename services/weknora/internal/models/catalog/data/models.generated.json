@@ -1011,6 +1011,36 @@
         "compat": {
           "unsupported_reason": "Alibaba's other recognition models take a public file URL or run as asynchronous tasks; only qwen3-asr-flash accepts the audio in the request"
         }
+      },
+      {
+        "id": "paraformer-v2",
+        "name": "Paraformer v2",
+        "type": "ASR",
+        "source": "https://help.aliyun.com/zh/model-studio/paraformer-v2",
+        "compat": {
+          "api": "dashscope-asr-file",
+          "max_file_bytes": 2147483648,
+          "formats": [
+            "aac",
+            "amr",
+            "avi",
+            "flac",
+            "flv",
+            "m4a",
+            "mkv",
+            "mov",
+            "mp3",
+            "mp4",
+            "mpeg",
+            "ogg",
+            "opus",
+            "wav",
+            "webm",
+            "wma",
+            "wmv"
+          ],
+          "request_timeout_seconds": 60
+        }
       }
     ],
     "anthropic": [

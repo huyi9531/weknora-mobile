@@ -18,11 +18,16 @@ const (
 	// assistant message. Alibaba's qwen3-asr-flash and Xiaomi's mimo-v2.5-asr
 	// take no instruction; the model only transcribes.
 	TranscriptionChatAudio TranscriptionAPI = "openai-chat-audio"
+	// TranscriptionDashScopeFile is Alibaba's asynchronous recorded-audio
+	// protocol: upload bytes to DashScope's temporary space, submit a task
+	// against the resulting oss:// URL, poll it, then download the transcript.
+	// Used by Paraformer and the long-audio Qwen filetrans models.
+	TranscriptionDashScopeFile TranscriptionAPI = "dashscope-asr-file"
 )
 
 // Known reports whether the value names a protocol this build implements.
 func (a TranscriptionAPI) Known() bool {
-	return a == TranscriptionOpenAI || a == TranscriptionChatAudio
+	return a == TranscriptionOpenAI || a == TranscriptionChatAudio || a == TranscriptionDashScopeFile
 }
 
 // TranscriptionSegment is one timed stretch of a transcript.

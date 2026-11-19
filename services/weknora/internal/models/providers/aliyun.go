@@ -122,6 +122,7 @@ func newAliyunProvider() *Definition {
 			types.ModelTypeEmbedding:   AliyunBaseURL,
 			types.ModelTypeRerank:      AliyunRerankBaseURL,
 			types.ModelTypeVLLM:        AliyunBaseURL,
+			types.ModelTypeASR:         AliyunBaseURL,
 		},
 		ModelTypes: []types.ModelType{
 			types.ModelTypeKnowledgeQA,
@@ -153,13 +154,12 @@ func newAliyunProvider() *Definition {
 			return root + "/compatible-mode/v1/embeddings", nil
 		},
 		Compat: VendorCompat{
-			// ASR: qwen3-asr-flash is the one recognition model callable with
-			// the audio in the request, on the compatible chat endpoint as a
-			// base64 data URI; its catalog entry declares that. Every other
-			// ASR name falls to a catch-all entry that refuses it: Paraformer,
-			// Fun-ASR and the *-filetrans models are asynchronous tasks that
-			// take a public file URL, which no protocol here can send
-			// (https://help.aliyun.com/zh/model-studio/qwen-asr-api-reference).
+			// ASR: qwen3-asr-flash goes through the compatible chat endpoint as
+			// a base64 data URI. paraformer-v2 uses DashScope's asynchronous
+			// file protocol: the client uploads the bytes to DashScope's
+			// temporary OSS space, then submits and polls a task. The other
+			// aliases still fall to the catch-all refusal until their wire
+			// protocol is implemented.
 			// Text models: the OpenAI-compatible endpoint
 			// (https://help.aliyun.com/zh/model-studio/embedding-interfaces-compatible-with-openai),
 			// which takes model, input, dimensions and encoding_format.

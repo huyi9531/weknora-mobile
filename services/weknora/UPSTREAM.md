@@ -30,6 +30,14 @@
 
 这些目录不影响 `go build ./cmd/server` 与 `docker compose` 的默认运行路径；需要时从上游对应提交取回。
 
+## 本仓库本地改动
+
+- `internal/models/api/dashscopeasr/`：`paraformer-v2` 的 DashScope 临时上传 + 异步任务客户端（不属于上游 0.9.0）。
+- `internal/models/asr/protocol.go`、`internal/models/api/transcriptions.go`：注册 `dashscope-asr-file` 协议。
+- `internal/models/catalog/data/overrides.json`：为 `paraformer-v2` 增加 ASR 目录覆盖，并重新生成 `models.generated.json`。
+- `internal/models/providers/aliyun.go`：ASR 默认 base URL 和协议说明。
+- `internal/models/asr/paraformer_test.go`：临时上传/提交/轮询/结果的 httptest 单测。
+
 ## 本地配置
 
 - 不提交 `.env`、`.local-data/`、`frontend/node_modules/`、`docreader/.venv/`、Docker 数据卷。

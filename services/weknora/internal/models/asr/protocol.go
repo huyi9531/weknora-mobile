@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/api"
+	"github.com/Tencent/WeKnora/internal/models/api/dashscopeasr"
 	"github.com/Tencent/WeKnora/internal/models/api/openaichataudio"
 	"github.com/Tencent/WeKnora/internal/models/api/openaitranscriptions"
 	"github.com/Tencent/WeKnora/internal/models/providers"
@@ -96,6 +97,10 @@ func newASR(config *Config) (ASR, error) {
 		})
 	case api.TranscriptionChatAudio:
 		client = openaichataudio.New(openaichataudio.Config{
+			Endpoint: endpoint, Settings: settings, Retry: retryPolicy(),
+		})
+	case api.TranscriptionDashScopeFile:
+		client = dashscopeasr.New(dashscopeasr.Config{
 			Endpoint: endpoint, Settings: settings, Retry: retryPolicy(),
 		})
 	default:

@@ -469,6 +469,36 @@
         }
       },
       {
+        "id": "paraformer-v2",
+        "name": "Paraformer v2",
+        "type": "ASR",
+        "source": "https://help.aliyun.com/zh/model-studio/paraformer-v2",
+        "compat": {
+          "api": "dashscope-asr-file",
+          "max_file_bytes": 2147483648,
+          "formats": [
+            "aac",
+            "amr",
+            "avi",
+            "flac",
+            "flv",
+            "m4a",
+            "mkv",
+            "mov",
+            "mp3",
+            "mp4",
+            "mpeg",
+            "ogg",
+            "opus",
+            "wav",
+            "webm",
+            "wma",
+            "wmv"
+          ],
+          "request_timeout_seconds": 60
+        }
+      },
+      {
         "match": "*",
         "type": "ASR",
         "compat": {

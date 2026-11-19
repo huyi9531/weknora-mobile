@@ -23,6 +23,11 @@ func TestEveryCatalogASRTransport(t *testing.T) {
 			}
 			for _, name := range names {
 				t.Run(v.ID+"/"+name, func(t *testing.T) {
+					// The asynchronous DashScope file protocol needs its own
+					// temporary-upload/task fixture; see paraformer_test.go.
+					if strings.Contains(string(m.Compat), "dashscope-asr-file") {
+						t.Skip("async protocol covered by TestParaformerUsesTemporaryUploadAndAsyncTask")
+					}
 					address, _, calls := upstream(t)
 					base, err := url.Parse(v.GetDefaultURL(types.ModelTypeASR))
 					require.NoError(t, err)
