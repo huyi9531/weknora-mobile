@@ -202,6 +202,7 @@ export function NitroMarkdownTableRenderer({ node, Renderer }: NitroMarkdownTabl
       <ScrollView
         horizontal
         nestedScrollEnabled
+        style={{ flexGrow: 0 }}
         showsHorizontalScrollIndicator
         bounces={false}>
         <View style={tableStyles.table}>

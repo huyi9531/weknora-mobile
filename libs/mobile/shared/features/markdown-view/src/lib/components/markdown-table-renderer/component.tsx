@@ -79,6 +79,7 @@ export const MarkdownTableRenderer = ({
       <ScrollView
         key={`table-${node.key}`}
         horizontal
+        style={{ flexGrow: 0 }}
         showsHorizontalScrollIndicator>
         <MarkdownTable columns={columns} />
       </ScrollView>
