@@ -89,6 +89,7 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
         },
       ],
       'expo-asset',
+      './tools/plugins/withPnoteRepo',
       'expo-secure-store',
       [
         'expo-splash-screen',

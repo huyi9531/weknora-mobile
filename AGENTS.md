@@ -211,6 +211,15 @@ go build ./cmd/server
 - App 不保存模型 API Key；模型由服务端 `/api/v1/models` 配置，客户端只读模型列表。
 - 后端本地开发服务默认 `http://localhost:8080`，API 前缀 `/api/v1`；dev 测试数据（M0 测试库/测试会话）不属于产品初始化，清理前确认引用验证是否还需要。
 
+### 录音卡（PNote）
+
+- Android 录音卡 SDK 在 `apps/mobile/modules/pnote/`：AAR 放在 `android/libs/com/wind/pnote/...`（本地 Maven repo），JS 入口为 `modules/pnote/index.ts`。`apps/mobile/tools/plugins/withPnoteRepo.js` 负责把这些 repo 注入 `android/build.gradle`，否则 `prebuild --clean` 后 app 解析不到 AAR。
+- `apps/mobile/package.json` 的 `expo.autolinking.nativeModulesDir` 指向 `./modules`；原生模块通过 Expo `requireNativeModule('PNote')` 暴露。
+- 当前只做文件同步，不做 BLE 实时音频流。SDK 文件数据是 40 字节裸 Opus 帧；native module 在传输完成后用 Ogg Opus 封装，JS 只上传最终 `.ogg`，不在 App 里转写。
+- 扫描/连接需要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位权限）；连接后调用 `syncTime`/`sendAppShowState`。
+- 测试入口 `(main)/pnote-test.tsx` 是 spike 页面，不是最终 UI；设置页的“录音卡测试”入口在正式收口时移除。
+- 当前卡片自带测试音频可能没有语音，DashScope 会返回 `SUCCESS_WITH_NO_VALID_FRAGMENT`；这应视为空转写而不是任务失败。
+
 ### 知识库
 
 - KB 列表/详情/上传/轮询/预览/搜索都在 `data-access/weknora`；不要在页面里拼 URL。

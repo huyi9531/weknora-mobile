@@ -45,3 +45,5 @@
 - 2026-11-19 手机端新增知识库详情录音入口并完成真机闭环：麦克风权限 → 录音 → 上传 1.0MB m4a → 服务端 paraformer-v2 → parse completed → 知识库搜索命中真实转写（“那个东西到了吗…”）— 初版录音面板在 add-document sheet 关闭时被一并收起，改为启动成功后延迟 present；测试录音已删除。
 - 2026-11-19 用官方样例拼接出 6.4 分钟 WAV，走 KB 上传→paraformer-v2→切块→hybrid-search，解析 completed 且检索命中；测试文档已删除 — 证明超过 qwen3-asr-flash 5 分钟上限的链路可用 — 手机端真机录音仍待设备恢复。
 - 2026-11-19 最终真机复测：安装 release APK 后录 2 秒 m4a（0.4MB），标题生成为 `录音-2026-11-19-131525.m4a`，上传后 parse completed；此前的 1.0MB 真实环境录音已转写并命中搜索 — 测试录音均已删除，M0 测试库保留 ASR 配置。
+- 2026-11-19 PNote 录音卡 native spike 跑通：本地 Expo module 包 `pnote_20260313081243.aar`，扫描到 `CB08 / D1:A1:D6:00:00:01`，连接、文件列表、4.3KB `.opus` 文件传输均成功；SDK 文件是 40 字节裸 Opus 帧，测试屏用 Ogg Opus 封装后 ffprobe 可读，上传 KB 成功。当前卡片里的 2 秒测试音频无有效语音（DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT`），需要用户录一句真实语音再复测 ASR。
+- 2026-11-19 ASR 客户端把 `SUCCESS_WITH_NO_VALID_FRAGMENT` 视为空转写而非任务失败，避免无语音录音卡在 processing；PNote AAR 需要 `org.xutils` 与本地 Maven repo，已加 Expo config plugin 保证 `prebuild --clean` 不丢配置。

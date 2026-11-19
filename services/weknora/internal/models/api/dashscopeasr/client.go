@@ -239,6 +239,8 @@ type taskResponse struct {
 	Output struct {
 		TaskID     string       `json:"task_id"`
 		TaskStatus string       `json:"task_status"`
+		Code       string       `json:"code"`
+		Message    string       `json:"message"`
 		Results    []taskResult `json:"results"`
 	} `json:"output"`
 	Error *struct {
@@ -311,7 +313,15 @@ func (c *Client) poll(ctx context.Context, taskID string) (*taskResponse, error)
 		switch strings.ToUpper(decoded.Output.TaskStatus) {
 		case "SUCCEEDED":
 			return &decoded, nil
-		case "FAILED", "CANCELED", "CANCELLED", "UNKNOWN":
+		case "FAILED":
+			if decoded.Output.Code == "SUCCESS_WITH_NO_VALID_FRAGMENT" {
+				// The task completed but found no speech. This is an empty
+				// transcript, not a transport/provider failure.
+				return &decoded, nil
+			}
+			return nil, fmt.Errorf("paraformer task %s ended with status %s: %s %s",
+				taskID, decoded.Output.TaskStatus, decoded.Output.Code, decoded.Output.Message)
+		case "CANCELED", "CANCELLED", "UNKNOWN":
 			return nil, fmt.Errorf("paraformer task %s ended with status %s", taskID, decoded.Output.TaskStatus)
 		}
 		if time.Now().After(deadline) {
@@ -413,6 +423,9 @@ func (c *Client) Transcribe(ctx context.Context, req api.TranscriptionRequest) (
 	task, err := c.poll(ctx, taskID)
 	if err != nil {
 		return nil, err
+	}
+	if task.Output.Code == "SUCCESS_WITH_NO_VALID_FRAGMENT" {
+		return &api.Transcription{Text: ""}, nil
 	}
 	if len(task.Output.Results) == 0 {
 		return nil, fmt.Errorf("paraformer task %s returned no results", taskID)

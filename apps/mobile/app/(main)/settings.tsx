@@ -49,6 +49,11 @@ export default function SettingsScreen(): ReactElement {
           onPress={() => router.push('/knowledge')} />
 
         <AppButton
+          text='录音卡测试'
+          variant='outline'
+          onPress={() => router.push('/pnote-test')} />
+
+        <AppButton
           text='退出登录'
           variant='outline'
           isLoading={isLoggingOut}
