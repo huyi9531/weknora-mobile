@@ -42,5 +42,5 @@
 - 2026-11-19 `paraformer-v2` 用百炼官方临时文件接口直接上传音频得到 `oss://` URL，再走异步转写任务 — 不引入自有 OSS/BFF，App 只上传 KB 文档 — 已用官方样例音频验证 3.8 秒转写；生产需同账号 API Key 和可用的临时文件接口。
 - 2026-11-19 知识库更新接口的 `asr_config` 必须放在 `config` 下，创建接口才是顶层 `asr_config` — 第一次直接 PUT 顶层字段被忽略，服务端返回 enabled=false — 已在 `kb.ts` 修正并用 API 验证创建/更新。
 - 2026-11-19 本机 dev 增加 ASR 模型 `paraformer-v2`，并把 `M0 测试库` 的 ASR 配置打开；测试音频 `paraformer-test.wav` 已删除 — 只保留模型配置供录音联调 — 上线前按环境重新配置模型 Key。
-- 2026-11-19 手机端新增知识库详情录音入口；当前 ADB 无设备（`adb devices` 为空），未做真机录音上传验证 — 已通过 Expo Android export 与 release 构建，需设备恢复后补录。
+- 2026-11-19 手机端新增知识库详情录音入口并完成真机闭环：麦克风权限 → 录音 → 上传 1.0MB m4a → 服务端 paraformer-v2 → parse completed → 知识库搜索命中真实转写（“那个东西到了吗…”）— 初版录音面板在 add-document sheet 关闭时被一并收起，改为启动成功后延迟 present；测试录音已删除。
 - 2026-11-19 用官方样例拼接出 6.4 分钟 WAV，走 KB 上传→paraformer-v2→切块→hybrid-search，解析 completed 且检索命中；测试文档已删除 — 证明超过 qwen3-asr-flash 5 分钟上限的链路可用 — 手机端真机录音仍待设备恢复。

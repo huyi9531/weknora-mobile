@@ -55,6 +55,13 @@ const plainSnippet = (value: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const recordingFileName = (): string => {
+  const now = new Date();
+  const pad = (value: number): string => String(value).padStart(2, '0');
+
+  return `录音-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.m4a`;
+};
+
 const parseStatusLabel = (status: string): string => {
   switch (status) {
     case 'pending':
@@ -89,6 +96,8 @@ export default function KnowledgeDetailScreen(): ReactElement {
   const recordingSessionRef = useRef(0);
 
   const { startRecording: startAudioRecording, stopRecording: stopAudioRecording } = useAudioRecorder();
+  const stopRecordingRef = useRef(stopAudioRecording);
+  stopRecordingRef.current = stopAudioRecording;
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [isUploadingRecording, setIsUploadingRecording] = useState(false);
@@ -152,6 +161,14 @@ export default function KnowledgeDetailScreen(): ReactElement {
 
     return () => clearInterval(interval);
   }, [isRecording]);
+
+  useEffect(
+    () => () => {
+      recordingSessionRef.current += 1;
+      void stopRecordingRef.current();
+    },
+    [],
+  );
 
   const openAddSheet = (): void => {
     requestAnimationFrame(() => addSheetRef.current?.present());
@@ -260,7 +277,6 @@ export default function KnowledgeDetailScreen(): ReactElement {
     recordingSessionRef.current = session;
     addSheetRef.current?.close();
     setRecordSeconds(0);
-    requestAnimationFrame(() => recordingSheetRef.current?.present());
 
     try {
       await startAudioRecording();
@@ -273,9 +289,15 @@ export default function KnowledgeDetailScreen(): ReactElement {
       }
 
       setIsRecording(true);
-    } catch {
+      // Present only after the add-document sheet has finished closing; two
+      // bottom sheets competing in the same frame can drop the second one.
+      setTimeout(() => recordingSheetRef.current?.present(), 250);
+    } catch (recordingError) {
       if (recordingSessionRef.current === session) {
-        recordingSheetRef.current?.close();
+        Alert.alert(
+          '无法开始录音',
+          recordingError instanceof Error ? recordingError.message : '请检查麦克风权限后重试',
+        );
       }
     }
   };
@@ -299,7 +321,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
 
       await uploadDocumentFile(knowledgeBaseId, {
         uri,
-        name: `录音-${new Date().toISOString().replace(/[:.]/g, '-')}.m4a`,
+        name: recordingFileName(),
         mimeType: 'audio/mp4',
       });
       await refreshDocuments();

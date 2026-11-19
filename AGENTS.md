@@ -219,7 +219,7 @@ go build ./cmd/server
 - 预览走 `requestBase64` → WebView；文字/图片可用，PDF 暂只提示不支持。
 - `hybrid-search` 是 KB 内原始召回；问答走 Agent 的 `search_knowledge`，两者不要混。
 - 音频文档必须先在 KB 设置里启用 `asr_config`（`enabled: true`、`model_id`、`language`）；更新 KB 时 `asr_config` 要放在 `config` 对象里，创建 KB 时是顶层字段。否则上传音频会在入库前置校验失败。
-- 知识库详情“添加文档”有“录音”：手机只负责录 m4a、调用现有 `uploadDocumentFile`、轮询 `parse_status`；不要在 App 里调用转写接口。
+- 知识库详情“添加文档”有“录音”：手机只负责录 m4a、调用现有 `uploadDocumentFile`、轮询 `parse_status`；不要在 App 里调用转写接口。录音面板要等麦克风启动成功后延迟 present，不能在关闭 add-document sheet 的同一帧弹出，否则会被一起收起。
 - 服务端默认单文件上传上限 `MAX_FILE_SIZE_MB=50`；`paraformer-v2` 支持 12 小时/2GB，但部署层和 nginx 也要同步调大，否则长录音会先被上传环节拒绝。
 
 ### 导航/UI
