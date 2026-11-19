@@ -43,3 +43,4 @@
 - 2026-11-19 知识库更新接口的 `asr_config` 必须放在 `config` 下，创建接口才是顶层 `asr_config` — 第一次直接 PUT 顶层字段被忽略，服务端返回 enabled=false — 已在 `kb.ts` 修正并用 API 验证创建/更新。
 - 2026-11-19 本机 dev 增加 ASR 模型 `paraformer-v2`，并把 `M0 测试库` 的 ASR 配置打开；测试音频 `paraformer-test.wav` 已删除 — 只保留模型配置供录音联调 — 上线前按环境重新配置模型 Key。
 - 2026-11-19 手机端新增知识库详情录音入口；当前 ADB 无设备（`adb devices` 为空），未做真机录音上传验证 — 已通过 Expo Android export 与 release 构建，需设备恢复后补录。
+- 2026-11-19 用官方样例拼接出 6.4 分钟 WAV，走 KB 上传→paraformer-v2→切块→hybrid-search，解析 completed 且检索命中；测试文档已删除 — 证明超过 qwen3-asr-flash 5 分钟上限的链路可用 — 手机端真机录音仍待设备恢复。
