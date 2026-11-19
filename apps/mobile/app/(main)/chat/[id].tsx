@@ -61,6 +61,17 @@ const citationTitle = (reference: WkReference): string =>
 
 const citationContent = (reference: WkReference): string => reference.content || '（该引用没有正文）';
 
+const stripLeadingHeading = (content: string, title?: string): string => {
+  const lines = content.split(/\r?\n/);
+  const cleanTitle = title?.trim();
+
+  if (cleanTitle && lines[0]?.replace(/^#{1,6}\s*/, '').trim() === cleanTitle) {
+    lines.shift();
+  }
+
+  return lines.join('\n').trim();
+};
+
 const collaborationStatusLabel = (status: string): string => {
   switch (status) {
     case 'queued':
@@ -608,8 +619,8 @@ export default function ChatScreen(): ReactElement {
                   onPress={() => setDraftAgentId(agent.id)}>
                   <View className='flex-1'>
                     <AppText className='text-sm font-medium'>{agent.name}</AppText>
-                    <AppText className='text-[10px] text-text-secondary'>
-                      {agent.config.agent_mode || 'smart-reasoning'}
+                    <AppText numberOfLines={2} className='text-[10px] text-text-secondary'>
+                      {agent.description || agent.config.agent_mode || '智能体'}
                     </AppText>
                   </View>
                   <AppText className='text-brand-primary'>{draftAgentId === agent.id ? '✓' : ''}</AppText>
@@ -664,7 +675,9 @@ export default function ChatScreen(): ReactElement {
           <View className='gap-12 pb-8'>
             <AppText className='text-md-sm sm:text-md font-medium'>{selectedCitation?.title}</AppText>
             <ScrollView className='max-h-[360px]'>
-              <AppText className='text-sm text-text-secondary'>{selectedCitation?.content}</AppText>
+              <AppMarkdownView>
+                {stripLeadingHeading(selectedCitation?.content || '', selectedCitation?.title)}
+              </AppMarkdownView>
             </ScrollView>
             <AppButton
               text='关闭'

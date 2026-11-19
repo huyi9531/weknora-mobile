@@ -2,6 +2,7 @@ import { useSelector } from '@legendapp/state/react';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import { AppButton, AppHeader, AppText, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { getBaseUrl, logout, weknoraAuth$ } from '@open-webui-react-native/shared/data-access/weknora';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { ReactElement, useState } from 'react';
 
@@ -10,6 +11,7 @@ export default function SettingsScreen(): ReactElement {
   const tenant = useSelector(weknoraAuth$.tenant);
   const membership = useSelector(weknoraAuth$.memberships);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const appVersion = Constants.expoConfig?.version || '1.19.1';
 
   const handleLogout = async (): Promise<void> => {
     setIsLoggingOut(true);
@@ -54,7 +56,7 @@ export default function SettingsScreen(): ReactElement {
           className='mt-auto mb-16'
         />
 
-        <AppText className='text-[10px] text-text-tertiary text-center'>WeKnora Mobile</AppText>
+        <AppText className='text-[10px] text-text-tertiary text-center'>WeKnora Mobile · v{appVersion}</AppText>
       </View>
     </ScreenWrapper>
   );

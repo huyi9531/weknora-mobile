@@ -116,6 +116,17 @@ export default function CreateChatScreen(): ReactElement {
           <AppText className='text-sm text-text-secondary text-center'>
             智能推理 · 发送后创建新会话，回答支持流式输出和引用。
           </AppText>
+          <View className='w-full gap-8 mt-16'>
+            <AppText className='text-xs text-text-secondary text-center'>试试这样问</AppText>
+            {['这个知识库里有什么？', '帮我总结最近的文档', '用三句话解释一个概念'].map((suggestion) => (
+              <AppPressable
+                key={suggestion}
+                className='px-14 py-12 rounded-2xl bg-background-secondary active:opacity-70'
+                onPress={() => setInput(suggestion)}>
+                <AppText className='text-sm text-text-secondary'>{suggestion}</AppText>
+              </AppPressable>
+            ))}
+          </View>
         </View>
 
         {error ? <AppText className='text-sm text-red-500 pb-8'>{error}</AppText> : null}

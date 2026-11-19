@@ -1,8 +1,8 @@
-import { useSelector } from '@legendapp/state/react';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import {
   AppBottomSheet,
   AppButton,
+  ActionSheetItem,
   AppHeader,
   AppPressable,
   AppSpinner,
@@ -14,13 +14,11 @@ import {
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { navigationConfig } from '@open-webui-react-native/mobile/shared/utils/navigation';
 import {
-  createSession,
   deleteSession,
   listSessions,
   pinSession,
   renameSession,
   unpinSession,
-  weknoraAuth$,
   type WkSession,
 } from '@open-webui-react-native/shared/data-access/weknora';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
@@ -46,10 +44,8 @@ const formatDate = (value: string): string => {
 
 export default function ChatListScreen(): ReactElement {
   const queryClient = useQueryClient();
-  const user = useSelector(weknoraAuth$.user);
   const [keyword, setKeyword] = useState('');
   const deferredKeyword = useDeferredValue(keyword);
-  const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<WkSession | null>(null);
   const [isRenaming, setIsRenaming] = useState(false);
@@ -79,23 +75,8 @@ export default function ChatListScreen(): ReactElement {
     router.push(navigationConfig.main.chat.view({ id: session.id }));
   };
 
-  const handleCreate = async (): Promise<void> => {
-    if (isCreating) {
-      return;
-    }
-
-    setError('');
-    setIsCreating(true);
-
-    try {
-      const session = await createSession();
-      await invalidateSessions();
-      openSession(session);
-    } catch (createError) {
-      setError(createError instanceof Error ? createError.message : '新建会话失败');
-    } finally {
-      setIsCreating(false);
-    }
+  const handleCreate = (): void => {
+    router.replace('/chat');
   };
 
   const openActions = (session: WkSession): void => {
@@ -230,8 +211,6 @@ export default function ChatListScreen(): ReactElement {
           />
         </View>
 
-        {user ? <AppText className='px-16 text-xs text-text-secondary mb-8'>{user.email}</AppText> : null}
-
         {error ? <AppText className='px-16 text-sm text-red-500 mb-8'>{error}</AppText> : null}
 
         {isLoading ? (
@@ -286,22 +265,27 @@ export default function ChatListScreen(): ReactElement {
                   onPress={() => setIsRenaming(false)} />
               </View>
             ) : (
-              <View className='gap-8'>
-                <AppButton
-                  text={selected?.is_pinned ? '取消置顶' : '置顶'}
-                  variant='outline'
-                  onPress={handlePin} />
-                <AppButton
-                  text='重命名'
-                  variant='outline'
-                  onPress={() => setIsRenaming(true)} />
-                <AppButton
-                  text='删除'
-                  variant='outline'
-                  onPress={handleDelete} />
-                <AppButton
-                  text='取消'
-                  variant='ghost'
+              <View className='gap-12'>
+                <View className='rounded-2xl overflow-hidden'>
+                  <ActionSheetItem
+                    title={selected?.is_pinned ? '取消置顶' : '置顶'}
+                    iconName={selected?.is_pinned ? 'unpin' : 'pin'}
+                    onPress={handlePin}
+                  />
+                  <ActionSheetItem
+                    title='重命名'
+                    iconName='editPencil'
+                    onPress={() => setIsRenaming(true)} />
+                  <ActionSheetItem
+                    title='删除'
+                    iconName='trashCan'
+                    isDanger
+                    onPress={handleDelete} />
+                </View>
+                <ActionSheetItem
+                  title='取消'
+                  isCentered
+                  className='rounded-2xl'
                   onPress={closeActions} />
               </View>
             )}

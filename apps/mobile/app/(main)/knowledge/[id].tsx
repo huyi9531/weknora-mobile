@@ -1,7 +1,9 @@
+import { AppMarkdownView } from '@open-webui-react-native/mobile/shared/features/markdown-view';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import {
   AppBottomSheet,
   AppButton,
+  ActionSheetItem,
   AppHeader,
   AppPressable,
   AppSpinner,
@@ -33,7 +35,7 @@ import { decode } from 'base64-arraybuffer';
 import * as DocumentPicker from 'expo-document-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { ReactElement, useCallback, useRef, useState } from 'react';
-import { Alert, FlatList, RefreshControl } from 'react-native';
+import { Alert, FlatList, RefreshControl, ScrollView } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
@@ -41,6 +43,15 @@ const ACTIVE_STATUSES = new Set(['pending', 'processing', 'finalizing']);
 
 const escapeHtml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const plainSnippet = (value: string): string =>
+  value
+    .replace(/^#{1,6}\s+.*$/gm, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_~`>]/g, '')
+    .replace(/^\s*[-+]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 const parseStatusLabel = (status: string): string => {
   switch (status) {
@@ -366,9 +377,26 @@ export default function KnowledgeDetailScreen(): ReactElement {
 
     if (contentType.startsWith('text/') || contentType.includes('json')) {
       const text = new TextDecoder().decode(decode(base64));
+      const isMarkdown = contentType.includes('markdown') || /\.(md|markdown)$/i.test(previewDoc?.file_name || '');
+
+      if (isMarkdown) {
+        const lines = text.split(/\r?\n/);
+        const title = previewDoc?.title?.trim();
+
+        if (title && lines[0]?.replace(/^#{1,6}\s*/, '').trim() === title) {
+          lines.shift();
+        }
+
+        return (
+          <ScrollView style={{ maxHeight: 420 }} nestedScrollEnabled>
+            <AppMarkdownView>{lines.join('\n').trim()}</AppMarkdownView>
+          </ScrollView>
+        );
+      }
+
       const html = contentType.includes('html')
         ? text
-        : `<html><body style="padding:16px;font-family:sans-serif;font-size:14px;line-height:1.6"><pre style="white-space:pre-wrap;word-break:break-word">${escapeHtml(text)}</pre></body></html>`;
+        : `<html><body style="padding:16px;font-family:sans-serif;font-size:16px;line-height:1.7"><pre style="white-space:pre-wrap;word-break:break-word">${escapeHtml(text)}</pre></body></html>`;
 
       return <WebView source={{ html }} style={{ height: 420, borderRadius: 12 }} />;
     }
@@ -424,7 +452,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
         </AppText>
       </View>
       <AppText numberOfLines={5} className='text-sm text-text-secondary'>
-        {item.content || '（没有正文）'}
+        {plainSnippet(item.content || '（没有正文）')}
       </AppText>
     </View>
   );
@@ -519,17 +547,28 @@ export default function KnowledgeDetailScreen(): ReactElement {
         ref={addSheetRef}
         onBackdropPress={() => addSheetRef.current?.close()}
         content={
-          <View className='gap-8 pb-8'>
+          <View className='gap-12 pb-8'>
             <AppText className='text-md-sm sm:text-md font-medium'>添加文档</AppText>
-            <AppButton text='上传文件' onPress={() => void handlePickFile()} />
-            <AppButton
-              text='手动文本'
-              variant='outline'
-              onPress={() => openCompose('manual')} />
-            <AppButton
-              text='从 URL 导入'
-              variant='outline'
-              onPress={() => openCompose('url')} />
+            <View className='rounded-2xl overflow-hidden'>
+              <ActionSheetItem
+                title='上传文件'
+                iconName='uploadFile'
+                onPress={() => void handlePickFile()} />
+              <ActionSheetItem
+                title='手动文本'
+                iconName='file'
+                onPress={() => openCompose('manual')} />
+              <ActionSheetItem
+                title='从 URL 导入'
+                iconName='link'
+                onPress={() => openCompose('url')} />
+            </View>
+            <ActionSheetItem
+              title='取消'
+              isCentered
+              className='rounded-2xl'
+              onPress={() => addSheetRef.current?.close()}
+            />
           </View>
         }
       />
@@ -585,21 +624,31 @@ export default function KnowledgeDetailScreen(): ReactElement {
         ref={actionsSheetRef}
         onBackdropPress={() => actionsSheetRef.current?.close()}
         content={
-          <View className='gap-8 pb-8'>
+          <View className='gap-12 pb-8'>
             <AppText className='text-md-sm sm:text-md font-medium'>知识库操作</AppText>
-            <AppButton
-              text={knowledgeBaseQuery.data?.is_pinned ? '取消置顶' : '置顶'}
-              variant='outline'
-              onPress={togglePin}
+            <View className='rounded-2xl overflow-hidden'>
+              <ActionSheetItem
+                title={knowledgeBaseQuery.data?.is_pinned ? '取消置顶' : '置顶'}
+                iconName={knowledgeBaseQuery.data?.is_pinned ? 'unpin' : 'pin'}
+                onPress={togglePin}
+              />
+              <ActionSheetItem
+                title='编辑信息'
+                iconName='editPencil'
+                onPress={openEdit} />
+              <ActionSheetItem
+                title='删除知识库'
+                iconName='trashCan'
+                isDanger
+                onPress={deleteKnowledgeBaseWithConfirm}
+              />
+            </View>
+            <ActionSheetItem
+              title='取消'
+              isCentered
+              className='rounded-2xl'
+              onPress={() => actionsSheetRef.current?.close()}
             />
-            <AppButton
-              text='编辑信息'
-              variant='outline'
-              onPress={openEdit} />
-            <AppButton
-              text='删除知识库'
-              variant='outline'
-              onPress={deleteKnowledgeBaseWithConfirm} />
           </View>
         }
       />
