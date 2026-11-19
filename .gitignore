@@ -89,3 +89,11 @@ libs/mobile/shared/features/markdown-view/src/lib/components/diagram-renderer/re
 /services/weknora/WeKnora
 /services/weknora/WeKnora-lite
 /services/weknora/web/
+
+# Local PNote Expo module (root `android` pattern otherwise hides it)
+!apps/mobile/modules/pnote/android/
+!apps/mobile/modules/pnote/android/build.gradle
+!apps/mobile/modules/pnote/android/src/
+!apps/mobile/modules/pnote/android/src/**
+!apps/mobile/modules/pnote/android/libs/
+!apps/mobile/modules/pnote/android/libs/**

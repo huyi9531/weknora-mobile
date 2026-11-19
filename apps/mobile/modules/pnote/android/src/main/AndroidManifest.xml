@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+  <application>
+    <!-- The demo activities are not part of this app. -->
+    <activity android:name="com.wind.pnote.ui.WelcomeActivity" tools:node="remove" />
+    <activity android:name="com.wind.pnote.ui.MainActivity" tools:node="remove" />
+    <service
+      android:name="com.wind.pnote.service.WindBluetoothService"
+      android:exported="false"
+      tools:node="merge"
+      tools:replace="android:exported" />
+  </application>
+</manifest>
