@@ -976,6 +976,7 @@ export class PNoteSession {
     this.autoConnectRequested = false;
     this.setState({
       device: null,
+      devices: [],
       files: [],
       phase: 'idle',
       recordingState: 'idle',
