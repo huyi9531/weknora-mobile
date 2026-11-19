@@ -225,6 +225,7 @@ go build ./cmd/server
 - 上传复用 `uploadDocumentFile`，文件名 `录音卡-YYYYMMDD-HHmmss.ogg`；上传后由知识库文档列表 3 秒轮询 `parse_status`。导入完成默认保留设备文件，删除需用户手动操作。
 - 无语音录音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 应视为空转写而不是任务失败。
 - `PNoteImportContent` 的清理会停止扫描、取消传输、关闭连接；不要用 RN `Modal` 或新增第三个 Tab。
+- 自动化/诊断可用 native `startRecord`/`stopRecord` 发起卡片录音；正式 UI 不暴露这两个按钮，录音入口只保留设备物理键。
 
 ### 知识库
 

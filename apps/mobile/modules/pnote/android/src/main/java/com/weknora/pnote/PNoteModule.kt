@@ -101,6 +101,14 @@ class PNoteModule : Module(), DeviceDataListener {
       PNote.getRecordState()
     }
 
+    Function("startRecord") {
+      PNote.startRecord()
+    }
+
+    Function("stopRecord") {
+      PNote.stopRecord()
+    }
+
     Function("getRecordingFileName") {
       PNote.getFileNameOnlyRecording()
     }

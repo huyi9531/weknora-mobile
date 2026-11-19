@@ -51,3 +51,7 @@
 - 2026-11-19 录音卡正式导入面板完成：知识库详情 → 添加文档 → 录音卡导入 → 扫描/连接/文件列表/选择/传输/Ogg/上传，真机导入 15 秒语音后 KB 出现 `录音卡-20260408-063435.ogg`，parse completed，搜索命中 — 不再需要设置页 spike 入口 — App 仍只支持前台单设备同步。
 - 2026-11-19 PNote 固件连接事件实际返回 `connect_state:"true"`，不是文档写的 `"1"`；文件列表会先发真实行再发空 `finish:1`，空终态包不能覆盖列表 — 两个问题都在真机复现并修复 — 解析层需同时接受字符串/数字/布尔状态。
 - 2026-11-19 正式收口新增 `libs/mobile/shared/features/pnote`，把事件解析、文件名、导入面板与 native 目录解耦；`modules/pnote/index.ts` 仅保留兼容 re-export — 根 `.gitignore` 的 `android` 规则需要显式白名单本地 module 源码/AAR — 已用 10 条纯解析测试覆盖连接/文件列表/传输状态。
+- 2026-11-19 补测录音卡多文件：临时测试页自动连接并由 App 发起两次录音，卡片生成 `note20261119-171538/171603.opus`；生产导入面板一次选中两条静音录音串行传输、上传，服务端两条均 `completed`，随后删除设备文件恢复为仅保留原 15 秒文件。
+- 2026-11-19 补测无语音：新 `server.exe` 已用旧进程环境重建并重启（保留 JWT/AES/DB/Redis 配置），静音 Ogg 上传后 `parse_status=completed` 且无 error；此前 `SUCCESS_WITH_NO_VALID_FRAGMENT` 会卡住的问题已在运行中的新二进制验证。
+- 2026-11-19 取消传输仍未被真机命中：15 秒文件约 1.5 秒完成，adb 连点取消时已进入上传；native `stopTransfer` 取消路径有实现但缺少可靠回归，保留为待测项。
+- 2026-11-19 临时录音测试页和设置入口已移除；native 保留 startRecord/stopRecord 诊断能力，不进入正式 UI。

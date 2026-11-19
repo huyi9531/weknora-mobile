@@ -100,3 +100,6 @@ libs/mobile/shared/features/markdown-view/src/lib/components/diagram-renderer/re
 
 apps/mobile/modules/pnote/android/build/
 apps/mobile/modules/pnote/android/.gradle/
+
+# Local WeKnora dev binary
+services/weknora/server.exe
