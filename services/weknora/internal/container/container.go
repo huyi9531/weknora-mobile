@@ -331,6 +331,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewStorageBackendRepository))
 	must(container.Provide(repository.NewResourceRepository))
 	must(container.Provide(repository.NewTemporaryDocumentRepository))
+	must(container.Provide(repository.NewRecordingRepository))
 	must(container.Provide(service.NewResourceCatalogWithStorage))
 	// TenantStoreOwnership adapter used by the retriever factory functions
 	// to verify that a resolved VectorStore belongs to the caller's tenant.
@@ -560,6 +561,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(datasource.NewScheduler))
 	must(container.Provide(service.NewDataSourceService))
 	must(container.Invoke(startDataSourceScheduler))
+	// RecordingService depends on KnowledgeBaseService, whose constructor
+	// needs the datasource scheduler. Register and invoke the cleanup only
+	// after that framework is complete.
+	must(container.Provide(service.NewRecordingService))
+	must(container.Invoke(startRecordingCleanup))
 	logger.Debugf(ctx, "[Container] Data source sync framework registered")
 	must(container.Invoke(startAuditLogRetention))
 	logger.Debugf(ctx, "[Container] Audit log retention runner registered")
@@ -692,6 +698,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewKnowledgeBaseHandler))
 	must(container.Provide(handler.NewGraphSearchHandler))
 	must(container.Provide(handler.NewKnowledgeHandler))
+	must(container.Provide(handler.NewRecordingHandler))
 	must(container.Provide(handler.NewChunkHandler))
 	must(container.Provide(handler.NewFAQHandler))
 	must(container.Provide(handler.NewTagHandler))
@@ -2290,6 +2297,30 @@ func startUserMachineGC(gc *sandboxalloc.UserMachineGC, cleaner interfaces.Resou
 // startTemporaryDocumentCleanup removes expired session attachments and their
 // extracted images. The durable expiry timestamp is the source of truth; the
 // ticker only controls how quickly storage is reclaimed.
+// startRecordingCleanup removes unarchived recording drafts after their
+// durable expires_at. Saved KB documents are intentionally untouched.
+func startRecordingCleanup(svc interfaces.RecordingService, cleaner interfaces.ResourceCleaner) {
+	stop := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(30 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if err := svc.CleanupExpired(context.Background()); err != nil {
+					logger.Warnf(context.Background(), "[Recording] cleanup failed: %v", err)
+				}
+			case <-stop:
+				return
+			}
+		}
+	}()
+	cleaner.RegisterWithName("RecordingCleanup", func() error {
+		close(stop)
+		return nil
+	})
+}
+
 func startTemporaryDocumentCleanup(svc interfaces.TemporaryDocumentService, cleaner interfaces.ResourceCleaner) {
 	stop := make(chan struct{})
 	go func() {

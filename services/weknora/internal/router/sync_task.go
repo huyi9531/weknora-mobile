@@ -265,6 +265,7 @@ type SyncTaskParams struct {
 	KnowledgeBaseProfile interfaces.TaskHandler `name:"knowledgeBaseProfile"`
 	WikiIngest           interfaces.TaskHandler `name:"wikiIngest"`
 	TemporaryDocument    interfaces.TemporaryDocumentService
+	Recording            interfaces.RecordingService
 	MemoryService        interfaces.MemoryService
 }
 
@@ -279,6 +280,10 @@ func RegisterSyncHandlers(params SyncTaskParams) {
 	params.Executor.RegisterHandler(types.TypeDataTableSummary, params.DataTableSummary.Handle)
 	params.Executor.RegisterHandler(types.TypeDocumentProcess, params.KnowledgeService.ProcessDocument)
 	params.Executor.RegisterHandler(types.TypeTemporaryDocumentProcess, params.TemporaryDocument.Process)
+	if params.Recording != nil {
+		params.Executor.RegisterHandler(types.TypeRecordingTranscribe, params.Recording.ProcessTranscribe)
+		params.Executor.RegisterHandler(types.TypeRecordingSummarize, params.Recording.ProcessSummarize)
+	}
 	params.Executor.RegisterHandler(types.TypeManualProcess, params.KnowledgeService.ProcessManualUpdate)
 	params.Executor.RegisterHandler(types.TypeFAQImport, params.KnowledgeService.ProcessFAQImport)
 	params.Executor.RegisterHandler(types.TypeQuestionGeneration, params.KnowledgeService.ProcessQuestionGeneration)
