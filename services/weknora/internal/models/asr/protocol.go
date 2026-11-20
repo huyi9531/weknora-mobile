@@ -3,6 +3,7 @@ package asr
 import (
 	"context"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -130,6 +131,52 @@ type protocolASR struct {
 
 func (a *protocolASR) GetModelName() string { return a.modelName }
 func (a *protocolASR) GetModelID() string   { return a.modelID }
+
+// TranscribeReader streams a file into protocols that support it. Callers
+// detect this method through a narrow optional interface, so the base ASR
+// contract (and every fake in tests) stays unchanged.
+func (a *protocolASR) TranscribeReader(
+	ctx context.Context, r io.Reader, size int64, fileName string,
+) (*TranscriptionResult, error) {
+	reader, ok := a.inner.(interface {
+		TranscribeReader(context.Context, io.Reader, int64, string) (*api.Transcription, error)
+	})
+	if !ok {
+		data, err := io.ReadAll(r)
+		if err != nil {
+			return nil, err
+		}
+		return a.Transcribe(ctx, data, fileName)
+	}
+	if size <= 0 {
+		return nil, fmt.Errorf("audio file is empty")
+	}
+	if limit := a.settings.MaxFileBytes; limit > 0 && size > int64(limit) {
+		return nil, fmt.Errorf("%s transcription: the audio is %.1f MB; %s accepts at most %d MB per file",
+			a.modelName, float64(size)/(1<<20), a.vendor, limit>>20)
+	}
+	if fileName == "" {
+		fileName = "audio.mp3"
+	}
+	if formats := a.settings.Formats; len(formats) > 0 {
+		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(fileName)), ".")
+		if !slices.Contains(formats, ext) {
+			return nil, fmt.Errorf("%s transcription: %s accepts %s audio, not %q",
+				a.modelName, a.vendor, strings.Join(formats, "/"), fileName)
+		}
+	}
+	logger.Infof(ctx, "[ASR] streaming transcription model=%s endpoint=%s size=%d file=%s",
+		a.modelName, a.endpoint, size, fileName)
+	out, err := reader.TranscribeReader(ctx, r, size, fileName)
+	if err != nil {
+		return nil, fmt.Errorf("ASR transcription request failed: %w", err)
+	}
+	result := &TranscriptionResult{Text: out.Text, Duration: out.Duration}
+	for _, segment := range out.Segments {
+		result.Segments = append(result.Segments, Segment{Start: segment.Start, End: segment.End, Text: segment.Text})
+	}
+	return result, nil
+}
 
 func (a *protocolASR) Transcribe(ctx context.Context, audio []byte, fileName string) (*TranscriptionResult, error) {
 	if len(audio) == 0 {

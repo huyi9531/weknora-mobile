@@ -85,23 +85,7 @@ func (c *Client) httpClient() *http.Client {
 // vendor would reject an unsupported extension or oversized upload anyway,
 // but that costs an upload first.
 func (c *Client) checkRequest(req api.TranscriptionRequest) error {
-	if len(req.Audio) == 0 {
-		return fmt.Errorf("audio bytes are empty")
-	}
-	if limit := c.cfg.Settings.MaxFileBytes; limit > 0 && len(req.Audio) > limit {
-		return fmt.Errorf(
-			"%s transcription: the audio is %.1f MB; this model accepts at most %d MB per file",
-			c.cfg.Endpoint.Model, float64(len(req.Audio))/(1<<20), limit>>20,
-		)
-	}
-	if len(c.cfg.Settings.Formats) > 0 {
-		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(req.FileName)), ".")
-		if !slices.Contains(c.cfg.Settings.Formats, ext) {
-			return fmt.Errorf("%s transcription: accepts %s audio, not %q",
-				c.cfg.Endpoint.Model, strings.Join(c.cfg.Settings.Formats, "/"), req.FileName)
-		}
-	}
-	return nil
+	return c.checkFile(req.FileName, int64(len(req.Audio)))
 }
 
 type uploadPolicy struct {
@@ -157,6 +141,89 @@ func (c *Client) getPolicy(ctx context.Context) (*uploadPolicy, error) {
 		return nil, fmt.Errorf("upload policy reply is incomplete")
 	}
 	return &decoded.Data, nil
+}
+
+func (c *Client) checkFile(fileName string, size int64) error {
+	if size <= 0 {
+		return fmt.Errorf("audio file is empty")
+	}
+	if limit := c.cfg.Settings.MaxFileBytes; limit > 0 && size > int64(limit) {
+		return fmt.Errorf(
+			"%s transcription: the audio is %.1f MB; this model accepts at most %d MB per file",
+			c.cfg.Endpoint.Model, float64(size)/(1<<20), limit>>20,
+		)
+	}
+	if len(c.cfg.Settings.Formats) > 0 {
+		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(fileName)), ".")
+		if !slices.Contains(c.cfg.Settings.Formats, ext) {
+			return fmt.Errorf("%s transcription: accepts %s audio, not %q",
+				c.cfg.Endpoint.Model, strings.Join(c.cfg.Settings.Formats, "/"), fileName)
+		}
+	}
+	return nil
+}
+
+func (c *Client) checkReader(fileName string, size int64) error {
+	return c.checkFile(fileName, size)
+}
+
+// uploadAudioReader streams the file part with a known Content-Length. The
+// multipart field order stays identical to uploadAudio; OSS rejects a file
+// part that is not last.
+func (c *Client) uploadAudioReader(
+	ctx context.Context, policy *uploadPolicy, fileName string, data io.Reader, size int64,
+) (string, error) {
+	if err := secutils.ValidateURLForSSRF(policy.UploadHost); err != nil {
+		return "", fmt.Errorf("upload host SSRF check failed: %w", err)
+	}
+	name := filepath.Base(fileName)
+	if name == "." || name == "" {
+		name = "audio.m4a"
+	}
+	objectKey := strings.TrimRight(policy.UploadDir, "/") + "/" + name
+
+	var head bytes.Buffer
+	writer := multipart.NewWriter(&head)
+	for _, field := range []struct{ name, value string }{
+		{"OSSAccessKeyId", policy.OSSAccessKeyID},
+		{"Signature", policy.Signature},
+		{"policy", policy.Policy},
+		{"x-oss-object-acl", policy.XOSSObjectACL},
+		{"x-oss-forbid-overwrite", policy.XOSForbidOverwrite},
+		{"key", objectKey},
+		{"success_action_status", "200"},
+	} {
+		if err := writer.WriteField(field.name, field.value); err != nil {
+			return "", fmt.Errorf("encode upload form: %w", err)
+		}
+	}
+	if _, err := writer.CreateFormFile("file", name); err != nil {
+		return "", fmt.Errorf("encode upload file: %w", err)
+	}
+	header := append([]byte(nil), head.Bytes()...)
+	if err := writer.Close(); err != nil {
+		return "", fmt.Errorf("close upload form: %w", err)
+	}
+	footer := append([]byte(nil), head.Bytes()[len(header):]...)
+	contentLength := int64(len(header)) + size + int64(len(footer))
+
+	body := io.MultiReader(bytes.NewReader(header), data, bytes.NewReader(footer))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, policy.UploadHost, body)
+	if err != nil {
+		return "", fmt.Errorf("create upload request: %w", err)
+	}
+	req.ContentLength = contentLength
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return "", fmt.Errorf("upload audio: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	responseBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return "", fmt.Errorf("upload audio: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(responseBody)))
+	}
+	return "oss://" + objectKey, nil
 }
 
 // uploadAudio posts the local bytes to DashScope's temporary OSS space. The
@@ -416,7 +483,32 @@ func (c *Client) Transcribe(ctx context.Context, req api.TranscriptionRequest) (
 	if err != nil {
 		return nil, err
 	}
-	taskID, err := c.submit(ctx, ossURL, req.Language)
+	return c.finish(ctx, ossURL, req.Language)
+}
+
+// TranscribeReader is the long-recording path: it streams the file into the
+// DashScope temporary upload instead of buffering the whole audio and the
+// multipart body in memory. The optional interface is asserted by the
+// recording worker; older callers keep using Transcribe([]byte).
+func (c *Client) TranscribeReader(
+	ctx context.Context, r io.Reader, size int64, fileName string,
+) (*api.Transcription, error) {
+	if err := c.checkReader(fileName, size); err != nil {
+		return nil, err
+	}
+	policy, err := c.getPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ossURL, err := c.uploadAudioReader(ctx, policy, fileName, r, size)
+	if err != nil {
+		return nil, err
+	}
+	return c.finish(ctx, ossURL, "")
+}
+
+func (c *Client) finish(ctx context.Context, ossURL, language string) (*api.Transcription, error) {
+	taskID, err := c.submit(ctx, ossURL, language)
 	if err != nil {
 		return nil, err
 	}
