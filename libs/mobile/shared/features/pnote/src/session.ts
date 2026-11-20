@@ -15,13 +15,23 @@ import {
   parseBattery,
   parseCapacity,
   parseConnection,
+  parseDeleteResult,
   parseDevice,
+  parseDeviceRecordingStatus,
+  parseDeviceVersion,
   parseFileList,
+  parseGain,
+  parseGainResult,
   parseRecordState,
+  parseRecordTime,
+  parseRecordingFileName,
+  parseSn,
   parseTransferState,
+  transferErrorMessage,
   type PNoteDevice,
   type PNoteEvent,
   type PNoteFile,
+  type PNoteGain,
 } from './pure';
 
 export type PNotePhase = 'idle' | 'permission-required' | 'scanning' | 'connecting' | 'connected' | 'listing' | 'error';
@@ -51,6 +61,10 @@ export interface PNoteSessionState {
   transfer: PNoteTransfer | null;
   battery: number | null;
   capacity: PNoteCapacity | null;
+  sn: string | null;
+  deviceVersion: string | null;
+  gain: PNoteGain | null;
+  gainSaving: boolean;
   error: string;
   notice: string;
 }
@@ -70,6 +84,13 @@ type PendingTransfer = {
   reject: (error: Error) => void;
 };
 
+type PendingDelete = {
+  names: Array<string>;
+  clearAll: boolean;
+  timer: ReturnType<typeof setTimeout>;
+  resolve: (success: boolean) => void;
+};
+
 const initialState: PNoteSessionState = {
   // Do not touch the native module during bundle evaluation; acquire() checks
   // availability after Expo has registered the module.
@@ -84,6 +105,10 @@ const initialState: PNoteSessionState = {
   transfer: null,
   battery: null,
   capacity: null,
+  sn: null,
+  deviceVersion: null,
+  gain: null,
+  gainSaving: false,
   error: '',
   notice: '',
 };
@@ -91,6 +116,10 @@ const initialState: PNoteSessionState = {
 const isGranted = (result: string): boolean => result === PermissionsAndroid.RESULTS.GRANTED;
 
 export async function requestPNotePermissions(): Promise<boolean> {
+  if (process.env.EXPO_PUBLIC_PNOTE_MOCK === '1') {
+    return true;
+  }
+
   if (Platform.OS !== 'android') {
     return false;
   }
@@ -158,6 +187,10 @@ export class PNoteSession {
   private recordStartedAt: number | null = null;
 
   private pendingTransfer: PendingTransfer | null = null;
+
+  private pendingDelete: PendingDelete | null = null;
+
+  private pendingGain: PNoteGain | null = null;
 
   private transferProgress: ((progress: PNoteTransferProgress) => void) | null = null;
 
@@ -304,6 +337,10 @@ export class PNoteSession {
           recordingState: 'idle',
           recordingSeconds: 0,
           recordingFileName: null,
+          sn: null,
+          deviceVersion: null,
+          gain: null,
+          gainSaving: false,
         });
 
         try {
@@ -312,6 +349,11 @@ export class PNoteSession {
           pnote.getBattery();
           pnote.getCapacity();
           pnote.getRecordState();
+          pnote.getRecordingFileName();
+          pnote.getRecordingTime();
+          pnote.getSn();
+          pnote.getDeviceVersion();
+          pnote.getDeviceGain();
         } catch {
           // The device may disappear between the event and these best-effort requests.
         }
@@ -332,8 +374,13 @@ export class PNoteSession {
           recordingState: 'idle',
           recordingSeconds: 0,
           recordingFileName: null,
+          sn: null,
+          deviceVersion: null,
+          gain: null,
+          gainSaving: false,
           error: '录音卡连接已断开，请重新连接。',
         });
+        this.resolvePendingDelete(false);
         this.closeIfUnused();
       }
     }
@@ -380,6 +427,54 @@ export class PNoteSession {
       this.handleRecordState(recording.state, recording.fileName);
     }
 
+    const deviceRecording = parseDeviceRecordingStatus(event);
+
+    if (deviceRecording) {
+      this.handleDeviceRecordingStatus(deviceRecording.recording);
+    }
+
+    const recordTime = parseRecordTime(event);
+
+    if (recordTime !== null) {
+      this.applyRecordTime(recordTime);
+    }
+
+    const recordingFileName = parseRecordingFileName(event);
+
+    if (recordingFileName) {
+      this.setState({ recordingFileName });
+    }
+
+    const sn = parseSn(event);
+
+    if (sn) {
+      this.setState({ sn });
+    }
+
+    const deviceVersion = parseDeviceVersion(event);
+
+    if (deviceVersion) {
+      this.setState({ deviceVersion });
+    }
+
+    const gain = parseGain(event);
+
+    if (gain !== null) {
+      this.setState({ gain });
+    }
+
+    const gainResult = parseGainResult(event);
+
+    if (gainResult) {
+      this.handleGainResult(gainResult.success);
+    }
+
+    const deleteResult = parseDeleteResult(event);
+
+    if (deleteResult) {
+      this.handleDeleteResult(deleteResult.success);
+    }
+
     const battery = parseBattery(event);
 
     if (battery !== null) {
@@ -391,6 +486,82 @@ export class PNoteSession {
     if (capacity) {
       this.setState({ capacity });
     }
+  };
+
+  private handleDeviceRecordingStatus = (recording: boolean): void => {
+    if (recording) {
+      if (this.state.recordingState !== 'recording') {
+        this.startRecordTimer();
+      }
+      this.setState({ recordingState: 'recording', error: '' });
+
+      return;
+    }
+
+    // cmd:9 cannot distinguish paused from idle. Keep a local pause state and
+    // only use this packet to correct an idle/recording mismatch.
+    if (this.state.recordingState === 'recording' || this.state.recordingState === 'idle') {
+      this.stopRecordTimer();
+      this.setState({ recordingState: 'idle' });
+    }
+  };
+
+  private applyRecordTime = (seconds: number): void => {
+    this.recordStartedAt = this.state.recordingState === 'recording' ? Date.now() - Math.max(0, seconds) * 1000 : null;
+    this.setState({ recordingSeconds: Math.max(0, Math.round(seconds)) });
+  };
+
+  private handleGainResult = (success: boolean): void => {
+    const pending = this.pendingGain;
+
+    this.pendingGain = null;
+
+    if (!pending) {
+      this.setState({ gainSaving: false });
+
+      return;
+    }
+
+    if (success) {
+      this.setState({ gain: pending, gainSaving: false, notice: '录音灵敏度已更新。' });
+    } else {
+      this.setState({ gainSaving: false, error: '设置录音灵敏度失败，请重试。' });
+    }
+  };
+
+  private handleDeleteResult = (success: boolean): void => {
+    const pending = this.pendingDelete;
+
+    if (!pending) {
+      return;
+    }
+
+    this.pendingDelete = null;
+    clearTimeout(pending.timer);
+
+    if (success) {
+      this.setState({
+        files: pending.clearAll ? [] : this.state.files.filter((file) => !pending.names.includes(file.name)),
+        notice: pending.clearAll ? '录音卡文件已清空。' : `已删除 ${pending.names.length} 条录音卡文件。`,
+        error: '',
+      });
+    } else {
+      this.setState({ error: '录音卡删除失败，请重试。' });
+    }
+
+    pending.resolve(success);
+  };
+
+  private resolvePendingDelete = (success: boolean): void => {
+    const pending = this.pendingDelete;
+
+    if (!pending) {
+      return;
+    }
+
+    this.pendingDelete = null;
+    clearTimeout(pending.timer);
+    pending.resolve(success);
   };
 
   private handleProgress = (progress: PNoteTransferProgress): void => {
@@ -423,16 +594,18 @@ export class PNoteSession {
 
   private handleTransferError = (error: PNoteTransferError): void => {
     const pending = this.pendingTransfer;
+    const stateMatch = /record_file_state=(\d+)/.exec(error.message);
+    const message = stateMatch ? transferErrorMessage(Number(stateMatch[1])) : error.message;
 
     if (pending?.name === error.name) {
       this.pendingTransfer = null;
       clearTimeout(pending.timer);
-      pending.reject(new Error(error.message));
+      pending.reject(new Error(message));
     }
 
     this.setState({
       transfer: null,
-      error: error.message,
+      error: message,
       phase: this.state.device ? 'connected' : this.state.phase,
     });
   };
@@ -723,6 +896,7 @@ export class PNoteSession {
       // Best-effort disconnect.
     }
 
+    this.resolvePendingDelete(false);
     this.setState({
       device: null,
       files: [],
@@ -731,6 +905,10 @@ export class PNoteSession {
       recordingSeconds: 0,
       recordingFileName: null,
       transfer: null,
+      sn: null,
+      deviceVersion: null,
+      gain: null,
+      gainSaving: false,
       error: '',
       notice: '',
     });
@@ -858,11 +1036,28 @@ export class PNoteSession {
       this.pendingTransfer = { name: file.name, timer, resolve, reject };
 
       try {
-        pnote.startTransfer(file.name, file.size);
+        pnote.startTransfer(file.name, file.size, 0);
       } catch (error) {
         this.cancelPendingTransfer(error instanceof Error ? error.message : '无法开始传输录音');
       }
     });
+  };
+
+  public setGain = (gain: PNoteGain): void => {
+    if (!this.state.device || this.state.gainSaving) {
+      return;
+    }
+
+    this.pendingGain = gain;
+    this.setState({ gainSaving: true, error: '' });
+
+    try {
+      pnote.setDeviceGain(gain);
+    } catch (error) {
+      this.pendingGain = null;
+      this.setState({ gainSaving: false });
+      this.setOperationError(error, '设置录音灵敏度失败');
+    }
   };
 
   public cancelTransfer = (): void => {
@@ -882,23 +1077,62 @@ export class PNoteSession {
     this.setState({ phase: this.state.device ? 'connected' : this.state.phase });
   };
 
-  public deleteFiles = (names: Array<string>): void => {
-    names.forEach((name) => {
+  public deleteFiles = (names: Array<string>): Promise<boolean> => {
+    if (!this.state.device || names.length === 0) {
+      return Promise.resolve(false);
+    }
+
+    if (this.pendingDelete) {
+      this.setState({ error: '请等待上一条删除操作完成。' });
+
+      return Promise.resolve(false);
+    }
+
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingDelete = null;
+        this.setState({ error: '删除录音卡文件超时，请重试。' });
+        resolve(false);
+      }, 6000);
+
+      this.pendingDelete = { names, clearAll: false, timer, resolve };
+
       try {
-        pnote.deleteFile(name);
-      } catch {
-        // The refresh below reports what remains on the card.
+        names.forEach((name) => pnote.deleteFile(name));
+      } catch (error) {
+        this.resolvePendingDelete(false);
+        this.setOperationError(error, '删除录音卡文件失败');
       }
     });
-    this.setState({
-      files: this.state.files.filter((file) => !names.includes(file.name)),
-      notice: `已请求删除 ${names.length} 条录音卡文件。`,
-    });
-    setTimeout(() => {
-      if (this.state.device) {
-        this.refreshFiles();
+  };
+
+  public clearFiles = (): Promise<boolean> => {
+    if (!this.state.device) {
+      return Promise.resolve(false);
+    }
+
+    if (this.pendingDelete) {
+      this.setState({ error: '请等待上一条删除操作完成。' });
+
+      return Promise.resolve(false);
+    }
+
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingDelete = null;
+        this.setState({ error: '清空录音卡超时，请重试。' });
+        resolve(false);
+      }, 6000);
+
+      this.pendingDelete = { names: [], clearAll: true, timer, resolve };
+
+      try {
+        pnote.deleteAllFiles();
+      } catch (error) {
+        this.resolvePendingDelete(false);
+        this.setOperationError(error, '清空录音卡失败');
       }
-    }, 600);
+    });
   };
 
   public setForeground = (foreground: boolean): void => {
@@ -931,8 +1165,13 @@ export class PNoteSession {
     if (this.state.device) {
       try {
         pnote.getRecordState();
+        pnote.getRecordingFileName();
+        pnote.getRecordingTime();
         pnote.getBattery();
         pnote.getCapacity();
+        pnote.getSn();
+        pnote.getDeviceVersion();
+        pnote.getDeviceGain();
       } catch {
         // The card may have disconnected while the app was backgrounded.
       }
@@ -980,6 +1219,8 @@ export class PNoteSession {
     this.nativeUnsubscribe = null;
     this.initialized = false;
     this.pendingTransfer = null;
+    this.pendingGain = null;
+    this.resolvePendingDelete(false);
     this.transferProgress = null;
     this.receivedFiles = false;
     this.autoConnectRequested = false;
@@ -994,6 +1235,10 @@ export class PNoteSession {
       transfer: null,
       battery: null,
       capacity: null,
+      sn: null,
+      deviceVersion: null,
+      gain: null,
+      gainSaving: false,
       error: '',
       notice: '',
     });

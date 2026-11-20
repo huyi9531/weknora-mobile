@@ -35,7 +35,8 @@ type PNoteNativeModule = {
   pauseRecord: () => void;
   continueRecord: () => void;
   stopRecord: () => void;
-  startTransfer: (name: string, totalBytes: number) => string;
+  startTransfer: (name: string, totalBytes: number, offset?: number) => string;
+  startTransferRange: (name: string, totalBytes: number, offset: number, end: number) => string;
   getLastTransfer: () => { path: string | null; format: string };
   stopTransfer: (name: string) => void;
   deleteFile: (name: string) => void;
@@ -43,6 +44,9 @@ type PNoteNativeModule = {
   getBattery: () => void;
   getSn: () => void;
   getCapacity: () => void;
+  getDeviceVersion: () => void;
+  getDeviceGain: () => void;
+  setDeviceGain: (gain: number) => void;
   getRecordState: () => void;
   getRecordingFileName: () => void;
   getRecordingTime: () => void;
@@ -70,6 +74,10 @@ function native(): PNoteNativeModule {
 }
 
 export function isPNoteAvailable(): boolean {
+  if (process.env.EXPO_PUBLIC_PNOTE_MOCK === '1') {
+    return true;
+  }
+
   if (Platform.OS !== 'android') {
     return false;
   }
@@ -112,7 +120,7 @@ export interface PNoteSubscriptions {
  * Keep the vendor SDK's JSON shape behind one adapter. UI code should never
  * parse expo event payloads or vendor cmd numbers directly.
  */
-export function subscribePNote(handlers: PNoteSubscriptions): () => void {
+function subscribeNativePNote(handlers: PNoteSubscriptions): () => void {
   let module: PNoteNativeModule;
 
   try {
@@ -162,7 +170,7 @@ export function subscribePNote(handlers: PNoteSubscriptions): () => void {
   return () => subscriptions.forEach((subscription) => subscription.remove());
 }
 
-export const pnote = {
+const nativePNote = {
   initialize: (): void => native().initialize(),
   startSearch: (): void => native().startSearch(),
   stopSearch: (): void => native().stopSearch(),
@@ -171,12 +179,21 @@ export const pnote = {
   getRecordFileList: (): void => native().getRecordFileList(),
   getBattery: (): void => native().getBattery(),
   getCapacity: (): void => native().getCapacity(),
+  getDeviceVersion: (): void => native().getDeviceVersion(),
+  getDeviceGain: (): void => native().getDeviceGain(),
+  setDeviceGain: (gain: 1 | 2 | 3): void => native().setDeviceGain(gain),
+  getSn: (): void => native().getSn(),
   getRecordState: (): void => native().getRecordState(),
+  getRecordingFileName: (): void => native().getRecordingFileName(),
+  getRecordingTime: (): void => native().getRecordingTime(),
   startRecord: (): void => native().startRecord(),
   pauseRecord: (): void => native().pauseRecord(),
   continueRecord: (): void => native().continueRecord(),
   stopRecord: (): void => native().stopRecord(),
-  startTransfer: (name: string, totalBytes: number): string => native().startTransfer(name, totalBytes),
+  startTransfer: (name: string, totalBytes: number, offset = 0): string =>
+    native().startTransfer(name, totalBytes, offset),
+  startTransferRange: (name: string, totalBytes: number, offset: number, end: number): string =>
+    native().startTransferRange(name, totalBytes, offset, end),
   stopTransfer: (name: string): void => native().stopTransfer(name),
   deleteFile: (name: string): void => native().deleteFile(name),
   deleteAllFiles: (): void => native().deleteAllFiles(),
@@ -184,3 +201,11 @@ export const pnote = {
   syncTime: (): void => native().syncTime(),
   sendAppShowState: (state: number): void => native().sendAppShowState(state),
 };
+
+// Select the mock at bundle time. The mock lives in a separate module so Jest
+// and production builds never touch expo-asset unless the flag is enabled.
+const mockModule: typeof import('./mock') | null =
+  process.env.EXPO_PUBLIC_PNOTE_MOCK === '1' ? require('./mock') : null;
+
+export const pnote = mockModule ? mockModule.mockPNote : nativePNote;
+export const subscribePNote = mockModule ? mockModule.subscribeMockPNote : subscribeNativePNote;

@@ -3,6 +3,7 @@ import { Alert, ScrollView } from 'react-native';
 import { AppButton, AppPressable, AppSpinner, AppText, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { uploadDocumentFile } from '@open-webui-react-native/shared/data-access/weknora';
 
+import { pnoteAudioCache } from './audio-cache';
 import { documentNameForCard, formatDuration, formatFileSize, type PNoteFile } from './pure';
 import { pnoteSession, usePNoteSession } from './session';
 
@@ -112,27 +113,11 @@ export function PNoteImportContent({
     });
   };
 
-  const transferFile = (file: PNoteFile): ReturnType<typeof pnoteSession.transferFile> =>
-    pnoteSession.transferFile(file, {
-      onProgress: (progress) => {
-        const ratio = progress.total > 0 ? Math.min(1, progress.bytes / progress.total) : 0;
-
-        setFileStatus(progress.name, {
-          state: 'transferring',
-          progress: ratio,
-        });
-      },
-    });
-
-  const uploadTransfer = async (
-    file: PNoteFile,
-    transfer: Awaited<ReturnType<typeof pnoteSession.transferFile>>,
-  ): Promise<void> => {
+  const uploadCachedFile = async (file: PNoteFile, path: string): Promise<void> => {
     setFileStatus(file.name, { state: 'uploading', progress: 1 });
-    const uri = transfer.path.startsWith('file://') ? transfer.path : `file://${transfer.path}`;
 
     await uploadDocumentFile(knowledgeBaseId, {
-      uri,
+      uri: pnoteAudioCache.toFileUri(path),
       name: documentNameForCard(file.name),
       mimeType: 'audio/ogg',
     });
@@ -165,13 +150,19 @@ export function PNoteImportContent({
 
       try {
         setFileStatus(file.name, { state: 'queued', progress: 0 });
-        const transfer = await transferFile(file);
+        const cached = await pnoteAudioCache.ensure(file, pnoteSession, {
+          onProgress: (progress) => {
+            const ratio = progress.total > 0 ? Math.min(1, progress.bytes / progress.total) : 0;
+
+            setFileStatus(progress.name, { state: 'transferring', progress: ratio });
+          },
+        });
 
         if (!mountedRef.current) {
           return;
         }
 
-        await uploadTransfer(file, transfer);
+        await uploadCachedFile(file, cached.path);
         completed += 1;
       } catch (importError) {
         failed = true;
@@ -216,15 +207,24 @@ export function PNoteImportContent({
         text: '删除',
         style: 'destructive',
         onPress: () => {
-          pnoteSession.deleteFiles(names);
-          setStatuses((current) => {
-            const next = { ...current };
-            names.forEach((name) => delete next[name]);
+          void (async () => {
+            const success = await pnoteSession.deleteFiles(names);
 
-            return next;
-          });
-          setSelected(new Set());
-          setSummary(`已请求删除 ${names.length} 条录音卡文件。`);
+            if (!success) {
+              setSummary('删除失败，录音卡文件仍保留。');
+
+              return;
+            }
+
+            setStatuses((current) => {
+              const next = { ...current };
+              names.forEach((name) => delete next[name]);
+
+              return next;
+            });
+            setSelected(new Set());
+            setSummary(`已删除 ${names.length} 条录音卡文件。`);
+          })();
         },
       },
     ]);

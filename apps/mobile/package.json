@@ -21,7 +21,9 @@
     "submit:prod": "cross-env EXPO_PUBLIC_APP_ENV=production eas submit --no-wait --profile=production",
     "eas-build-post-install": "cd ../../ && node tools/scripts/eas-build-post-install.mjs . apps/mobile",
     "android": "expo run:android",
-    "ios": "expo run:ios"
+    "ios": "expo run:ios",
+    "android:mock": "cross-env EXPO_PUBLIC_APP_ENV=development EXPO_PUBLIC_PNOTE_MOCK=1 npx expo run:android",
+    "start:mock": "cross-env EXPO_PUBLIC_APP_ENV=development EXPO_PUBLIC_PNOTE_MOCK=1 npx expo start --dev-client --clear"
   },
   "dependencies": {
     "@expo/metro-config": "~57.0.0",

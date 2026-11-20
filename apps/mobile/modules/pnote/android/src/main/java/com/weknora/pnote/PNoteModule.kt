@@ -20,6 +20,7 @@ class PNoteModule : Module(), DeviceDataListener {
     get() = requireNotNull(appContext.reactContext) { "React context is not available" }.applicationContext
 
   private var initialized = false
+  private var connectedAddress: String? = null
   private var output: FileOutputStream? = null
   private var transferName: String? = null
   private var transferPath: String? = null
@@ -49,11 +50,13 @@ class PNoteModule : Module(), DeviceDataListener {
 
     Function("connectDevice") { name: String, address: String ->
       ensureInitialized()
+      connectedAddress = address
       PNote.connectDevice(name, address)
     }
 
     Function("closeConnect") {
       PNote.closeConnect()
+      connectedAddress = null
     }
 
     Function("isDeviceConnected") {
@@ -64,8 +67,12 @@ class PNoteModule : Module(), DeviceDataListener {
       PNote.getRecordFileList()
     }
 
-    Function("startTransfer") { name: String, totalBytes: Double ->
-      startTransfer(name, totalBytes.toLong())
+    Function("startTransfer") { name: String, totalBytes: Double, offset: Double ->
+      startTransfer(name, totalBytes.toLong(), offset.toLong())
+    }
+
+    Function("startTransferRange") { name: String, totalBytes: Double, offset: Double, end: Double ->
+      startTransfer(name, totalBytes.toLong(), offset.toLong(), end.toLong())
     }
 
     Function("getLastTransfer") {
@@ -95,6 +102,18 @@ class PNoteModule : Module(), DeviceDataListener {
 
     Function("getCapacity") {
       PNote.getDeviceCapacity()
+    }
+
+    Function("getDeviceVersion") {
+      PNote.getDeviceVersion()
+    }
+
+    Function("getDeviceGain") {
+      PNote.getDeviceGain()
+    }
+
+    Function("setDeviceGain") { gain: Int ->
+      PNote.setDeviceGain(gain)
     }
 
     Function("getRecordState") {
@@ -149,23 +168,37 @@ class PNoteModule : Module(), DeviceDataListener {
   }
 
   @Synchronized
-  private fun startTransfer(name: String, totalBytes: Long): String {
+  private fun startTransfer(name: String, totalBytes: Long, offset: Long = 0, end: Long? = null): String {
     ensureInitialized()
     cancelTransfer("previous transfer replaced")
 
-    val directory = File(context.filesDir, "pnote").apply { mkdirs() }
+    val root = File(context.filesDir, "pnote").apply { mkdirs() }
+    val directory = File(root, safeNamespace(connectedAddress)).apply { mkdirs() }
     val safeName = name.replace('\\', '_').replace('/', '_').replace("..", "_").ifBlank { "recording.opus" }
     val file = File(directory, safeName)
-    output = FileOutputStream(file, false)
+    val resumeOffset = if (offset > 0 && file.exists() && file.length() == offset) offset else 0
+
+    output = FileOutputStream(file, resumeOffset > 0)
     transferName = name
     transferPath = file.absolutePath
-    transferBytes = 0
+    transferBytes = resumeOffset
     transferTotal = totalBytes
 
     lastProgressAt = 0
-    lastProgressBytes = 0
-    PNote.startGetFile(name, 0)
+    lastProgressBytes = resumeOffset
+    if (end != null && end > resumeOffset) {
+      PNote.startGetFileByFromToEnd(name, resumeOffset.toInt(), end.toInt())
+    } else {
+      PNote.startGetFile(name, resumeOffset.toInt())
+    }
+
     return file.absolutePath
+  }
+
+  private fun safeNamespace(address: String?): String {
+    val normalized = address?.trim()?.lowercase()?.replace(Regex("[^a-z0-9]+"), "-")?.trim('-') ?: ""
+
+    return normalized.ifBlank { "default" }
   }
 
   @Synchronized

@@ -26,6 +26,12 @@ jest.mock('./native', () => ({
     getBattery: jest.fn(),
     getCapacity: jest.fn(),
     getRecordState: jest.fn(),
+    getSn: jest.fn(),
+    getRecordingFileName: jest.fn(),
+    getRecordingTime: jest.fn(),
+    getDeviceVersion: jest.fn(),
+    getDeviceGain: jest.fn(),
+    setDeviceGain: jest.fn(),
     startRecord: jest.fn(),
     pauseRecord: jest.fn(),
     continueRecord: jest.fn(),
@@ -33,6 +39,7 @@ jest.mock('./native', () => ({
     startTransfer: jest.fn(),
     stopTransfer: jest.fn(),
     deleteFile: jest.fn(),
+    deleteAllFiles: jest.fn(),
     syncTime: jest.fn(),
     sendAppShowState: jest.fn(),
     getLastTransfer: jest.fn(),
@@ -43,6 +50,7 @@ jest.mock('@open-webui-react-native/shared/data-access/storage', () => ({
   appStorageService: {
     pnoteLastDevice: { get: jest.fn(), set: jest.fn() },
     pnoteTargetKbId: { get: jest.fn(), set: jest.fn() },
+    pnoteAudioCache: { get: jest.fn(), set: jest.fn(), remove: jest.fn() },
   },
 }));
 
@@ -157,6 +165,84 @@ describe('PNoteSession', () => {
 
     jest.advanceTimersByTime(800);
     expect(pnote.closeConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores recording status, time, name and device info from SDK events', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+
+    handlers.onEvent({ cmd: '9', state: '0', data: { recordState: '1' } });
+    expect(session.getSnapshot().recordingState).toBe('recording');
+
+    handlers.onEvent({ cmd: '10', state: '0', data: { recordTime: '42' } });
+    expect(session.getSnapshot().recordingSeconds).toBe(42);
+
+    handlers.onEvent({ cmd: '11', state: '0', data: { recordName: 'note-current.opus' } });
+    expect(session.getSnapshot().recordingFileName).toBe('note-current.opus');
+
+    handlers.onEvent({ cmd: '7', state: '0', data: { sn: 'SN-1' } });
+    handlers.onEvent({ cmd: '17', state: '0', data: { version: '1.2.3' } });
+    handlers.onEvent({ cmd: '15', state: '0', data: { gain: '2' } });
+
+    expect(session.getSnapshot().sn).toBe('SN-1');
+    expect(session.getSnapshot().deviceVersion).toBe('1.2.3');
+    expect(session.getSnapshot().gain).toBe(2);
+
+    release();
+  });
+
+  it('waits for cmd:14 before removing deleted files', async () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+
+    handlers.onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    handlers.onEvent({
+      cmd: '4',
+      state: '0',
+      finish: '1',
+      data: [{ name: 'note.opus', size: 100, time: 1 }],
+    });
+
+    const deletion = session.deleteFiles(['note.opus']);
+    expect(pnote.deleteFile).toHaveBeenCalledWith('note.opus');
+    expect(session.getSnapshot().files).toHaveLength(1);
+
+    handlers.onEvent({ cmd: '14', state: '0', data: { delete_state: '0' } });
+
+    await expect(deletion).resolves.toBe(true);
+    expect(session.getSnapshot().files).toEqual([]);
+
+    release();
+  });
+
+  it('confirms gain changes only after cmd:16 succeeds', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+
+    handlers.onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    session.setGain(3);
+
+    expect(pnote.setDeviceGain).toHaveBeenCalledWith(3);
+    expect(session.getSnapshot().gain).toBeNull();
+    expect(session.getSnapshot().gainSaving).toBe(true);
+
+    handlers.onEvent({ cmd: '16', state: '0', data: { gain_state: '0' } });
+
+    expect(session.getSnapshot().gain).toBe(3);
+    expect(session.getSnapshot().gainSaving).toBe(false);
+
+    release();
   });
 
   it('starts a scan after permission is granted', async () => {

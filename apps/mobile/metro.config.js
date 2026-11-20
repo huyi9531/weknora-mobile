@@ -27,7 +27,7 @@ const customConfig = {
     }),
   },
   resolver: {
-    assetExts: assetExts.filter((ext) => ext !== 'svg'),
+    assetExts: [...assetExts.filter((ext) => ext !== 'svg'), 'ogg'],
     sourceExts: [...sourceExts, 'cjs', 'mjs', 'svg'],
   },
 };

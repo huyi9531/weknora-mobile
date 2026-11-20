@@ -1,16 +1,31 @@
 import {
+  audioCacheKey,
+  audioCacheNamespace,
   documentNameForCard,
   formatDuration,
   formatFileSize,
+  formatGain,
   isAsrConfigured,
-  parseConnection,
-  parseDevice,
-  parseFileList,
+  parseAudioCache,
   parseBattery,
   parseCapacity,
+  parseConnection,
+  parseDeleteResult,
+  parseDevice,
+  parseDeviceRecordingStatus,
+  parseDeviceVersion,
+  parseFileList,
+  parseGain,
+  parseGainResult,
   parsePNoteEvent,
   parseRecordState,
+  parseRecordTime,
+  parseRecordingFileName,
+  parseSn,
   parseTransferState,
+  pruneAudioCache,
+  upsertAudioCache,
+  type PNoteAudioCacheEntry,
 } from './pure';
 
 describe('parsePNoteEvent', () => {
@@ -100,6 +115,55 @@ describe('parsePNoteEvent', () => {
       totalSpace: 8192,
     });
     expect(parseCapacity(parsePNoteEvent('{"cmd":"6","data":{}}'))).toBeNull();
+  });
+
+  it('parses the SDK status and device-info events', () => {
+    expect(parseDeviceRecordingStatus(parsePNoteEvent('{"cmd":"9","data":{"recordState":"1"}}'))).toEqual({
+      recording: true,
+    });
+    expect(parseDeviceRecordingStatus(parsePNoteEvent('{"cmd":"9","data":{"recordState":2}}'))).toEqual({
+      recording: false,
+    });
+    expect(parseRecordTime(parsePNoteEvent('{"cmd":"10","data":{"recordTime":"42"}}'))).toBe(42);
+    expect(parseRecordTime(parsePNoteEvent('{"cmd":"10","data":{"fileLength":7}}'))).toBe(7);
+    expect(parseRecordingFileName(parsePNoteEvent('{"cmd":"11","data":{"recordName":"note.opus"}}'))).toBe('note.opus');
+    expect(parseSn(parsePNoteEvent('{"cmd":"7","data":{"sn":"SN-1"}}'))).toBe('SN-1');
+    expect(parseDeviceVersion(parsePNoteEvent('{"cmd":"17","data":{"version":"1.2.3"}}'))).toBe('1.2.3');
+    expect(parseDeleteResult(parsePNoteEvent('{"cmd":"14","data":{"delete_state":0}}'))).toEqual({ success: true });
+    expect(parseGain(parsePNoteEvent('{"cmd":"15","data":{"gain":"3"}}'))).toBe(3);
+    expect(parseGainResult(parsePNoteEvent('{"cmd":"16","data":{"gain_state":1}}'))).toEqual({ success: false });
+    expect(formatGain(1)).toBe('低');
+    expect(formatGain(null)).toBe('—');
+  });
+});
+
+describe('audio cache helpers', () => {
+  const entry: PNoteAudioCacheEntry = {
+    key: 'aa|note.opus',
+    deviceAddress: 'AA',
+    fileName: 'note.opus',
+    path: '/data/pnote/aa/note.opus.ogg',
+    bytes: 10,
+    durationSeconds: 1,
+    updatedAt: 1,
+  };
+
+  it('builds a stable key and native namespace', () => {
+    expect(audioCacheKey('D1:A1:D6:00:00:01', 'note.opus')).toBe('d1:a1:d6:00:00:01|note.opus');
+    expect(audioCacheNamespace('D1:A1:D6:00:00:01')).toBe('d1-a1-d6-00-00-01');
+    expect(audioCacheNamespace('')).toBe('default');
+  });
+
+  it('ignores malformed cache data and keeps valid entries', () => {
+    expect(parseAudioCache('not-json')).toEqual([]);
+    expect(parseAudioCache(JSON.stringify([entry, { key: 'bad' }]))).toEqual([entry]);
+  });
+
+  it('upserts and prunes cache entries', () => {
+    const updated = { ...entry, bytes: 20 };
+    expect(upsertAudioCache([entry], updated)).toEqual([updated]);
+    expect(pruneAudioCache([entry], () => true)).toEqual([entry]);
+    expect(pruneAudioCache([entry], () => false)).toEqual([]);
   });
 });
 

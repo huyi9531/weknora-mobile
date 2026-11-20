@@ -23,6 +23,18 @@ export type PNoteEvent = {
   data?: unknown;
 };
 
+export type PNoteGain = 1 | 2 | 3;
+
+export type PNoteAudioCacheEntry = {
+  key: string;
+  deviceAddress: string;
+  fileName: string;
+  path: string;
+  bytes: number;
+  durationSeconds: number;
+  updatedAt: number;
+};
+
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 
@@ -161,7 +173,7 @@ export function parseRecordState(event: PNoteEvent): { state: number; fileName?:
     return null;
   }
 
-  return { state, fileName: asString(data?.fileName) };
+  return { state, fileName: asMeaningfulString(data?.fileName) };
 }
 
 export function parseBattery(event: PNoteEvent): number | null {
@@ -202,7 +214,195 @@ export function parseTransferState(event: PNoteEvent): { state: number; name?: s
     return null;
   }
 
-  return { state, name: asString(data?.name) };
+  return { state, name: asMeaningfulString(data?.name) };
+}
+
+/** cmd:9 is a different enum from cmd:3: 1 = recording, 2 = not recording. */
+export function transferErrorMessage(state: number): string {
+  switch (state) {
+    case 1:
+      return '录音卡上找不到这个文件，请刷新文件列表。';
+    case 2:
+      return '传输起点无效，请重新试听或导入。';
+    case 3:
+      return '录音卡停止了传输，请重试。';
+    case 4:
+      return '录音正在传输中。';
+    default:
+      return '录音传输失败，请重试。';
+  }
+}
+
+export function parseDeviceRecordingStatus(event: PNoteEvent): { recording: boolean } | null {
+  if (event.cmd !== '9') {
+    return null;
+  }
+
+  const state = asNumber(asRecord(event.data)?.recordState);
+
+  if (state !== 1 && state !== 2) {
+    return null;
+  }
+
+  return { recording: state === 1 };
+}
+
+export function parseRecordTime(event: PNoteEvent): number | null {
+  if (event.cmd !== '10') {
+    return null;
+  }
+
+  const data = asRecord(event.data);
+  const seconds = asNumber(data?.recordTime) ?? asNumber(data?.fileLength);
+
+  return seconds !== undefined && seconds >= 0 ? seconds : null;
+}
+
+export function parseRecordingFileName(event: PNoteEvent): string | null {
+  if (event.cmd !== '11') {
+    return null;
+  }
+
+  return asMeaningfulString(asRecord(event.data)?.recordName) ?? null;
+}
+
+export function parseSn(event: PNoteEvent): string | null {
+  if (event.cmd !== '7') {
+    return null;
+  }
+
+  return asMeaningfulString(asRecord(event.data)?.sn) ?? null;
+}
+
+export function parseDeviceVersion(event: PNoteEvent): string | null {
+  if (event.cmd !== '17') {
+    return null;
+  }
+
+  return asMeaningfulString(asRecord(event.data)?.version) ?? null;
+}
+
+export function parseDeleteResult(event: PNoteEvent): { success: boolean } | null {
+  if (event.cmd !== '14') {
+    return null;
+  }
+
+  const state = asNumber(asRecord(event.data)?.delete_state);
+
+  if (state !== 0 && state !== 1) {
+    return null;
+  }
+
+  return { success: state === 0 };
+}
+
+export function parseGain(event: PNoteEvent): PNoteGain | null {
+  if (event.cmd !== '15') {
+    return null;
+  }
+
+  const gain = asNumber(asRecord(event.data)?.gain);
+
+  return gain === 1 || gain === 2 || gain === 3 ? gain : null;
+}
+
+export function parseGainResult(event: PNoteEvent): { success: boolean } | null {
+  if (event.cmd !== '16') {
+    return null;
+  }
+
+  const state = asNumber(asRecord(event.data)?.gain_state);
+
+  if (state !== 0 && state !== 1) {
+    return null;
+  }
+
+  return { success: state === 0 };
+}
+
+export function formatGain(gain: PNoteGain | null): string {
+  if (gain === 1) {
+    return '低';
+  }
+
+  if (gain === 2) {
+    return '中';
+  }
+
+  if (gain === 3) {
+    return '高';
+  }
+
+  return '—';
+}
+
+export function audioCacheKey(deviceAddress: string, fileName: string): string {
+  return `${deviceAddress.trim().toLowerCase()}|${fileName}`;
+}
+
+/** Native uses the same normalization for its per-device directory. */
+export function audioCacheNamespace(deviceAddress: string): string {
+  const normalized = deviceAddress
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+  return normalized || 'default';
+}
+
+export function parseAudioCache(raw: string | undefined): Array<PNoteAudioCacheEntry> {
+  if (!raw) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed
+      .map((item) => {
+        const record = asRecord(item);
+        const key = asMeaningfulString(record?.key);
+        const deviceAddress = asMeaningfulString(record?.deviceAddress);
+        const fileName = asMeaningfulString(record?.fileName);
+        const path = asMeaningfulString(record?.path);
+
+        if (!key || !deviceAddress || !fileName || !path) {
+          return null;
+        }
+
+        return {
+          key,
+          deviceAddress,
+          fileName,
+          path,
+          bytes: asNumber(record?.bytes) ?? 0,
+          durationSeconds: asNumber(record?.durationSeconds) ?? 0,
+          updatedAt: asNumber(record?.updatedAt) ?? 0,
+        } satisfies PNoteAudioCacheEntry;
+      })
+      .filter((item): item is PNoteAudioCacheEntry => item !== null);
+  } catch {
+    return [];
+  }
+}
+
+export function upsertAudioCache(
+  entries: Array<PNoteAudioCacheEntry>,
+  entry: PNoteAudioCacheEntry,
+): Array<PNoteAudioCacheEntry> {
+  return [entry, ...entries.filter((item) => item.key !== entry.key)];
+}
+
+export function pruneAudioCache(
+  entries: Array<PNoteAudioCacheEntry>,
+  exists: (path: string) => boolean,
+): Array<PNoteAudioCacheEntry> {
+  return entries.filter((entry) => exists(entry.path));
 }
 
 export function formatFileSize(bytes: number): string {
