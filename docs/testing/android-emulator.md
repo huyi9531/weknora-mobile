@@ -107,8 +107,8 @@ real-device build:
 maestro test \
   -e APP_ID=com.weknora.mobile \
   -e API_URL=http://localhost:8080 \
-  -e EMAIL=dev@local.test \
-  -e PASSWORD=dev123456 \
+  -e EMAIL="$E2E_EMAIL" \
+  -e PASSWORD="$E2E_PASSWORD" \
   .maestro/mock/recording.yaml
 ```
 

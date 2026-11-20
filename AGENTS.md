@@ -27,7 +27,7 @@ libs/shared/data-access/weknora/     新 WeKnora 数据层（本文档重点）
   src/secure-store.ts http.ts state.ts
 libs/shared/data-access/api/         旧 Open WebUI 数据层，保留但新页面不用
 libs/mobile/*                        UI kit、主题、markdown、auth/chat 旧 feature
-libs/mobile/shared/features/pnote/   PNote 共享会话、导入面板、事件解析
+libs/mobile/shared/features/pnote/   PNote 共享会话、导入面板、事件解析、音频缓存/播放、mock
 apps/mobile/tools/gradle/aliyun.init.gradle  Maven 阿里云镜像（应纳入版本控制）
 apps/mobile/android/                 Expo prebuild 产物（.gitignore 忽略）
 services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（独立工程）
@@ -51,6 +51,8 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
 | `cd services/weknora && go build ./cmd/server`                                                | 编译 WeKnora 后端（本机首选门禁）                            |
 | `cd services/weknora && ./scripts/test-go.sh ./docs ./internal/router -count=1`               | 后端定向测试；wrapper 修正 Windows 的 libstdc++ DLL 搜索顺序 |
+| `cd apps/mobile && npm run android:mock`                                                      | 启动模拟器 dev client（PNote mock，日常 UI 测试）            |
+| `cd apps/mobile && npm run start:mock`                                                        | 已安装 dev client 时只启动 Metro 热更新                      |
 | `cd services/weknora/frontend && npm ci && npm run build`                                     | 管理前端构建（独立锁文件）                                   |
 | `docker compose -f services/weknora/docker-compose.yml up -d`                                 | 启动本地 WeKnora 依赖（先按 `.env.example` 建 `.env`）       |
 
@@ -95,6 +97,7 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的 
 - **新增 Agent/KB 选择**：复用 `AppBottomSheet` + `AppButton`/`AppPressable`；KB 选择按 session 存 `appStorageService.weknoraKbScopes`，请求时传 `knowledge_base_ids`。
 - **新增引用来源**：改 `references.ts` 的 `referencesFromToolResult`/`referencesFromAgentSteps`；实时流与历史消息共用同一套逻辑。
 - **新增 SSE 事件**：改 `sse/parser.ts`（如需）与 `sse/reducer.ts`，补 `reducer.spec.ts`；不要在 UI 里解析帧。
+- **录音卡相关**：UI 日常用 `npm run android:mock`，不要连真机卡；涉及 BLE、真实传输、音频质量才上真机。
 - **文件上传**：必须用 `expo-file-system` 的 `File`，`form.append('file', new File(uri), name)`；不要用 RN 的 `{uri,name,type}`（Expo 全局 fetch 会报 `Unsupported FormDataPart implementation`）。
 - **新建 KB 的模型**：`listModels('Embedding')` 会在客户端再过滤 `type === 'Embedding'`；服务端 `?type=` 不可靠，别删这个过滤。
 - **快速问答**：已从移动端 UI 砍掉。Agent 列表过滤 `builtin-quick-answer` 和 `agent_mode === 'quick-answer'`；默认/回退 `builtin-smart-reasoning`。不要重新加回新建会话页。
@@ -171,8 +174,8 @@ go build ./cmd/server
 - WeKnora 数据层用 Jest + ts-jest，spec 与源码同目录：`*.spec.ts`；纯函数（SSE parser/reducer、citations、references）必须有测试。
 - 测试命令：`npx nx test shared/data-access/weknora --runInBand`。`--runInBand` 是本机稳定跑法。
 - 后端 ASR 协议测试：`cd services/weknora && ./scripts/test-go.sh ./internal/models/asr ./internal/models/providers -count=1`。
-- 不要给 UI 页面造大量 mock 来“证明”通过；UI 用 Metro export + 真机/截图验证。
-- 当前仓库没有可依赖的移动端 UI 测试套件；`npx nx test mobile` 不要当作主门禁。
+- UI 日常用 Android 模拟器 + PNote mock + Maestro；真机只验证 BLE、真实音频和发布门禁。
+- 当前仓库没有可依赖的移动端 UI 单测套件；`npx nx test mobile` 不要当作主门禁。
 
 ## 提交与 PR 规范
 
@@ -288,7 +291,7 @@ npm run start:mock
 cd ../..
 maestro test -e APP_ID=com.weknora.mobile \
   -e API_URL=http://localhost:8080 \
-  -e EMAIL=dev@local.test -e PASSWORD=dev123456 \
+  -e EMAIL="$E2E_EMAIL" -e PASSWORD="$E2E_PASSWORD" \
   .maestro/mock/recording.yaml
 ```
 
