@@ -91,6 +91,7 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
       'expo-asset',
       'expo-notifications',
       './tools/plugins/withPnoteRepo',
+      './tools/plugins/withBuildPerf',
       'expo-secure-store',
       [
         'expo-splash-screen',

@@ -23,6 +23,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "android:mock": "cross-env EXPO_PUBLIC_APP_ENV=development EXPO_PUBLIC_PNOTE_MOCK=1 npx expo run:android",
+    "android:release:fast": "bash tools/gradle/fast-release.sh",
+    "android:release": "bash tools/gradle/build-release.sh",
     "start:mock": "cross-env EXPO_PUBLIC_APP_ENV=development EXPO_PUBLIC_PNOTE_MOCK=1 npx expo start --dev-client --clear"
   },
   "dependencies": {

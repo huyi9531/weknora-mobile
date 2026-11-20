@@ -59,6 +59,29 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | `cd services/weknora/frontend && npm ci && npm run build`                                     | 管理前端构建（独立锁文件）                                   |
 | `docker compose -f services/weknora/docker-compose.yml up -d`                                 | 启动本地 WeKnora 依赖（先按 `.env.example` 建 `.env`）       |
 
+### Android 构建提速
+
+**日常 UI/JS 改动不要每次打 release APK。** 优先用 dev client + Metro 热更新：
+
+```bash
+cd apps/mobile
+npm run android:mock          # 首次构建 dev client
+npm run start:mock            # 后续 JS 改动热更新
+```
+
+必须打 release 时，按改动范围选：
+
+| 场景                        | 命令                                                               | 说明                                                                                  |
+| --------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| 只改 JS/UI                  | `bash apps/mobile/tools/gradle/fast-release.sh`                    | 只 rerun Expo bundle + 重打包；本机实测约 4–5 分钟（整包 `--rerun-tasks` 约 10 分钟） |
+| 改了 native/Kotlin/Manifest | `APP_ABI=arm64-v8a bash apps/mobile/tools/gradle/build-release.sh` | 首次会重编 arm64 native；之后 JS-only 仍用 fast-release                               |
+| 最终分发                    | `bash apps/mobile/tools/gradle/build-release.sh`                   | 不设 `APP_ABI`，构建全部 ABI 的 universal APK                                         |
+
+- **不要对整条 `assembleRelease` 加 `--rerun-tasks`**：它会重跑 1500+ 个 native/Java/Kotlin 任务；`fast-release.sh` 只对 `createBundleReleaseJsAndAssets` 加。
+- **不要为了“打小包”在 JS-only 改动时切 `APP_ABI`**：ABI 集合变化会让 CMake/native 重新编译，反而更慢；固定 ABI 后再打 JS。
+- `tools/plugins/withBuildPerf.js` 在 prebuild 时写入 Gradle caching / JVM 4G / 关闭 release PNG crunch；`prebuild --clean` 会重建 android，非 native 配置变化不要跑。
+- Gradle 使用 daemon、`--build-cache --parallel`；不要再加 `--no-daemon`。需要断网构建可设 `GRADLE_OFFLINE=1`。
+
 ### Android release 构建（本机验证过的链路）
 
 ```bash

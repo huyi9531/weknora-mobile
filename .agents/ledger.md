@@ -68,3 +68,4 @@
 - 2026-11-20 前台服务用 PNote native 模块内 `RecordingSyncService`（dataSync + 低优先级通知），`pnoteSession.setBackgroundSync(true)` 时后台不取消传输 — 这样避免新开模块；代价是服务与录音卡模块耦合。
 - 2026-11-20 长音频 ASR 增加可选 `TranscribeReader`：DashScope 临时上传改为已知 Content-Length 的流式 multipart，`protocolASR`/Langfuse 包装透传；非流式模型仍回退整段读取 — 128MB 是产品边界，不是内存安全证明。
 - 2026-11-20 用 SQLite 临时实例验证 `/api/v1/recordings`：创建 201、详情/列表/改名/重试/删除 200；无模型时按 `asr_failed` 落 failed，不丢音频 — 临时库已清理，未动 8080 开发库。
+- 2026-11-20 构建提速：新增 `fast-release.sh`（只 rerun JS bundle）与 `build-release.sh`（可选单 ABI）、`withBuildPerf` Gradle 属性插件；本机 JS-only release 从整包 `--rerun-tasks` 约 10 分钟降到约 4–5 分钟；日常改用 dev client/Metro，不再每次打 release。
