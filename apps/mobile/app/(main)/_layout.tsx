@@ -13,6 +13,7 @@ export default function MainLayout(): ReactElement {
       <Stack.Screen name='(tabs)' />
       <Stack.Screen name='chat' />
       <Stack.Screen name='knowledge' />
+      <Stack.Screen name='recordings' />
       <Stack.Screen name='settings' />
     </Stack>
   );

@@ -1,0 +1,344 @@
+import uuid from 'react-native-uuid';
+import {
+  createRecording as apiCreateRecording,
+  deleteRecording as apiDeleteRecording,
+  getRecording as apiGetRecording,
+  patchRecording as apiPatchRecording,
+  retryRecording as apiRetryRecording,
+  saveRecordingToKb as apiSaveRecordingToKb,
+  type CreateRecordingInput,
+  type RecordingUploadAsset,
+ WkRecording } from '@open-webui-react-native/shared/data-access/weknora';
+import type { LocalRecording, LocalRecordingStatus, RecordingStore } from './local-store';
+
+export interface RecordingApi {
+  create(asset: RecordingUploadAsset, input: CreateRecordingInput): Promise<WkRecording>;
+  get(id: string): Promise<WkRecording>;
+  patch(id: string, input: { title?: string; summary?: WkRecording['summary'] }): Promise<WkRecording>;
+  retry(id: string, stage: 'transcribe' | 'summarize'): Promise<void>;
+  save(
+    id: string,
+    input: { knowledgeBaseId: string; includeTranscript?: boolean; includeAudio?: boolean },
+  ): Promise<WkRecording['exports'][number]>;
+  delete(id: string): Promise<void>;
+}
+
+export const recordingApi: RecordingApi = {
+  create: apiCreateRecording,
+  get: apiGetRecording,
+  patch: apiPatchRecording,
+  retry: apiRetryRecording,
+  save: apiSaveRecordingToKb,
+  delete: apiDeleteRecording,
+};
+
+export interface IngestRecordingInput {
+  audioUri: string;
+  audioBytes?: number;
+  durationSeconds: number;
+  title?: string;
+  deviceId?: string;
+  cardFileName?: string;
+  source?: 'card' | 'upload';
+  createdAt?: string;
+}
+
+export interface RecordingEngineOptions {
+  pollIntervalMs?: number;
+  maxPollAttempts?: number;
+  sleep?: (ms: number) => Promise<void>;
+  onTerminalStatus?: (recording: LocalRecording) => void;
+}
+
+const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+export class RecordingEngine {
+  private readonly inFlight = new Map<string, Promise<LocalRecording>>();
+
+  private readonly listeners = new Set<() => void>();
+
+  private readonly pollIntervalMs: number;
+
+  private readonly maxPollAttempts: number;
+
+  private readonly sleep: (ms: number) => Promise<void>;
+
+  private readonly onTerminalStatus?: (recording: LocalRecording) => void;
+
+  constructor(
+    private readonly store: RecordingStore,
+    private readonly api: RecordingApi = recordingApi,
+    options: RecordingEngineOptions = {},
+  ) {
+    this.pollIntervalMs = options.pollIntervalMs ?? 2_500;
+    this.maxPollAttempts = options.maxPollAttempts ?? 240;
+    this.sleep = options.sleep ?? defaultSleep;
+    this.onTerminalStatus = options.onTerminalStatus;
+  }
+
+  public subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+
+    return () => this.listeners.delete(listener);
+  };
+
+  private notify(): void {
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  public ingestFromCard(input: IngestRecordingInput): LocalRecording {
+    const createdAt = input.createdAt ?? new Date().toISOString();
+    const recording: LocalRecording = {
+      id: uuid.v4() as string,
+      title: input.title?.trim() || defaultRecordingTitle(createdAt),
+      createdAt,
+      durationSeconds: Math.max(0, Math.round(input.durationSeconds)),
+      audioUri: input.audioUri,
+      audioBytes: input.audioBytes,
+      deviceId: input.deviceId,
+      cardFileName: input.cardFileName,
+      source: input.source ?? 'card',
+      status: 'recorded',
+      exports: [],
+      updatedAt: Date.now(),
+    };
+    this.store.upsert(recording);
+    this.notify();
+
+    return recording;
+  }
+
+  public async startProcessing(id: string): Promise<LocalRecording> {
+    const existing = this.inFlight.get(id);
+
+    if (existing) {
+      return existing;
+    }
+
+    const run = this.process(id).finally(() => {
+      this.inFlight.delete(id);
+      this.notify();
+    });
+    this.inFlight.set(id, run);
+
+    return run;
+  }
+
+  public async retry(id: string): Promise<LocalRecording> {
+    const local = this.require(id);
+
+    if (!local.transcript) {
+      // No transcript means either the upload never reached the server or ASR
+      // failed. Re-running create is idempotent on the server and re-enqueues
+      // nothing when the row already exists; the subsequent poll/retry path
+      // is what refreshes a server-side failure.
+      if (local.error?.stage === 'upload') {
+        return this.startProcessing(id);
+      }
+    }
+
+    const stage = local.transcript ? 'summarize' : 'transcribe';
+
+    await this.api.retry(id, stage);
+
+    if (stage === 'transcribe') {
+      return this.startProcessing(id);
+    }
+
+    return this.poll(id);
+  }
+
+  public async save(
+    id: string,
+    knowledgeBaseId: string,
+    options: { includeTranscript?: boolean; includeAudio?: boolean } = {},
+  ): Promise<LocalRecording> {
+    const local = this.require(id);
+    const exported = await this.api.save(id, { knowledgeBaseId, ...options });
+    const updated: LocalRecording = {
+      ...local,
+      exports: [...local.exports.filter((item) => item.knowledge_base_id !== knowledgeBaseId), exported],
+      status: local.summary ? 'archived' : local.status,
+      updatedAt: Date.now(),
+    };
+    this.store.upsert(updated);
+    this.notify();
+
+    return updated;
+  }
+
+  public async updateLocal(
+    id: string,
+    patch: { title?: string; summary?: LocalRecording['summary'] },
+  ): Promise<LocalRecording> {
+    const local = this.require(id);
+    const updated: LocalRecording = {
+      ...local,
+      title: patch.title?.trim() || local.title,
+      summary: patch.summary ?? local.summary,
+      updatedAt: Date.now(),
+    };
+    this.store.upsert(updated);
+    this.notify();
+
+    // Local edits are the source of truth for the user. The server sync is
+    // best-effort here; a later successful poll can still reconcile it.
+    try {
+      const remote = await this.api.patch(id, {
+        title: updated.title,
+        summary: updated.summary,
+      });
+      this.applyRemote(updated.id, remote);
+    } catch {
+      // Keep the local edit; the detail page must not lose text on a flaky
+      // network. The next explicit retry/save can reconcile it.
+    }
+
+    return this.require(id);
+  }
+
+  public async delete(id: string, deleteServer = false): Promise<void> {
+    this.store.remove(id);
+    this.notify();
+
+    if (deleteServer) {
+      try {
+        await this.api.delete(id);
+      } catch {
+        // Local deletion is already complete; the server draft will expire.
+      }
+    }
+  }
+
+  public async resume(): Promise<void> {
+    for (const item of this.store.hydrate()) {
+      if (item.status === 'uploading') {
+        void this.startProcessing(item.id);
+      } else if (item.status === 'transcribing' || item.status === 'summarizing') {
+        void this.poll(item.id);
+      }
+    }
+  }
+
+  private async process(id: string): Promise<LocalRecording> {
+    let local = this.require(id);
+
+    if (local.status === 'ready' || local.status === 'archived') {
+      return local;
+    }
+
+    local = this.setStatus(local, 'uploading');
+    let remote: WkRecording;
+
+    try {
+      remote = await this.api.create(
+        { uri: local.audioUri, name: `${local.id}.ogg` },
+        {
+          id: local.id,
+          title: local.title,
+          durationSeconds: local.durationSeconds,
+          source: local.source,
+          deviceId: local.deviceId,
+        },
+      );
+    } catch (error) {
+      this.fail(local, 'upload', 'upload_failed', error);
+      throw error;
+    }
+
+    this.applyRemote(id, remote);
+
+    if (remote.status === 'ready' || remote.status === 'archived' || remote.status === 'failed') {
+      return this.require(id);
+    }
+
+    return this.poll(id);
+  }
+
+  private async poll(id: string): Promise<LocalRecording> {
+    for (let attempt = 0; attempt < this.maxPollAttempts; attempt += 1) {
+      try {
+        const remote = await this.api.get(id);
+        this.applyRemote(id, remote);
+
+        if (remote.status === 'ready' || remote.status === 'archived' || remote.status === 'failed') {
+          return this.require(id);
+        }
+      } catch (error) {
+        if (attempt >= this.maxPollAttempts - 1) {
+          this.fail(this.require(id), 'sync', 'poll_failed', error);
+          throw error;
+        }
+      }
+
+      await this.sleep(this.pollIntervalMs);
+    }
+
+    return this.require(id);
+  }
+
+  private applyRemote(id: string, remote: WkRecording): LocalRecording {
+    const local = this.require(id);
+    const updated: LocalRecording = {
+      ...local,
+      title: remote.title || local.title,
+      status: remote.status as LocalRecordingStatus,
+      transcript: remote.transcript ?? local.transcript,
+      summary: remote.summary ?? local.summary,
+      exports: remote.exports ?? local.exports,
+      error: remote.error
+        ? { stage: remote.error.stage, code: remote.error.code, message: remote.error.message }
+        : undefined,
+      updatedAt: Date.now(),
+    };
+    this.store.upsert(updated);
+    this.notify();
+
+    return updated;
+  }
+
+  private setStatus(local: LocalRecording, status: LocalRecordingStatus): LocalRecording {
+    const updated = { ...local, status, updatedAt: Date.now() };
+    this.store.upsert(updated);
+    this.notify();
+
+    return updated;
+  }
+
+  private fail(local: LocalRecording, stage: string, code: string, error: unknown): void {
+    const updated: LocalRecording = {
+      ...local,
+      status: 'failed',
+      error: {
+        stage,
+        code,
+        message: error instanceof Error ? error.message : '录音整理失败',
+      },
+      updatedAt: Date.now(),
+    };
+    this.store.upsert(updated);
+    this.notify();
+    this.onTerminalStatus?.(updated);
+  }
+
+  private require(id: string): LocalRecording {
+    const local = this.store.get(id);
+
+    if (!local) {
+      throw new Error(`Recording ${id} is not available locally`);
+    }
+
+    return local;
+  }
+}
+
+function defaultRecordingTitle(createdAt: string): string {
+  const date = new Date(createdAt);
+  const pad = (value: number): string => String(value).padStart(2, '0');
+
+  return `录音 ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(
+    date.getMinutes(),
+  )}`;
+}

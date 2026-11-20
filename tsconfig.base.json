@@ -212,6 +212,9 @@
       "@open-webui-react-native/mobile/shared/features/pnote": [
         "libs/mobile/shared/features/pnote/src/index.ts"
       ],
+      "@open-webui-react-native/mobile/shared/features/recordings": [
+        "libs/mobile/shared/features/recordings/src/index.ts"
+      ],
       "@open-webui-react-native/mobile/shared/features/toast": ["libs/mobile/shared/features/toast/src/index.ts"],
       "@open-webui-react-native/mobile/shared/features/use-attached-files": [
         "libs/mobile/shared/features/use-attached-files/src/index.ts"

@@ -246,6 +246,14 @@ export const mockPNote = {
   sendAppShowState: (): void => {
     // No-op for the mock.
   },
+
+  startRecordingSync: (): void => {
+    // The mock has no Android service; the UI state is enough for Maestro.
+  },
+
+  stopRecordingSync: (): void => {
+    // No-op for the mock.
+  },
 };
 
 export function subscribeMockPNote(nextHandlers: MockHandlers): () => void {

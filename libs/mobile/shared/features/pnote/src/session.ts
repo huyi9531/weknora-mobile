@@ -198,6 +198,8 @@ export class PNoteSession {
 
   private autoConnectRequested = false;
 
+  private backgroundSync = false;
+
   public subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
 
@@ -1135,13 +1137,25 @@ export class PNoteSession {
     });
   };
 
+  /**
+   * While true, a background transition must not cancel the card transfer.
+   * The Android RecordingSyncService owns the foreground notification and
+   * keeps the process alive for the transfer/upload window.
+   */
+  public setBackgroundSync = (active: boolean): void => {
+    this.backgroundSync = active;
+  };
+
   public setForeground = (foreground: boolean): void => {
     if (!foreground) {
       this.clearTimer('scan');
       this.clearTimer('connect');
       this.clearTimer('list');
       this.stopSearch();
-      this.cancelPendingTransfer('App 已进入后台');
+
+      if (!this.backgroundSync) {
+        this.cancelPendingTransfer('App 已进入后台');
+      }
 
       if (this.state.phase === 'scanning' || this.state.phase === 'connecting') {
         try {
@@ -1155,7 +1169,9 @@ export class PNoteSession {
         this.setState({ phase: this.state.device ? 'connected' : 'idle' });
       }
 
-      this.sendAppShowState(2);
+      if (!this.backgroundSync) {
+        this.sendAppShowState(2);
+      }
 
       return;
     }

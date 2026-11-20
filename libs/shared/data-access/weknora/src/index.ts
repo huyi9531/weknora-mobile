@@ -7,6 +7,7 @@ export * from './documents';
 export * from './http';
 export * from './kb';
 export * from './messages';
+export * from './recordings';
 export * from './references';
 export * from './search';
 export * from './sessions';

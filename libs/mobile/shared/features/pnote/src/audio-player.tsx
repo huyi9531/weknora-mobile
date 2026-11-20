@@ -10,10 +10,16 @@ import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 export interface PNoteAudioPlayerProps {
   entry: PNoteAudioCacheEntry;
   paused?: boolean;
+  initialPositionSeconds?: number;
   onClose: () => void;
 }
 
-export function PNoteAudioPlayer({ entry, paused = false, onClose }: PNoteAudioPlayerProps): ReactElement {
+export function PNoteAudioPlayer({
+  entry,
+  paused = false,
+  initialPositionSeconds = 0,
+  onClose,
+}: PNoteAudioPlayerProps): ReactElement {
   const player = useAudioPlayer(pnoteAudioCache.toFileUri(entry.path), { updateInterval: 250 });
   const status = useAudioPlayerStatus(player);
   const [seekWidth, setSeekWidth] = useState(1);
@@ -36,10 +42,19 @@ export function PNoteAudioPlayer({ entry, paused = false, onClose }: PNoteAudioP
 
   useEffect(() => {
     // Queue playback immediately; ExoPlayer starts as soon as the local OGG is ready.
-    playPlayer();
+    // A detail-page timestamp may ask for a non-zero start; seek first so audio
+    // never plays a few hundred milliseconds from the beginning.
+    if (initialPositionSeconds > 0) {
+      void player
+        .seekTo(initialPositionSeconds)
+        .then(playPlayer)
+        .catch(() => playPlayer());
+    } else {
+      playPlayer();
+    }
 
     return pausePlayer;
-  }, [player]);
+  }, [initialPositionSeconds, player]);
 
   useEffect(() => {
     if (paused) {

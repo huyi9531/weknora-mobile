@@ -193,6 +193,7 @@ export interface WkListResponse<T> {
   total?: number;
   page?: number;
   page_size?: number;
+  next_cursor?: string | null;
 }
 
 export interface WkDataResponse<T> {
@@ -220,4 +221,77 @@ export interface WkStreamEvent {
     [key: string]: unknown;
   };
   [key: string]: unknown;
+}
+
+export type WkRecordingStatus = 'transcribing' | 'summarizing' | 'ready' | 'archived' | 'failed';
+
+export interface WkRecordingSummaryPoint {
+  text: string;
+  start_ms?: number;
+  end_ms?: number;
+  evidence?: string;
+}
+
+export interface WkRecordingSummaryTodo {
+  task: string;
+  owner?: string;
+  due?: string;
+  start_ms?: number;
+  evidence?: string;
+}
+
+export interface WkRecordingSummary {
+  title: string;
+  tldr: string;
+  key_points: Array<WkRecordingSummaryPoint>;
+  decisions?: Array<WkRecordingSummaryPoint>;
+  todos?: Array<WkRecordingSummaryTodo>;
+  risks?: Array<WkRecordingSummaryPoint>;
+  open_questions?: Array<string>;
+  generated_at?: string;
+  model?: string;
+}
+
+export interface WkRecordingTranscriptSegment {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+}
+
+export interface WkRecordingTranscript {
+  text: string;
+  provider?: string;
+  segments: Array<WkRecordingTranscriptSegment>;
+}
+
+export interface WkRecordingExport {
+  id: string;
+  recording_id: string;
+  knowledge_base_id: string;
+  knowledge_id: string;
+  audio_knowledge_id?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WkRecording {
+  id: string;
+  title: string;
+  status: WkRecordingStatus;
+  source: string;
+  device_id?: string;
+  duration_seconds: number;
+  file_name: string;
+  mime_type: string;
+  file_size: number;
+  transcript?: WkRecordingTranscript;
+  summary?: WkRecordingSummary;
+  exports: Array<WkRecordingExport>;
+  error?: {
+    stage?: string;
+    code: string;
+    message?: string;
+  };
+  created_at: string;
+  updated_at: string;
 }

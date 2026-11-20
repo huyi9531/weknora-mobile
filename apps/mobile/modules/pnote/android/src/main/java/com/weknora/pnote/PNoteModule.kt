@@ -152,6 +152,14 @@ class PNoteModule : Module(), DeviceDataListener {
       PNote.sendAppShowState(state)
     }
 
+    Function("startRecordingSync") {
+      RecordingSyncService.start(context)
+    }
+
+    Function("stopRecordingSync") {
+      RecordingSyncService.stop(context)
+    }
+
     OnDestroy {
       cancelTransfer("module destroyed")
     }

@@ -52,6 +52,8 @@ type PNoteNativeModule = {
   getRecordingTime: () => void;
   syncTime: () => void;
   sendAppShowState: (state: number) => void;
+  startRecordingSync: () => void;
+  stopRecordingSync: () => void;
   addListener: (event: string, listener: (payload: unknown) => void) => NativeSubscription;
 };
 
@@ -200,6 +202,8 @@ const nativePNote = {
   getLastTransfer: (): { path: string | null; format: string } => native().getLastTransfer(),
   syncTime: (): void => native().syncTime(),
   sendAppShowState: (state: number): void => native().sendAppShowState(state),
+  startRecordingSync: (): void => native().startRecordingSync(),
+  stopRecordingSync: (): void => native().stopRecordingSync(),
 };
 
 // Select the mock at bundle time. The mock lives in a separate module so Jest

@@ -1,6 +1,7 @@
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useSelector } from '@legendapp/state/react';
 import { DiagramRenderer } from '@open-webui-react-native/mobile/shared/features/markdown-view';
+import { recordingEngine } from '@open-webui-react-native/mobile/shared/features/recordings';
 import { ToastProvider } from '@open-webui-react-native/mobile/shared/features/toast';
 import { colors, fonts, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import { StatusBar, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
@@ -20,7 +21,16 @@ import * as Sentry from '@sentry/react-native';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import Constants from 'expo-constants';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider, useNavigationContainerRef } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import {
+  DarkTheme,
+  DefaultTheme,
+  SplashScreen,
+  Stack,
+  ThemeProvider,
+  router,
+  useNavigationContainerRef,
+} from 'expo-router';
 import { useMakePlural } from 'i18n-js';
 import { de, en, es, fr, ja, pt, ro, ru, zh } from 'make-plural';
 import { ReactElement, useEffect } from 'react';
@@ -144,6 +154,24 @@ function App(): ReactElement | null {
   useEffect(() => {
     appState$.init();
     hydrateAuth();
+  }, []);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      void recordingEngine.resume();
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const recordingId = response.notification.request.content.data?.recordingId;
+
+      if (typeof recordingId === 'string' && recordingId) {
+        router.push({ pathname: '/recordings/[id]', params: { id: recordingId } });
+      }
+    });
+
+    return () => subscription.remove();
   }, []);
 
   return (

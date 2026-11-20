@@ -1,0 +1,167 @@
+import { RecordingEngine, type RecordingApi } from './engine';
+import { RecordingStore, type RecordingStoreBackend } from './local-store';
+import type { WkRecording } from '@open-webui-react-native/shared/data-access/weknora';
+
+jest.mock('@open-webui-react-native/shared/data-access/storage', () => ({
+  storage: {
+    getString: (): string | undefined => undefined,
+    set: (): void => undefined,
+    delete: (): void => undefined,
+    getAllKeys: (): Array<string> => [],
+  },
+}));
+
+jest.mock('@open-webui-react-native/shared/data-access/weknora', () => ({
+  createRecording: jest.fn(),
+  getRecording: jest.fn(),
+  patchRecording: jest.fn(),
+  retryRecording: jest.fn(),
+  saveRecordingToKb: jest.fn(),
+  deleteRecording: jest.fn(),
+}));
+
+jest.mock('react-native-uuid', () => ({
+  __esModule: true,
+  default: { v4: () => '00000000-0000-4000-8000-000000000001' },
+}));
+
+class MemoryBackend implements RecordingStoreBackend {
+  public readonly values = new Map<string, string>();
+
+  public get(key: string): string | undefined {
+    return this.values.get(key);
+  }
+
+  public set(key: string, value: string): void {
+    this.values.set(key, value);
+  }
+
+  public remove(key: string): void {
+    this.values.delete(key);
+  }
+}
+
+const remoteRecording = (status: WkRecording['status']): WkRecording => ({
+  id: '00000000-0000-4000-8000-000000000001',
+  title: '客户拜访',
+  status,
+  source: 'card',
+  duration_seconds: 90,
+  file_name: 'note.ogg',
+  mime_type: 'audio/ogg',
+  file_size: 10,
+  exports: [],
+  created_at: '2026-11-20T10:00:00Z',
+  updated_at: '2026-11-20T10:00:00Z',
+});
+
+describe('RecordingEngine', () => {
+  it('uploads once, polls to ready and keeps the local audio', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockResolvedValue(remoteRecording('summarizing')),
+      get: jest.fn().mockResolvedValue(remoteRecording('ready')),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 2 });
+    const local = engine.ingestFromCard({
+      audioUri: 'file:///audio/note.ogg',
+      audioBytes: 10,
+      durationSeconds: 90,
+      title: '客户拜访',
+      deviceId: 'CB08',
+    });
+
+    const result = await engine.startProcessing(local.id);
+
+    expect(result.status).toBe('ready');
+    expect(result.audioUri).toBe('file:///audio/note.ogg');
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect(api.create.mock.calls[0][0]).toEqual({
+      uri: 'file:///audio/note.ogg',
+      name: `${local.id}.ogg`,
+    });
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(store.get(local.id)?.status).toBe('ready');
+  });
+
+  it('single-flights concurrent processing of the same recording', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    let release: (value: WkRecording) => void = () => undefined;
+    const createPromise = new Promise<WkRecording>((resolve) => {
+      release = resolve;
+    });
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockReturnValue(createPromise),
+      get: jest.fn().mockResolvedValue(remoteRecording('ready')),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 1 });
+
+    const first = engine.startProcessing(local.id);
+    const second = engine.startProcessing(local.id);
+    release(remoteRecording('ready'));
+
+    await Promise.all([first, second]);
+
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps local audio and marks upload failure', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockRejectedValue(new Error('network down')),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api);
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 1 });
+
+    await expect(engine.startProcessing(local.id)).rejects.toThrow('network down');
+
+    const failed = store.get(local.id);
+    expect(failed?.status).toBe('failed');
+    expect(failed?.error?.code).toBe('upload_failed');
+    expect(failed?.audioUri).toBe('file:///audio/note.ogg');
+  });
+
+  it('saves to a KB without duplicating an existing export', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn(),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn().mockResolvedValue({
+        id: 'export-1',
+        recording_id: 'rec-1',
+        knowledge_base_id: 'kb-1',
+        knowledge_id: 'k-1',
+        created_at: '2026-11-20T10:00:00Z',
+        updated_at: '2026-11-20T10:00:00Z',
+      }),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api);
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 1 });
+    store.upsert({ ...store.get(local.id)!, status: 'ready', summary: { title: 'T', tldr: 'L', key_points: [] } });
+
+    await engine.save(local.id, 'kb-1');
+    await engine.save(local.id, 'kb-1');
+
+    const saved = store.get(local.id);
+    expect(saved?.exports).toHaveLength(1);
+    expect(saved?.status).toBe('archived');
+    expect(api.save).toHaveBeenCalledTimes(2);
+  });
+});
