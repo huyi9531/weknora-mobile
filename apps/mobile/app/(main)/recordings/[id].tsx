@@ -3,6 +3,7 @@ import {
   recordingEngine,
   recordingStore,
   useRecording,
+  recordingTitle,
   copyRecordingText,
   shareRecordingText,
 } from '@open-webui-react-native/mobile/shared/features/recordings';
@@ -12,8 +13,10 @@ import {
   AppButton,
   AppHeader,
   AppPressable,
+  AppSpinner,
   AppText,
   AppTextInput,
+  Icon,
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import {
@@ -26,19 +29,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView } from 'react-native';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
-import type { LocalRecording } from '@open-webui-react-native/mobile/shared/features/recordings';
-
-const statusLabel = (recording: LocalRecording): string => {
-  if (recording.status === 'failed') {
-    return '整理失败';
-  }
-
-  if (recording.status === 'ready' || recording.status === 'archived') {
-    return 'AI 整理';
-  }
-
-  return '正在整理';
-};
 
 const timestamp = (ms?: number): string => {
   if (!ms || ms < 0) {
@@ -66,6 +56,7 @@ export default function RecordingDetailScreen(): ReactElement {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const recording = useRecording(id);
   const kbSheetRef = useRef<BottomSheetModal>(null);
+  const moreSheetRef = useRef<BottomSheetModal>(null);
   const [draft, setDraft] = useState<WkRecordingSummary | null>(recording?.summary ?? null);
   const [showTranscript, setShowTranscript] = useState(false);
   const [playerKey, setPlayerKey] = useState(0);
@@ -200,11 +191,7 @@ export default function RecordingDetailScreen(): ReactElement {
       <ScreenWrapper>
         <AppHeader
           title='录音详情'
-          accessoryLeft={
-            <AppPressable className='px-8 py-4' onPress={() => router.back()}>
-              <AppText className='text-sm text-brand-primary'>返回</AppText>
-            </AppPressable>
-          }
+          onGoBack={() => (router.canGoBack() ? router.back() : router.replace('/recording'))}
         />
         <View className='px-16 py-20'>
           <AppText className='text-sm text-text-secondary'>这条录音不在本机。</AppText>
@@ -229,24 +216,19 @@ export default function RecordingDetailScreen(): ReactElement {
       <View className='flex-1'>
         <AppHeader
           title='录音详情'
-          accessoryLeft={
-            <AppPressable className='px-8 py-4' onPress={() => router.back()}>
-              <AppText className='text-sm text-brand-primary'>返回</AppText>
-            </AppPressable>
-          }
+          onGoBack={() => (router.canGoBack() ? router.back() : router.replace('/recording'))}
           accessoryRight={
-            <AppPressable className='px-8 py-4' onPress={() => kbSheetRef.current?.present()}>
-              <AppText className='text-sm text-brand-primary'>存知识库</AppText>
-            </AppPressable>
+            summary ? (
+              <AppPressable className='px-8 py-4' onPress={() => kbSheetRef.current?.present()}>
+                <AppText className='text-sm text-brand-primary'>存知识库</AppText>
+              </AppPressable>
+            ) : undefined
           }
         />
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 12 }}>
-          <View className='flex-row items-center justify-between gap-8'>
-            <AppText className='text-xs text-text-secondary'>
-              {new Date(recording.createdAt).toLocaleString('zh-CN')} · {duration(recording.durationSeconds)}
-            </AppText>
-            <AppText className='text-xs text-brand-primary'>{statusLabel(recording)}</AppText>
-          </View>
+          <AppText className='text-xs text-text-secondary'>
+            {new Date(recording.createdAt).toLocaleString('zh-CN')} · {duration(recording.durationSeconds)}
+          </AppText>
 
           {summary ? (
             <AppTextInput
@@ -258,7 +240,7 @@ export default function RecordingDetailScreen(): ReactElement {
               textClassName='text-h3 font-medium'
             />
           ) : (
-            <AppText className='text-h3 font-medium'>{recording.title}</AppText>
+            <AppText className='text-h3 font-medium'>{recordingTitle(recording.title)}</AppText>
           )}
 
           {recording.status === 'failed' ? (
@@ -270,14 +252,13 @@ export default function RecordingDetailScreen(): ReactElement {
                 variant='outline'
                 onPress={() => void retry()} />
             </View>
-          ) : null}
-
-          {!summary ? (
-            <View className='rounded-2xl bg-background-secondary px-16 py-16 gap-8'>
-              <AppText className='text-sm font-medium'>
-                {recording.status === 'failed' ? '还没有纪要' : '正在整理录音…'}
-              </AppText>
-              <AppText className='text-xs text-text-secondary'>录音已保存在本机，整理失败也不会丢。</AppText>
+          ) : !summary ? (
+            <View className='flex-row items-center gap-8 rounded-2xl bg-background-secondary px-16 py-14'>
+              <AppSpinner size='small' />
+              <View className='gap-2'>
+                <AppText className='text-sm font-medium'>正在整理录音…</AppText>
+                <AppText className='text-xs text-text-secondary'>录音已保存在本机，整理失败也不会丢。</AppText>
+              </View>
             </View>
           ) : null}
 
@@ -292,34 +273,38 @@ export default function RecordingDetailScreen(): ReactElement {
                 textClassName='text-sm'
               />
 
-              <Section title='要点'>
-                {summary.key_points.map((point, index) => (
-                  <View key={`${index}-${point.text}`} className='gap-4'>
-                    <AppTextInput
-                      value={point.text}
-                      multiline
-                      onChangeText={(value) =>
-                        setDraft((current) => {
-                          if (!current) {
-                            return current;
-                          }
-                          const next = cloneSummary(current);
-                          next.key_points[index] = { ...next.key_points[index], text: value };
+              {summary.key_points.length > 0 ? (
+                <Section title='要点'>
+                  {summary.key_points.map((point, index) => (
+                    <View key={`${index}-${point.text}`} className='gap-4'>
+                      <AppTextInput
+                        value={point.text}
+                        multiline
+                        onChangeText={(value) =>
+                          setDraft((current) => {
+                            if (!current) {
+                              return current;
+                            }
+                            const next = cloneSummary(current);
+                            next.key_points[index] = { ...next.key_points[index], text: value };
 
-                          return next;
-                        })
-                      }
-                      onEndEditing={() => void saveDraft()}
-                      textClassName='text-sm'
-                    />
-                    {point.start_ms ? (
-                      <AppPressable className='self-start px-4 py-2' onPress={() => seekTo(point.start_ms)}>
-                        <AppText className='text-xs text-brand-primary'>{timestamp(point.start_ms)} · 回到原音</AppText>
-                      </AppPressable>
-                    ) : null}
-                  </View>
-                ))}
-              </Section>
+                            return next;
+                          })
+                        }
+                        onEndEditing={() => void saveDraft()}
+                        textClassName='text-sm'
+                      />
+                      {point.start_ms ? (
+                        <AppPressable className='self-start px-4 py-2' onPress={() => seekTo(point.start_ms)}>
+                          <AppText className='text-xs text-brand-primary'>
+                            {timestamp(point.start_ms)} · 回到原音
+                          </AppText>
+                        </AppPressable>
+                      ) : null}
+                    </View>
+                  ))}
+                </Section>
+              ) : null}
 
               {summary.decisions?.length ? (
                 <Section title='决定'>
@@ -432,56 +417,48 @@ export default function RecordingDetailScreen(): ReactElement {
             />
           ) : null}
 
-          <View className='flex-row flex-wrap gap-8'>
-            <AppButton
-              text='分享'
-              size='sm'
-              onPress={() => void share(false)} />
-            <AppButton
-              text='复制纪要'
-              size='sm'
-              variant='outline'
-              onPress={() => void copy(false)} />
-            {recording.transcript ? (
+          {summary ? (
+            <View className='flex-row gap-8 pt-4'>
               <AppButton
-                text={showTranscript ? '收起逐字稿' : '查看逐字稿'}
-                size='sm'
+                text='分享纪要'
+                className='flex-1'
+                onPress={() => void share(false)} />
+              <AppButton
+                text='更多'
                 variant='outline'
-                onPress={() => setShowTranscript((value) => !value)}
-              />
-            ) : null}
-          </View>
-          {recording.transcript ? (
-            <AppButton
-              text='分享含逐字稿'
-              size='sm'
-              variant='outline'
-              onPress={() => void share(true)} />
+                onPress={() => moreSheetRef.current?.present()} />
+            </View>
           ) : null}
 
-          {recording.transcript && showTranscript ? (
-            <Section title='逐字稿'>
-              <View className='flex-row gap-8'>
-                <AppButton
-                  text='复制逐字稿'
-                  size='xs'
-                  variant='outline'
-                  onPress={() => void copy(true)} />
-              </View>
-              {recording.transcript.segments.length > 0 ? (
-                recording.transcript.segments.map((segment, index) => (
-                  <AppPressable
-                    key={`segment-${index}`}
-                    className='flex-row gap-8 py-4 active:opacity-70'
-                    onPress={() => seekTo(segment.start_ms)}>
-                    <AppText className='w-44 text-xs text-brand-primary'>{timestamp(segment.start_ms)}</AppText>
-                    <AppText className='flex-1 text-sm'>{segment.text}</AppText>
+          {recording.transcript ? (
+            <View className='border-t border-background-tertiary pt-8'>
+              <AppPressable
+                className='flex-row items-center justify-between py-8 active:opacity-60'
+                onPress={() => setShowTranscript((value) => !value)}>
+                <AppText className='text-sm font-medium'>逐字稿</AppText>
+                <Icon name={showTranscript ? 'chevronDown' : 'chevronRight'} className='size-16 color-text-tertiary' />
+              </AppPressable>
+              {showTranscript ? (
+                <View className='gap-8'>
+                  {recording.transcript.segments.length > 0 ? (
+                    recording.transcript.segments.map((segment, index) => (
+                      <AppPressable
+                        key={`segment-${index}`}
+                        className='flex-row gap-8 py-4 active:opacity-70'
+                        onPress={() => seekTo(segment.start_ms)}>
+                        <AppText className='w-44 text-xs text-brand-primary'>{timestamp(segment.start_ms)}</AppText>
+                        <AppText className='flex-1 text-sm'>{segment.text}</AppText>
+                      </AppPressable>
+                    ))
+                  ) : (
+                    <AppText className='text-sm'>{recording.transcript.text}</AppText>
+                  )}
+                  <AppPressable className='self-start px-4 py-4 active:opacity-60' onPress={() => void copy(true)}>
+                    <AppText className='text-xs text-brand-primary'>复制逐字稿</AppText>
                   </AppPressable>
-                ))
-              ) : (
-                <AppText className='text-sm'>{recording.transcript.text}</AppText>
-              )}
-            </Section>
+                </View>
+              ) : null}
+            </View>
           ) : null}
 
           {message ? <AppText className='text-sm text-brand-primary'>{message}</AppText> : null}
@@ -489,10 +466,6 @@ export default function RecordingDetailScreen(): ReactElement {
           {recording.exports.length > 0 ? (
             <AppText className='text-xs text-text-secondary'>已存知识库 · {recording.exports.length} 个</AppText>
           ) : null}
-
-          <AppPressable className='self-start px-4 py-8 active:opacity-70' onPress={remove}>
-            <AppText className='text-xs text-status-danger'>删除这条录音</AppText>
-          </AppPressable>
         </ScrollView>
 
         <AppBottomSheet
@@ -517,6 +490,44 @@ export default function RecordingDetailScreen(): ReactElement {
                 text='取消'
                 variant='outline'
                 onPress={() => kbSheetRef.current?.close()} />
+            </View>
+          }
+        />
+
+        <AppBottomSheet
+          ref={moreSheetRef}
+          onBackdropPress={() => moreSheetRef.current?.close()}
+          content={
+            <View className='gap-8 pb-8'>
+              <AppText className='text-md-sm sm:text-md font-medium'>更多</AppText>
+              {summary ? (
+                <AppPressable
+                  className='rounded-xl bg-background-secondary px-12 py-12 active:opacity-60'
+                  onPress={() => {
+                    moreSheetRef.current?.close();
+                    void copy(false);
+                  }}>
+                  <AppText className='text-sm'>复制纪要</AppText>
+                </AppPressable>
+              ) : null}
+              {recording.transcript ? (
+                <AppPressable
+                  className='rounded-xl bg-background-secondary px-12 py-12 active:opacity-60'
+                  onPress={() => {
+                    moreSheetRef.current?.close();
+                    void share(true);
+                  }}>
+                  <AppText className='text-sm'>分享含逐字稿</AppText>
+                </AppPressable>
+              ) : null}
+              <AppPressable
+                className='rounded-xl bg-background-secondary px-12 py-12 active:opacity-60'
+                onPress={() => {
+                  moreSheetRef.current?.close();
+                  remove();
+                }}>
+                <AppText className='text-sm text-status-danger'>删除这条录音</AppText>
+              </AppPressable>
             </View>
           }
         />

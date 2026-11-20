@@ -1,8 +1,31 @@
+import { pnoteSession } from '@open-webui-react-native/mobile/shared/features/pnote';
 import { Icon } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { Tabs } from 'expo-router';
-import { ReactElement } from 'react';
+import { ReactElement, useEffect } from 'react';
+import { AppState } from 'react-native';
 
 export default function TabsLayout(): ReactElement {
+  useEffect(() => {
+    const release = pnoteSession.acquire({ autoConnect: true });
+    const subscription = AppState.addEventListener('change', (status) => {
+      const active = status === 'active';
+      pnoteSession.setForeground(active);
+
+      if (active) {
+        const phase = pnoteSession.getSnapshot().phase;
+
+        if (phase === 'idle' || phase === 'error') {
+          void pnoteSession.autoConnect();
+        }
+      }
+    });
+
+    return () => {
+      subscription.remove();
+      release();
+    };
+  }, []);
+
   return (
     <Tabs
       screenOptions={{
