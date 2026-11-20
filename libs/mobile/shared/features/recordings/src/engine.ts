@@ -268,6 +268,15 @@ export class RecordingEngine {
           return this.require(id);
         }
       } catch (error) {
+        // A 404 means the server draft was deleted or expired. Retrying the
+        // same id forever would leave the UI on "正在整理"; surface the
+        // terminal failure immediately while keeping the local audio.
+        if ((error as { status?: number }).status === 404) {
+          this.fail(this.require(id), 'sync', 'recording_missing', error);
+
+          return this.require(id);
+        }
+
         if (attempt >= this.maxPollAttempts - 1) {
           this.fail(this.require(id), 'sync', 'poll_failed', error);
           throw error;

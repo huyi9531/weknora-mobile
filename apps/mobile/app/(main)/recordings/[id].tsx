@@ -3,7 +3,9 @@ import {
   recordingEngine,
   recordingStore,
   useRecording,
- copyRecordingText, shareRecordingText } from '@open-webui-react-native/mobile/shared/features/recordings';
+  copyRecordingText,
+  shareRecordingText,
+} from '@open-webui-react-native/mobile/shared/features/recordings';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import {
   AppBottomSheet,
@@ -22,7 +24,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { Alert, ScrollView } from 'react-native';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import type { LocalRecording } from '@open-webui-react-native/mobile/shared/features/recordings';
 
@@ -171,6 +173,26 @@ export default function RecordingDetailScreen(): ReactElement {
     setPlayerPosition(Math.max(0, Math.floor(ms / 1000)));
     setPlayerKey((value) => value + 1);
     setShowPlayer(true);
+  };
+
+  const remove = (): void => {
+    if (!recording) {
+      return;
+    }
+
+    Alert.alert('删除录音', '默认删除本地音频和草稿。删除后无法恢复；知识库里已保存的文档不会被删除。', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '删除',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            await recordingEngine.delete(recording.id, true);
+            router.back();
+          })();
+        },
+      },
+    ]);
   };
 
   if (!recording) {
@@ -467,6 +489,10 @@ export default function RecordingDetailScreen(): ReactElement {
           {recording.exports.length > 0 ? (
             <AppText className='text-xs text-text-secondary'>已存知识库 · {recording.exports.length} 个</AppText>
           ) : null}
+
+          <AppPressable className='self-start px-4 py-8 active:opacity-70' onPress={remove}>
+            <AppText className='text-xs text-status-danger'>删除这条录音</AppText>
+          </AppPressable>
         </ScrollView>
 
         <AppBottomSheet
