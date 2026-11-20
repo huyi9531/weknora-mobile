@@ -152,8 +152,8 @@ class PNoteModule : Module(), DeviceDataListener {
       PNote.sendAppShowState(state)
     }
 
-    Function("startRecordingSync") {
-      RecordingSyncService.start(context)
+    Function("startRecordingSync") { recordingId: String, baseUrl: String, token: String ->
+      RecordingSyncService.start(context, recordingId, baseUrl, token)
     }
 
     Function("stopRecordingSync") {

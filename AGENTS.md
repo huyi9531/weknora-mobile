@@ -161,7 +161,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 29 条测试 + 录音记录 3 个 suite / 10 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 29 条测试 + 录音记录 3 个 suite / 11 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -263,7 +263,7 @@ go build ./cmd/server
 - 物理录音键 `cmd:8` 需要 App 回应 `startBtnBackRecord`/`stopBtnBackRecord`；后台不保证响应，当前只支持前台导入。
 - 新流程上传到 `/api/v1/recordings`，由 `RecordingEngine` 自动轮询转写/总结；旧的知识库 `uploadDocumentFile` 导入仅保留兼容。导入完成默认保留设备文件，删除需用户手动操作。
 - P0 上限是 **2 小时 / 128MB**（`types.RecordingMaxDurationSeconds` / `RecordingMaxFileSizeBytes`），超限音频保留但不生成纪要；12 小时属于 P1 章节化，不要偷偷放宽。
-- 录音停止后启动 `RecordingSyncService` 前台服务，App 切后台不取消传输；纪要 ready/failed 用本地通知，通知正文不含纪要内容。
+- 录音停止后启动 `RecordingSyncService` 前台服务，App 切后台不取消传输；服务在原生侧轮询 `/api/v1/recordings/:id`，ready/failed 时发本地通知，正文不含纪要内容；token 只在内存 Intent 中传递，不落盘。
 - 无语音录音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 应视为空转写而不是任务失败。
 - `PNoteImportContent` 的清理由共享会话的 `acquire/release` 负责，不要自己订阅 native 事件；不要用 RN `Modal`。
 - 自动化/诊断可用 native `startRecord`/`stopRecord` 发起卡片录音；正式 UI 只通过录音 Tab 或设备物理键录音。

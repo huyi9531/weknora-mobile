@@ -28,6 +28,7 @@ import {
   Icon,
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
+import { getAccessToken, getBaseUrl } from '@open-webui-react-native/shared/data-access/weknora';
 import { router, useFocusEffect } from 'expo-router';
 import { ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, RefreshControl, ScrollView } from 'react-native';
@@ -402,24 +403,20 @@ export default function RecordingScreen(): ReactElement {
     });
     setFileStatus(file.name, { state: 'done', progress: 1 });
     refreshCache();
-    pnote.startRecordingSync();
+    pnote.startRecordingSync(local.id, getBaseUrl(), getAccessToken() ?? '');
     pnoteSession.setBackgroundSync(true);
-    void recordingEngine
-      .startProcessing(local.id)
-      .catch(() => {
-        // The local card and error state already exist; the detail page offers
-        // retry and the audio is never discarded.
-      })
-      .finally(() => {
-        pnote.stopRecordingSync();
-        pnoteSession.setBackgroundSync(false);
-      });
+    void recordingEngine.startProcessing(local.id).catch(() => {
+      // The local card and error state already exist; the detail page offers
+      // retry and the audio is never discarded. The native service keeps
+      // polling only when the server accepted the recording; on upload
+      // failure it stops after its missing-row grace period.
+    });
   };
 
   const stopAndIngest = async (): Promise<void> => {
     const before = new Set(pnoteSession.getSnapshot().files.map((file) => file.name));
     manualStopRef.current = true;
-    pnote.startRecordingSync();
+    pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);
     await pnoteSession.stopRecording();
     const file = await waitForNewCardFile(before);
@@ -462,7 +459,7 @@ export default function RecordingScreen(): ReactElement {
     }
 
     autoIngestedFile.current = fileName;
-    pnote.startRecordingSync();
+    pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);
 
     void (async () => {
@@ -470,6 +467,8 @@ export default function RecordingScreen(): ReactElement {
         const file = await waitForNamedCardFile(fileName);
 
         if (!file) {
+          pnote.stopRecordingSync();
+          pnoteSession.setBackgroundSync(false);
           setSummary('录音已停止，但录音卡文件还没同步。请稍后刷新文件。');
 
           return;
@@ -479,9 +478,6 @@ export default function RecordingScreen(): ReactElement {
         setSummary('录音已保存，正在自动整理。');
       } catch (error) {
         setSummary(error instanceof Error ? error.message : '录音同步失败，文件仍在录音卡里。');
-      } finally {
-        pnote.stopRecordingSync();
-        pnoteSession.setBackgroundSync(false);
       }
     })();
   }, [session.recordingFileName, session.recordingState]);

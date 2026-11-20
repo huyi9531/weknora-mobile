@@ -10,6 +10,7 @@ export * from './messages';
 export * from './recordings';
 export * from './references';
 export * from './search';
+export * from './secure-store';
 export * from './sessions';
 export * from './state';
 export * from './sse/parser';

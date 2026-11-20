@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import uuid from 'react-native-uuid';
 import {
   createRecording as apiCreateRecording,
@@ -49,6 +50,7 @@ export interface RecordingEngineOptions {
   maxPollAttempts?: number;
   sleep?: (ms: number) => Promise<void>;
   onTerminalStatus?: (recording: LocalRecording) => void;
+  deleteAudio?: (uri: string) => Promise<void> | void;
 }
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -66,6 +68,8 @@ export class RecordingEngine {
 
   private readonly onTerminalStatus?: (recording: LocalRecording) => void;
 
+  private readonly deleteAudio: (uri: string) => Promise<void> | void;
+
   constructor(
     private readonly store: RecordingStore,
     private readonly api: RecordingApi = recordingApi,
@@ -75,6 +79,7 @@ export class RecordingEngine {
     this.maxPollAttempts = options.maxPollAttempts ?? 240;
     this.sleep = options.sleep ?? defaultSleep;
     this.onTerminalStatus = options.onTerminalStatus;
+    this.deleteAudio = options.deleteAudio ?? deleteFile;
   }
 
   public subscribe = (listener: () => void): (() => void) => {
@@ -201,6 +206,11 @@ export class RecordingEngine {
   }
 
   public async delete(id: string, deleteServer = false): Promise<void> {
+    const local = this.store.get(id);
+
+    if (local) {
+      await Promise.resolve(this.deleteAudio(local.audioUri)).catch(() => undefined);
+    }
     this.store.remove(id);
     this.notify();
 
@@ -345,6 +355,14 @@ export class RecordingEngine {
     }
 
     return local;
+  }
+}
+
+async function deleteFile(uri: string): Promise<void> {
+  const file = new File(uri);
+
+  if (file.exists) {
+    file.delete();
   }
 }
 

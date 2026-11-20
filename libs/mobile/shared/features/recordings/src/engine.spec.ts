@@ -2,6 +2,15 @@ import { RecordingEngine, type RecordingApi } from './engine';
 import { RecordingStore, type RecordingStoreBackend } from './local-store';
 import type { WkRecording } from '@open-webui-react-native/shared/data-access/weknora';
 
+jest.mock('expo-file-system', () => ({
+  File: class MockFile {
+    public readonly exists = false;
+    public delete(): void {
+      return;
+    }
+  },
+}));
+
 jest.mock('@open-webui-react-native/shared/data-access/storage', () => ({
   storage: {
     getString: (): string | undefined => undefined,
@@ -140,6 +149,27 @@ describe('RecordingEngine', () => {
     expect(failed?.status).toBe('failed');
     expect(failed?.error?.code).toBe('upload_failed');
     expect(failed?.audioUri).toBe('file:///audio/note.ogg');
+  });
+
+  it('deletes local audio when a recording is removed', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    const deleteAudio = jest.fn();
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn(),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, { deleteAudio });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 1 });
+
+    await engine.delete(local.id, true);
+
+    expect(deleteAudio).toHaveBeenCalledWith('file:///audio/note.ogg');
+    expect(store.get(local.id)).toBeNull();
+    expect(api.delete).toHaveBeenCalledWith(local.id);
   });
 
   it('saves to a KB without duplicating an existing export', async () => {

@@ -3,36 +3,148 @@ package com.weknora.pnote
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
- * Keeps the process alive while the card transfer and upload run. The actual
- * BLE and HTTP work stays in the existing native/JS layers; this service only
- * supplies the Android foreground-service guarantee the product promises when
- * the user locks the screen.
+ * Keeps the process alive while the card transfer and server-side ASR/summary
+ * run. It also polls the recording endpoint so the "ready" notification is
+ * posted even when the React Native JS timers are paused in the background.
+ *
+ * The token is passed in-memory only. It is never written to logs or disk.
  */
 class RecordingSyncService : Service() {
+  private var worker: Thread? = null
+
   override fun onCreate() {
     super.onCreate()
-    createChannel(this)
-    startForeground(NOTIFICATION_ID, buildNotification(this))
+    createChannels(this)
+    startForeground(SYNC_NOTIFICATION_ID, buildSyncNotification(this))
   }
 
-  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    val recordingId = intent?.getStringExtra(EXTRA_RECORDING_ID).orEmpty()
+    val baseUrl = intent?.getStringExtra(EXTRA_BASE_URL).orEmpty()
+    val token = intent?.getStringExtra(EXTRA_TOKEN).orEmpty()
+
+    if (recordingId.isNotBlank() && baseUrl.isNotBlank() && token.isNotBlank()) {
+      worker?.interrupt()
+      worker = Thread({ pollRecording(recordingId, baseUrl.trimEnd('/'), token) }, "recording-sync")
+        .also { it.start() }
+    }
+    return START_STICKY
+  }
+
+  override fun onDestroy() {
+    worker?.interrupt()
+    worker = null
+    stopForeground(STOP_FOREGROUND_REMOVE)
+    super.onDestroy()
+  }
 
   override fun onBind(intent: Intent?): IBinder? = null
 
-  companion object {
-    private const val CHANNEL_ID = "recording_sync"
-    private const val NOTIFICATION_ID = 4107
+  private fun pollRecording(recordingId: String, baseUrl: String, token: String) {
+    var attempts = 0
+    var missing = 0
+    while (!Thread.currentThread().isInterrupted && attempts < MAX_POLLS) {
+      val status = fetchStatus(recordingId, baseUrl, token)
+      when {
+        status == "ready" || status == "archived" -> {
+          postSummary(recordingId, ready = true)
+          break
+        }
+        status == "failed" -> {
+          postSummary(recordingId, ready = false)
+          break
+        }
+        status == null -> {
+          missing += 1
+          if (missing >= MAX_MISSING) break
+        }
+        else -> missing = 0
+      }
+      attempts += 1
+      try {
+        Thread.sleep(POLL_INTERVAL_MS)
+      } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        break
+      }
+    }
+    stopSelf()
+  }
 
-    fun start(context: Context) {
-      val intent = Intent(context, RecordingSyncService::class.java)
+  private fun fetchStatus(recordingId: String, baseUrl: String, token: String): String? {
+    var connection: HttpURLConnection? = null
+    return try {
+      val url = URL("$baseUrl/api/v1/recordings/$recordingId")
+      connection = (url.openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 10_000
+        readTimeout = 15_000
+        setRequestProperty("Authorization", "Bearer $token")
+        setRequestProperty("Accept", "application/json")
+      }
+      if (connection.responseCode !in 200..299) {
+        return null
+      }
+      val body = connection.inputStream.bufferedReader().use { it.readText() }
+      JSONObject(body).optJSONObject("data")?.optString("status")?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+      null
+    } finally {
+      connection?.disconnect()
+    }
+  }
+
+  private fun postSummary(recordingId: String, ready: Boolean) {
+    val manager = getSystemService(NotificationManager::class.java)
+    val launch = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+      data = Uri.parse("weknora://recordings/$recordingId")
+    }
+    val pendingIntent = launch?.let {
+      PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+    val notification = NotificationCompat.Builder(this, SUMMARY_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.stat_notify_chat)
+      .setContentTitle(if (ready) "录音已整理好" else "录音整理失败")
+      .setContentText(if (ready) "打开查看纪要，或直接分享" else "打开 App 查看并重试")
+      .setAutoCancel(true)
+      .setSilent(true)
+      .setContentIntent(pendingIntent)
+      .build()
+    manager.notify(SUMMARY_NOTIFICATION_ID, notification)
+  }
+
+  companion object {
+    private const val SYNC_CHANNEL_ID = "recording_sync"
+    private const val SUMMARY_CHANNEL_ID = "recording_summary"
+    private const val SYNC_NOTIFICATION_ID = 4107
+    private const val SUMMARY_NOTIFICATION_ID = 4108
+    private const val POLL_INTERVAL_MS = 3_000L
+    private const val MAX_POLLS = 600
+    private const val MAX_MISSING = 10
+    private const val EXTRA_RECORDING_ID = "recording_id"
+    private const val EXTRA_BASE_URL = "base_url"
+    private const val EXTRA_TOKEN = "token"
+
+    fun start(context: Context, recordingId: String? = null, baseUrl: String? = null, token: String? = null) {
+      val intent = Intent(context, RecordingSyncService::class.java).apply {
+        putExtra(EXTRA_RECORDING_ID, recordingId)
+        putExtra(EXTRA_BASE_URL, baseUrl)
+        putExtra(EXTRA_TOKEN, token)
+      }
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         context.startForegroundService(intent)
       } else {
@@ -44,21 +156,28 @@ class RecordingSyncService : Service() {
       context.stopService(Intent(context, RecordingSyncService::class.java))
     }
 
-    private fun createChannel(context: Context) {
+    private fun createChannels(context: Context) {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
         return
       }
       val manager = context.getSystemService(NotificationManager::class.java)
       manager.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "录音整理", NotificationManager.IMPORTANCE_LOW).apply {
+        NotificationChannel(SYNC_CHANNEL_ID, "录音整理", NotificationManager.IMPORTANCE_LOW).apply {
           description = "录音同步与整理期间保持任务运行"
           setShowBadge(false)
         },
       )
+      manager.createNotificationChannel(
+        NotificationChannel(SUMMARY_CHANNEL_ID, "录音整理", NotificationManager.IMPORTANCE_DEFAULT).apply {
+          description = "录音整理完成提醒"
+          setShowBadge(true)
+          setSound(null, null)
+        },
+      )
     }
 
-    private fun buildNotification(context: Context): Notification =
-      NotificationCompat.Builder(context, CHANNEL_ID)
+    private fun buildSyncNotification(context: Context): Notification =
+      NotificationCompat.Builder(context, SYNC_CHANNEL_ID)
         .setSmallIcon(android.R.drawable.stat_sys_upload)
         .setContentTitle("正在整理录音")
         .setContentText("录音会在后台继续上传和整理")

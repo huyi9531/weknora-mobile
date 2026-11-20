@@ -52,7 +52,7 @@ type PNoteNativeModule = {
   getRecordingTime: () => void;
   syncTime: () => void;
   sendAppShowState: (state: number) => void;
-  startRecordingSync: () => void;
+  startRecordingSync: (recordingId: string, baseUrl: string, token: string) => void;
   stopRecordingSync: () => void;
   addListener: (event: string, listener: (payload: unknown) => void) => NativeSubscription;
 };
@@ -202,7 +202,8 @@ const nativePNote = {
   getLastTransfer: (): { path: string | null; format: string } => native().getLastTransfer(),
   syncTime: (): void => native().syncTime(),
   sendAppShowState: (state: number): void => native().sendAppShowState(state),
-  startRecordingSync: (): void => native().startRecordingSync(),
+  startRecordingSync: (recordingId: string, baseUrl: string, token: string): void =>
+    native().startRecordingSync(recordingId, baseUrl, token),
   stopRecordingSync: (): void => native().stopRecordingSync(),
 };
 
