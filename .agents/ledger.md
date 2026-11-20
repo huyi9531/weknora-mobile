@@ -64,3 +64,7 @@
 - 2026-11-20 真机自动重连通过：切到问答再回录音 Tab，约 10 秒内直接连接上次 CB08；随后从知识库导入面板也能复用/重建会话并读取同一批文件。
 - 2026-11-20 真机发现并修复：自动重连连接事件的 `name/address` 可能是字符串 `"null"`，会显示 `null`；解析层过滤 null/undefined，旧 `pnoteLastDevice` 读回时也用“录音卡”兜底。容量从 KB 换算为 GB/MB；录音按钮图标改为 `className` 着色；导入按钮按选中数重挂载，避免 NativeWind 样式残留 disabled。
 - 2026-11-20 测试清理：删除录音卡上新生成的 18 秒测试文件，保留原 15 秒文件；删除 KB 中 `录音卡-20261120-093130.ogg`，M0 测试库只剩 `M0 颜色代号.md`。取消传输仍未稳定命中。
+- 2026-11-20 录音 AI 纪要 P0 开工：服务端新增独立 `recordings` 域（迁移 `000137` / SQLite `000053`），客户端新增 `recordings` feature（MMKV 本地索引 + RecordingEngine），录音 Tab 停止后自动上传，旧“先选 KB 再导入”入口退出主流程 — 原因是 temporary_documents 绑 session 且丢 segments；代价是新增一套录音状态与清理任务。
+- 2026-11-20 前台服务用 PNote native 模块内 `RecordingSyncService`（dataSync + 低优先级通知），`pnoteSession.setBackgroundSync(true)` 时后台不取消传输 — 这样避免新开模块；代价是服务与录音卡模块耦合。
+- 2026-11-20 长音频 ASR 增加可选 `TranscribeReader`：DashScope 临时上传改为已知 Content-Length 的流式 multipart，`protocolASR`/Langfuse 包装透传；非流式模型仍回退整段读取 — 128MB 是产品边界，不是内存安全证明。
+- 2026-11-20 用 SQLite 临时实例验证 `/api/v1/recordings`：创建 201、详情/列表/改名/重试/删除 200；无模型时按 `asr_failed` 落 failed，不丢音频 — 临时库已清理，未动 8080 开发库。

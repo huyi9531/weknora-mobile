@@ -14,7 +14,8 @@
 apps/mobile/app/                     Expo Router 路由
   (auth)/                            登录（WeKnora 邮箱密码）
   (main)/(tabs)/chat.tsx             问答 Tab：新会话页
-  (main)/(tabs)/recording.tsx        录音 Tab：录音卡连接/录音/文件导入
+  (main)/(tabs)/recording.tsx        录音 Tab：录音卡连接/录音/最近录音
+  (main)/recordings/[id].tsx         录音详情：一屏纪要/逐字稿/分享/存 KB
   (main)/(tabs)/knowledge.tsx        知识库 Tab：KB 列表
   (main)/chat/[id].tsx               聊天详情（Tab 外，全屏）
   (main)/chat/list.tsx               历史会话（Tab 外，从问答 header 进入）
@@ -28,6 +29,7 @@ libs/shared/data-access/weknora/     新 WeKnora 数据层（本文档重点）
 libs/shared/data-access/api/         旧 Open WebUI 数据层，保留但新页面不用
 libs/mobile/*                        UI kit、主题、markdown、auth/chat 旧 feature
 libs/mobile/shared/features/pnote/   PNote 共享会话、导入面板、事件解析、音频缓存/播放、mock
+libs/mobile/shared/features/recordings/ 录音本地存储、RecordingEngine、分享、通知
 apps/mobile/tools/gradle/aliyun.init.gradle  Maven 阿里云镜像（应纳入版本控制）
 apps/mobile/android/                 Expo prebuild 产物（.gitignore 忽略）
 services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（独立工程）
@@ -46,6 +48,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
 | `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 25 条单测                       |
 | `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存 29 条单测                         |
+| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 10 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
@@ -98,6 +101,7 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的 
 - **新增引用来源**：改 `references.ts` 的 `referencesFromToolResult`/`referencesFromAgentSteps`；实时流与历史消息共用同一套逻辑。
 - **新增 SSE 事件**：改 `sse/parser.ts`（如需）与 `sse/reducer.ts`，补 `reducer.spec.ts`；不要在 UI 里解析帧。
 - **录音卡相关**：UI 日常用 `npm run android:mock`，不要连真机卡；涉及 BLE、真实传输、音频质量才上真机。
+- **录音 AI 纪要**：录音停止后自动写入本地 `recording:*` 并上传 `/api/v1/recordings`，不要回到“先选 KB 再导入”的旧流程；保存 KB 在详情页一键完成。分享默认只带纪要，逐字稿需显式选择。
 - **文件上传**：必须用 `expo-file-system` 的 `File`，`form.append('file', new File(uri), name)`；不要用 RN 的 `{uri,name,type}`（Expo 全局 fetch 会报 `Unsupported FormDataPart implementation`）。
 - **新建 KB 的模型**：`listModels('Embedding')` 会在客户端再过滤 `type === 'Embedding'`；服务端 `?type=` 不可靠，别删这个过滤。
 - **快速问答**：已从移动端 UI 砍掉。Agent 列表过滤 `builtin-quick-answer` 和 `agent_mode === 'quick-answer'`；默认/回退 `builtin-smart-reasoning`。不要重新加回新建会话页。
@@ -131,9 +135,10 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的 
 ```bash
 npx nx test shared/data-access/weknora --runInBand
 npx nx test mobile-shared-features-pnote --runInBand
+npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 29 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 29 条测试 + 录音记录 3 个 suite / 10 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -209,7 +214,8 @@ go build ./cmd/server
 - 新增 REST API：handler 必须带 `@x-agent` / `@x-agent-hint` swagger 注解；router 按现有模式挂 `apiKeyGroup` + 角色（Viewer/Admin/Contributor）+ `KBAccessRead`/`KBAccessWrite`；跑 `make docs` 更新 swagger 并补 `_test.go`。
 - 数据库迁移：在 `migrations/versioned/` 加一对 `NNNNNN_<name>.up.sql` / `.down.sql`；**已合并的迁移只增不改**；`AUTO_MIGRATE=true` 启动时执行。
 - 检索/问答：插件实现 `ActivationEvents()` + `OnEvent()`；新增阶段必须注册到 EventManager，否则不触发。
-- ASR：`qwen3-asr-flash` 走兼容 chat 音频；`paraformer-v2` 走 `internal/models/api/dashscopeasr` 的 DashScope 文件协议（临时 `oss://` 上传 → 异步任务 → 轮询 → 下载 JSON）。它不依赖自有 OSS 或 BFF，但必须使用同一个百炼主账号的 API Key。新增 ASR 模型后要在知识库 `asr_config` 里启用。
+- ASR：`qwen3-asr-flash` 走兼容 chat 音频；`paraformer-v2` 走 `internal/models/api/dashscopeasr` 的 DashScope 文件协议（临时 `oss://` 上传 → 异步任务 → 轮询 → 下载 JSON）。录音长音频优先走 `TranscribeReader` 流式上传；非流式模型会退化为整段读入，128MB 上限只是产品边界，不是内存安全证明。
+- 录音纪要：迁移 `000137_recordings`（SQLite 对应 `000053_recordings`），`recording_exports` 唯一键保证同录音同 KB 不重复；`/api/v1/recordings` 只允许 owner 读写，保存 KB 需要目标 KB Editor 权限。P0 不实现 `/summarize` 重新生成、服务端分享、跨录音问答。
 - 生成物：`docs/docs.go`、`docs/swagger.{json,yaml}`、`internal/models/catalog/data/models.generated.json` 不要手改，分别用 `make docs`、`make model-catalog-generate` 重生成。
 - 前端：页面在 `frontend/src/views/`，路由在 `frontend/src/router/`；文案进 `frontend/src/i18n/locales/*.ts`，改完跑 `npm run check-i18n`；构建用 `cd frontend && npm ci && npm run build`。
 - 测试：后端单测用 `./scripts/test-go.sh`；完整 `go test ./...` 需要 Linux/CI 和数据库依赖，不要拿本机 `go build` 冒充测试通过。
@@ -223,8 +229,8 @@ go build ./cmd/server
 - Android 录音卡 SDK 在 `apps/mobile/modules/pnote/`：AAR 放在 `android/libs/com/wind/pnote/...`（本地 Maven repo）。`apps/mobile/tools/plugins/withPnoteRepo.js` 负责把这些 repo 注入 `android/build.gradle`，否则 `prebuild --clean` 后 app 解析不到 AAR。
 - 正式 JS/UI 在 `libs/mobile/shared/features/pnote/`（`session.ts`、`PNoteImportContent`、事件解析、Ogg 文件名）；旧 `modules/pnote/index.ts` 仅为兼容保留，不要再把业务逻辑写回 native module 目录。
 - 主入口是底部中间 **录音 Tab**（`apps/mobile/app/(main)/(tabs)/recording.tsx`）；知识库详情 → 添加文档 → **录音卡导入** 保留为指定 KB 快捷入口。两个入口必须共用 `pnoteSession`，不要各自 `subscribePNote`/`connectDevice`。
-- 录音 Tab 在获得焦点时自动连接：优先上次设备地址（5 秒），失败后扫描（15 秒）；只在焦点内自动连接，不在 App 启动时后台连接。切走 Tab 或 App 进入后台会停止扫描/传输；录音中可保留连接，停止后若无人使用则关闭。
-- 录音页的导入目标来自 `appStorageService.pnoteTargetKbId`，只能选启用 ASR 的知识库；没有可用 KB 不允许导入。知识库详情入口的目标固定为当前 KB。
+- 录音 Tab 在获得焦点时自动连接：优先上次设备地址（5 秒），失败后扫描（15 秒）；只在焦点内自动连接，不在 App 启动时后台连接。切走 Tab 或 App 进入后台会停止扫描；停止录音后的传输/上传由 `RecordingSyncService` 前台服务保持，其他情况下后台不保证传输。录音中可保留连接，停止后若无人使用则关闭。
+- 录音 Tab 不再要求先选知识库。录完自动进入本地“最近录音”并上传整理；只有详情页“存知识库”才选择目标 KB，默认记住上次选择。知识库详情入口的录音卡导入保留为旧版兼容路径。
 - `pnoteSession.acquire()` 使用引用计数；录音 Tab 和导入面板同时打开时只创建一个 native 订阅。最后一个使用者释放后才停止扫描/关闭连接（录音中除外）。
 - 录音控制：`startRecord`/`pauseRecord`/`continueRecord`/`stopRecord`；`cmd:3 record_state=0/1/2` 同步停止/录音/暂停。`cmd:8` 物理键仍由 native 即时 ack；正式 UI 只保留物理键和录音 Tab。
 - 只做文件同步，不做 BLE 实时音频流。SDK 文件数据是 40 字节裸 Opus 帧；native 在传输完成后用 Ogg Opus 封装，JS 只上传最终 `.ogg`，不在 App 里转写。
@@ -232,7 +238,9 @@ go build ./cmd/server
 - 固件连接成功事件可能是 `connect_state:"true"`，不一定是 `"1"`；文件列表会先发真实文件、再发一条空 `finish:1`，空包不能覆盖已有列表。传输终态用 `onTransferComplete`/`onTransferError`，不要轮询 `getLastTransfer`。
 - 自动重连时固件可能把 `name/address` 发成字符串 `"null"`；解析层必须过滤，设备名保存损坏时用“录音卡”兜底。本机若扫描不到 CB08，先检查/停止系统 `com.milink.service` 是否抢连。
 - 物理录音键 `cmd:8` 需要 App 回应 `startBtnBackRecord`/`stopBtnBackRecord`；后台不保证响应，当前只支持前台导入。
-- 上传复用 `uploadDocumentFile`，文件名 `录音卡-YYYYMMDD-HHmmss.ogg`；上传后由知识库文档列表 3 秒轮询 `parse_status`。导入完成默认保留设备文件，删除需用户手动操作。
+- 新流程上传到 `/api/v1/recordings`，由 `RecordingEngine` 自动轮询转写/总结；旧的知识库 `uploadDocumentFile` 导入仅保留兼容。导入完成默认保留设备文件，删除需用户手动操作。
+- P0 上限是 **2 小时 / 128MB**（`types.RecordingMaxDurationSeconds` / `RecordingMaxFileSizeBytes`），超限音频保留但不生成纪要；12 小时属于 P1 章节化，不要偷偷放宽。
+- 录音停止后启动 `RecordingSyncService` 前台服务，App 切后台不取消传输；纪要 ready/failed 用本地通知，通知正文不含纪要内容。
 - 无语音录音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 应视为空转写而不是任务失败。
 - `PNoteImportContent` 的清理由共享会话的 `acquire/release` 负责，不要自己订阅 native 事件；不要用 RN `Modal`。
 - 自动化/诊断可用 native `startRecord`/`stopRecord` 发起卡片录音；正式 UI 只通过录音 Tab 或设备物理键录音。
