@@ -54,6 +54,21 @@ name: <What the flow checks>
 
    Values are in single quotes, so a value containing `'` has to be escaped as `'\''`.
 
+## Mock PNote flow
+
+For emulator UI work, build the dev client with `EXPO_PUBLIC_PNOTE_MOCK=1` and run
+the local-only mock flow:
+
+```sh
+cd apps/mobile
+npm run android:mock
+# another shell
+maestro test -e APP_ID=com.weknora.mobile \n  -e API_URL=http://localhost:8080 \n  -e EMAIL=dev@local.test -e PASSWORD=dev123456 \n  .maestro/mock/recording.yaml
+```
+
+The mock flow lives outside `flows/` so CI keeps testing the real APK. See
+`docs/testing/android-emulator.md`.
+
 ## CI report
 
 The report is uploaded as the `maestro-report` artifact with an encrypted `maestro-output.7z` inside, the password is `E2E_ARTIFACT_PASSWORD`, ask the team. Open it with Keka or The Unarchiver, or `brew install sevenzip` and `7zz x maestro-output.7z`.

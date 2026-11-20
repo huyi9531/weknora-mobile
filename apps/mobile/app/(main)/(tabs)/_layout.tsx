@@ -15,6 +15,7 @@ export default function TabsLayout(): ReactElement {
         name='chat'
         options={{
           title: '问答',
+          tabBarButtonTestID: 'tab-chat',
           tabBarIcon: ({ color, size }) => <Icon
             name='message'
             width={size}
@@ -26,6 +27,7 @@ export default function TabsLayout(): ReactElement {
         name='recording'
         options={{
           title: '录音',
+          tabBarButtonTestID: 'tab-recording',
           tabBarIcon: ({ color, size }) => <Icon
             name='microphone'
             width={size}
@@ -37,6 +39,7 @@ export default function TabsLayout(): ReactElement {
         name='knowledge'
         options={{
           title: '知识库',
+          tabBarButtonTestID: 'tab-knowledge',
           tabBarIcon: ({ color, size }) => <Icon
             name='database'
             width={size}

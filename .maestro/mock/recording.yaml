@@ -1,0 +1,37 @@
+appId: ${APP_ID}
+name: Recording card mock — connect, record, play
+tags:
+  - mock
+---
+- launchApp
+- openLink: 'exp+weknora-mobile://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081'
+- extendedWaitUntil:
+    visible: '新会话'
+    timeout: 120000
+- tapOn:
+    id: tab-recording
+- extendedWaitUntil:
+    visible:
+      id: recording-device-name
+    timeout: 30000
+- assertVisible: 'CB08'
+- tapOn:
+    id: recording-start
+- extendedWaitUntil:
+    visible:
+      id: recording-stop
+    timeout: 10000
+- tapOn:
+    id: recording-stop
+- scrollUntilVisible:
+    element:
+      id: recording-file-list
+    direction: DOWN
+    timeout: 30000
+- tapOn: '试听'
+- extendedWaitUntil:
+    visible:
+      id: recording-player
+    timeout: 15000
+- tapOn:
+    id: recording-player-close

@@ -45,7 +45,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
 | `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 25 条单测                       |
-| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡事件/会话/文件名解析 18 条单测                              |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存 29 条单测                         |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
@@ -130,7 +130,7 @@ npx nx test shared/data-access/weknora --runInBand
 npx nx test mobile-shared-features-pnote --runInBand
 ```
 
-当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡解析/会话 18 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 29 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -264,3 +264,34 @@ go build ./cmd/server
 ## 文档维护约定（常驻，不删除）
 
 当本文档缺失/过时导致你走弯路时，在任务收尾顺手更新对应章节，只改受影响的最小范围。公共接口、命令、目录约定变化必须同步更新；一次性的会话经验不写入，只收下次还会踩的坑。
+
+### 模拟器与 PNote mock（日常 UI 测试）
+
+真机只用于 BLE/录音卡/音频质量和发布验收，不再作为每次 UI 改动的门禁。
+
+```bash
+export ANDROID_HOME=D:/Android/Sdk
+export JAVA_HOME=D:/software/jdk-21.0.12.1+1
+export PATH="/d/Android/Sdk/platform-tools:/d/Android/Sdk/emulator:/d/Android/Sdk/cmdline-tools/latest/bin:/d/software/jdk-21.0.12.1+1/bin:$HOME/.maestro/bin:$PATH"
+
+# 启动本机 API 34 x86_64 模拟器
+emulator -avd weknora-api34 -gpu swiftshader_indirect -no-audio -no-boot-anim
+
+# 首次构建 dev client（mock PNote，含 3 秒样本 OGG）
+cd apps/mobile
+npm run android:mock
+
+# 仅改 JS 时，复用已安装 dev client
+npm run start:mock
+
+# 跑 mock Maestro 流程
+cd ../..
+maestro test -e APP_ID=com.weknora.mobile \
+  -e API_URL=http://localhost:8080 \
+  -e EMAIL=dev@local.test -e PASSWORD=dev123456 \
+  .maestro/mock/recording.yaml
+```
+
+- mock 由 `EXPO_PUBLIC_PNOTE_MOCK=1` 编译开启，入口在 `libs/mobile/shared/features/pnote/src/mock.ts`；生产包不要设置该变量。
+- 模拟器可测录音状态、文件列表、传输进度、试听、导入 UI；**不能**验证 BLE 扫描/连接、物理按键、真实麦克风/降噪和真实卡文件传输。
+- 详细说明见 `docs/testing/android-emulator.md`；CI 仍使用 `.github/workflows/e2e.yml` 的 API 34 emulator + Maestro。
