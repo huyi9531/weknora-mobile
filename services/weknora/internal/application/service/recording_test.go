@@ -147,6 +147,22 @@ func TestParseRecordingSummaryKeepsOnlyUsableSections(t *testing.T) {
 	require.Equal(t, int64(1690000), summary.Todos[0].StartMs)
 }
 
+func TestParseRecordingSummaryAllowsEmptyKeyPoints(t *testing.T) {
+	raw := `{
+		"title": "数字测试",
+		"tldr": "录音内容仅为数字计数，无实质会议信息。",
+		"key_points": [],
+		"decisions": [],
+		"todos": [],
+		"risks": [],
+		"open_questions": []
+	}`
+	summary, err := parseRecordingSummary(raw, 61)
+	require.NoError(t, err)
+	require.Equal(t, "数字测试", summary.Title)
+	require.Empty(t, summary.KeyPoints)
+}
+
 func TestRenderRecordingMarkdownOmitsEmptySections(t *testing.T) {
 	now := time.Date(2026, 11, 20, 2, 0, 0, 0, time.UTC)
 	summary := types.RecordingSummary{

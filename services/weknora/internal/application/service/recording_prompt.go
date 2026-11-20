@@ -17,12 +17,13 @@ const recordingSummarySystemPrompt = `你是会议纪要整理助手。只根据
 1. 只使用逐字稿中出现的信息；人名、日期、金额、结论都必须有原文依据。
 2. 输出一个 JSON object，不要 markdown 代码围栏，不要解释。
 3. 没有明确决定、待办、风险或疑问时，对应数组留空或省略。
-4. 待办只列明确承诺；“可以考虑”不算待办。负责人/截止不明确就留空，不猜。
-5. 关键点、决定尽量带 start_ms/end_ms；没有时间戳就省略。
-6. 标题不超过 20 个中文字符；一句话总结不超过 80 个中文字符；正文总计不超过 800 个中文字符。
-7. 没有 speaker 数据时不要输出“说话人 1/2”，也不要输出 confidence/置信度。
-8. 无有效语音时返回 {"no_speech": true}。
-9. 输出字段：
+4. 没有可提炼的实质要点时，key_points 可以为空数组，不要为了凑数编造。
+5. 待办只列明确承诺；“可以考虑”不算待办。负责人/截止不明确就留空，不猜。
+6. 关键点、决定尽量带 start_ms/end_ms；没有时间戳就省略。
+7. 标题不超过 20 个中文字符；一句话总结不超过 80 个中文字符；正文总计不超过 800 个中文字符。
+8. 没有 speaker 数据时不要输出“说话人 1/2”，也不要输出 confidence/置信度。
+9. 无有效语音时返回 {"no_speech": true}。
+10. 输出字段：
 {
   "title": "string",
   "tldr": "string",
@@ -111,9 +112,6 @@ func normalizeRecordingSummary(
 	summary.TLDR = recordingTruncateRunes(summary.TLDR, 80)
 
 	summary.KeyPoints = normalizeRecordingPoints(summary.KeyPoints, durationSeconds)
-	if len(summary.KeyPoints) == 0 {
-		return summary, fmt.Errorf("at least one key point is required")
-	}
 	if len(summary.KeyPoints) > 5 {
 		summary.KeyPoints = summary.KeyPoints[:5]
 	}
@@ -281,7 +279,9 @@ func renderRecordingMarkdown(recording *types.Recording, includeTranscript bool)
 	if summary != nil {
 		b.WriteString("## 一句话总结\n\n")
 		b.WriteString(summary.TLDR)
-		b.WriteString("\n\n## 要点\n\n")
+		if len(summary.KeyPoints) > 0 {
+			b.WriteString("\n\n## 要点\n\n")
+		}
 		for _, point := range summary.KeyPoints {
 			b.WriteString("- ")
 			b.WriteString(point.Text)
