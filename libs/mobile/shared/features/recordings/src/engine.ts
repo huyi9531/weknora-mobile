@@ -8,7 +8,8 @@ import {
   saveRecordingToKb as apiSaveRecordingToKb,
   type CreateRecordingInput,
   type RecordingUploadAsset,
- WkRecording } from '@open-webui-react-native/shared/data-access/weknora';
+  WkRecording,
+} from '@open-webui-react-native/shared/data-access/weknora';
 import type { LocalRecording, LocalRecordingStatus, RecordingStore } from './local-store';
 
 export interface RecordingApi {
@@ -295,6 +296,10 @@ export class RecordingEngine {
     };
     this.store.upsert(updated);
     this.notify();
+
+    if (updated.status === 'ready' || updated.status === 'archived' || updated.status === 'failed') {
+      this.onTerminalStatus?.(updated);
+    }
 
     return updated;
   }

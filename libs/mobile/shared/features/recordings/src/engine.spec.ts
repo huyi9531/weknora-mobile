@@ -56,8 +56,9 @@ const remoteRecording = (status: WkRecording['status']): WkRecording => ({
 });
 
 describe('RecordingEngine', () => {
-  it('uploads once, polls to ready and keeps the local audio', async () => {
+  it('uploads once, polls to ready and notifies the terminal state', async () => {
     const store = new RecordingStore(new MemoryBackend());
+    const onTerminalStatus = jest.fn();
     const api: jest.Mocked<RecordingApi> = {
       create: jest.fn().mockResolvedValue(remoteRecording('summarizing')),
       get: jest.fn().mockResolvedValue(remoteRecording('ready')),
@@ -66,7 +67,11 @@ describe('RecordingEngine', () => {
       save: jest.fn(),
       delete: jest.fn(),
     };
-    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 2 });
+    const engine = new RecordingEngine(store, api, {
+      sleep: async () => undefined,
+      maxPollAttempts: 2,
+      onTerminalStatus,
+    });
     const local = engine.ingestFromCard({
       audioUri: 'file:///audio/note.ogg',
       audioBytes: 10,
@@ -86,6 +91,8 @@ describe('RecordingEngine', () => {
     });
     expect(api.get).toHaveBeenCalledTimes(1);
     expect(store.get(local.id)?.status).toBe('ready');
+    expect(onTerminalStatus).toHaveBeenCalledTimes(1);
+    expect(onTerminalStatus.mock.calls[0][0]).toMatchObject({ id: local.id, status: 'ready' });
   });
 
   it('single-flights concurrent processing of the same recording', async () => {

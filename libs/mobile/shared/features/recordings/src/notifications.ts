@@ -69,7 +69,7 @@ export async function notifyRecordingTerminal(recording: LocalRecording): Promis
       sound: false,
       ...(failed ? {} : { badge: 1 }),
     },
-    trigger: null,
+    trigger: { channelId: CHANNEL_ID },
   });
 }
 
