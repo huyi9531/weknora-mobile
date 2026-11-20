@@ -38,6 +38,16 @@ const asString = (value: unknown): string | undefined => {
   return undefined;
 };
 
+const asMeaningfulString = (value: unknown): string | undefined => {
+  const parsed = asString(value)?.trim();
+
+  if (!parsed || parsed === 'null' || parsed === 'undefined') {
+    return undefined;
+  }
+
+  return parsed;
+};
+
 const asNumber = (value: unknown): number | undefined => {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value;
@@ -110,8 +120,8 @@ export function parseConnection(event: PNoteEvent): PNoteConnection | null {
   return {
     // Firmware versions have used "1", 1, and "true" for the same state.
     connected: rawState === true || rawState === 1 || rawState === '1' || rawState === 'true',
-    name: asString(data?.name),
-    address: asString(data?.address),
+    name: asMeaningfulString(data?.name),
+    address: asMeaningfulString(data?.address),
   };
 }
 

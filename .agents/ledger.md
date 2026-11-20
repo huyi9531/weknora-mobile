@@ -59,3 +59,8 @@
 - 2026-11-19 录音 Tab 自动连接优先读 `pnoteLastDevice` 直连 5 秒，失败再扫描 15 秒；权限/蓝牙/系统语音助手占用均落到可重试错误态 — 目标 KB 存 `pnoteTargetKbId`，只列 `asr_config` 已启用的库 — 没有 ASR KB 时禁止导入。
 - 2026-11-19 增加 `pauseRecord`/`continueRecord` 和 `getRecordState`/电池/容量包装；录音状态以 `cmd:3 record_state` 为准，物理键仍由 native ack — 不做 BLE 实时音频，仍只同步录音文件。
 - 2026-11-19 新 Tab/session 验证：pnote 2 suite / 18 tests、weknora 4 suite / 25 tests、lint 0 error、Expo Android bundle 和 release APK 构建通过 — 设备当前未连接，自动连接/录音/导入的真机回归未完成。
+- 2026-11-20 录音 Tab 真机回归：三 Tab 中间入口正常；首次扫描受系统 `com.milink.service` 抢连影响，force-stop 后扫描到 CB08；连接后电量 92%、容量 29.3GB、文件列表正常。
+- 2026-11-20 真机录音控制通过：App 发起录音 → 暂停（计时停）→ 继续 → 停止保存，生成 `note20261120-093130.opus`（36.2KB/18s）；目录列表刷新为 2 条，导入后服务端 `录音卡-20261120-093130.ogg` parse completed。
+- 2026-11-20 真机自动重连通过：切到问答再回录音 Tab，约 10 秒内直接连接上次 CB08；随后从知识库导入面板也能复用/重建会话并读取同一批文件。
+- 2026-11-20 真机发现并修复：自动重连连接事件的 `name/address` 可能是字符串 `"null"`，会显示 `null`；解析层过滤 null/undefined，旧 `pnoteLastDevice` 读回时也用“录音卡”兜底。容量从 KB 换算为 GB/MB；录音按钮图标改为 `className` 着色；导入按钮按选中数重挂载，避免 NativeWind 样式残留 disabled。
+- 2026-11-20 测试清理：删除录音卡上新生成的 18 秒测试文件，保留原 15 秒文件；删除 KB 中 `录音卡-20261120-093130.ogg`，M0 测试库只剩 `M0 颜色代号.md`。取消传输仍未稳定命中。

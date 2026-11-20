@@ -432,6 +432,7 @@ export function PNoteImportContent({
           ) : (
             <View className='gap-6'>
               <AppButton
+                key={`import-${selected.size}`}
                 text={`导入并入库${selected.size > 0 ? `（${selected.size}）` : ''}`}
                 disabled={selected.size === 0}
                 onPress={() => void importSelected()}

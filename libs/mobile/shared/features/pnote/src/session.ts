@@ -127,7 +127,7 @@ const readLastDevice = (): PNoteDevice | null => {
     }
 
     return {
-      name: parsed.name,
+      name: parsed.name === 'null' || parsed.name === 'undefined' ? '录音卡' : parsed.name,
       address: parsed.address,
       productType: parsed.productType,
     };

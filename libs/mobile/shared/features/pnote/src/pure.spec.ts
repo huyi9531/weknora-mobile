@@ -49,6 +49,10 @@ describe('parsePNoteEvent', () => {
       name: undefined,
       address: undefined,
     });
+
+    expect(
+      parseConnection(parsePNoteEvent('{"cmd":"2","data":{"connect_state":"true","name":"null","address":"null"}}')),
+    ).toEqual({ connected: true, name: undefined, address: undefined });
   });
 
   it('normalizes file fields and sorts newest first', () => {

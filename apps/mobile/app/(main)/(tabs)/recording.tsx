@@ -69,7 +69,9 @@ const formatCapacity = (capacity: { residueSpace: number; totalSpace: number } |
     return '—';
   }
 
-  return `${formatFileSize(capacity.residueSpace * 1024)} 可用`;
+  const megabytes = capacity.residueSpace / 1024;
+
+  return megabytes >= 1024 ? `${(megabytes / 1024).toFixed(1)} GB 可用` : `${Math.round(megabytes)} MB 可用`;
 };
 
 const asrKnowledgeBases = (items: Array<WkKnowledgeBase>): Array<WkKnowledgeBase> =>
@@ -473,11 +475,7 @@ export default function RecordingScreen(): ReactElement {
                     className='h-64 w-64 items-center justify-center rounded-full bg-text-primary active:opacity-80'
                     disabled={!canRecord}
                     onPress={() => pnoteSession.startRecording()}>
-                    <Icon
-                      name='microphone'
-                      width={32}
-                      height={32}
-                      color='#FFFFFF' />
+                    <Icon name='microphone' className='size-32 color-background-primary' />
                   </AppPressable>
                 ) : null}
 
@@ -602,6 +600,7 @@ export default function RecordingScreen(): ReactElement {
               ) : (
                 <View className='gap-6'>
                   <AppButton
+                    key={`import-${selected.size}-${targetKb?.id ?? 'none'}`}
                     text={`导入并入库${selected.size > 0 ? `（${selected.size}）` : ''}`}
                     disabled={!targetKb || selected.size === 0}
                     onPress={() => void importSelected()}
