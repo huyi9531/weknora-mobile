@@ -91,6 +91,26 @@ func TestRecordingRepositoryListCursorAndStatusCAS(t *testing.T) {
 	require.False(t, again, "a repeated task must not transition a row twice")
 }
 
+func TestRecordingRepositoryUpdatesGeneratedTitleOnlyWhenExpected(t *testing.T) {
+	db := setupRecordingTestDB(t)
+	repo := NewRecordingRepository(db)
+	ctx := context.Background()
+	row := newTestRecording("rec-title")
+	row.Title = "录音 2026-11-20 21:55"
+	_, _, err := repo.CreateIfAbsent(ctx, row)
+	require.NoError(t, err)
+
+	require.NoError(t, repo.UpdateGeneratedTitle(ctx, 7, "rec-title", "用户已修改", "客户拜访"))
+	unchanged, err := repo.GetOwned(ctx, 7, "user-1", "rec-title")
+	require.NoError(t, err)
+	require.Equal(t, "录音 2026-11-20 21:55", unchanged.Title)
+
+	require.NoError(t, repo.UpdateGeneratedTitle(ctx, 7, "rec-title", "录音 2026-11-20 21:55", "客户拜访"))
+	updated, err := repo.GetOwned(ctx, 7, "user-1", "rec-title")
+	require.NoError(t, err)
+	require.Equal(t, "客户拜访", updated.Title)
+}
+
 func TestRecordingExportIsUniquePerRecordingAndKB(t *testing.T) {
 	db := setupRecordingTestDB(t)
 	repo := NewRecordingRepository(db)

@@ -138,6 +138,14 @@ func (r *recordingRepository) UpdateSummary(
 		}).Error
 }
 
+func (r *recordingRepository) UpdateGeneratedTitle(
+	ctx context.Context, tenantID uint64, id, expectedTitle, title string,
+) error {
+	return r.db.WithContext(ctx).Model(&types.Recording{}).
+		Where("tenant_id = ? AND id = ? AND title = ?", tenantID, id, expectedTitle).
+		Update("title", title).Error
+}
+
 func (r *recordingRepository) UpdateTitleAndSummary(
 	ctx context.Context, tenantID uint64, creatorID, id, title string, summary types.JSON,
 ) (*types.Recording, error) {
@@ -216,7 +224,7 @@ func (r *recordingRepository) UpdateExport(ctx context.Context, export *types.Re
 	return r.db.WithContext(ctx).Model(&types.RecordingExport{}).
 		Where("tenant_id = ? AND id = ?", export.TenantID, export.ID).
 		Updates(map[string]interface{}{
-			"knowledge_id": export.KnowledgeID,
+			"knowledge_id":       export.KnowledgeID,
 			"audio_knowledge_id": export.AudioKnowledgeID,
 		}).Error
 }

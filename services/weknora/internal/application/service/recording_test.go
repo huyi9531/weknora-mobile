@@ -147,6 +147,12 @@ func TestParseRecordingSummaryKeepsOnlyUsableSections(t *testing.T) {
 	require.Equal(t, int64(1690000), summary.Todos[0].StartMs)
 }
 
+func TestGeneratedRecordingTitleDetection(t *testing.T) {
+	require.True(t, isGeneratedRecordingTitle("录音 2026-11-20 21:55"))
+	require.False(t, isGeneratedRecordingTitle("客户拜访"))
+	require.False(t, isGeneratedRecordingTitle("录音"))
+}
+
 func TestParseRecordingSummaryAllowsEmptyKeyPoints(t *testing.T) {
 	raw := `{
 		"title": "数字测试",

@@ -1,4 +1,11 @@
-import { cardFileLabel, displayStatus, formatDuration, formatRelativeDate, recordingTitle } from './recording-display';
+import {
+  cardFileLabel,
+  displayStatus,
+  formatDuration,
+  formatRelativeDate,
+  isGeneratedRecordingTitle,
+  recordingTitle,
+} from './recording-display';
 
 describe('recording-display', () => {
   it('maps local statuses to user-facing states', () => {
@@ -9,6 +16,11 @@ describe('recording-display', () => {
     expect(displayStatus('transcribing')).toEqual({ label: '正在整理', tone: 'muted' });
     expect(displayStatus('summarizing')).toEqual({ label: '正在整理', tone: 'muted' });
     expect(displayStatus('recorded')).toEqual({ label: '正在整理', tone: 'muted' });
+  });
+
+  it('detects generated recording titles', () => {
+    expect(isGeneratedRecordingTitle('录音 2026-11-20 21:55')).toBe(true);
+    expect(isGeneratedRecordingTitle('客户拜访')).toBe(false);
   });
 
   it('hides the generated timestamp from row titles', () => {

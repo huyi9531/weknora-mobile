@@ -435,6 +435,13 @@ func (s *recordingService) ProcessSummarize(ctx context.Context, task *asynq.Tas
 		types.JSON(encoded), raw, model.GetModelName(), generatedAt); err != nil {
 		return err
 	}
+	if summary.Title != "" && isGeneratedRecordingTitle(recording.Title) {
+		if err := s.repo.UpdateGeneratedTitle(
+			ctx, payload.TenantID, payload.RecordingID, recording.Title, summary.Title,
+		); err != nil {
+			logger.Warnf(ctx, "recording generated title update failed: id=%s err=%v", recording.ID, err)
+		}
+	}
 	return nil
 }
 

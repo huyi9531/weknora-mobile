@@ -5,8 +5,14 @@ export interface RecordingDisplayStatus {
   tone: 'muted' | 'danger';
 }
 
+const GENERATED_TITLE = /^录音 \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/u;
+
+export function isGeneratedRecordingTitle(title: string): boolean {
+  return GENERATED_TITLE.test(title.trim());
+}
+
 export function recordingTitle(title: string): string {
-  return /^录音 \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/u.test(title.trim()) ? '录音' : title;
+  return isGeneratedRecordingTitle(title) ? '录音' : title;
 }
 
 export function displayStatus(status: LocalRecordingStatus): RecordingDisplayStatus | null {

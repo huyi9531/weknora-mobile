@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -368,4 +369,10 @@ func max64(a, b int64) int64 {
 		return a
 	}
 	return b
+}
+
+var generatedRecordingTitlePattern = regexp.MustCompile(`^录音 \d{4}-\d{2}-\d{2} \d{2}:\d{2}$`)
+
+func isGeneratedRecordingTitle(title string) bool {
+	return generatedRecordingTitlePattern.MatchString(strings.TrimSpace(title))
 }

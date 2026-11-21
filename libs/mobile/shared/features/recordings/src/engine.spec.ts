@@ -172,6 +172,34 @@ describe('RecordingEngine', () => {
     expect(api.retry).not.toHaveBeenCalled();
   });
 
+  it('uses the summary title when the server still has a generated title', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn(),
+      get: jest.fn().mockResolvedValue({
+        ...remoteRecording('ready'),
+        title: '录音 2026-11-20 21:55',
+        summary: {
+          title: '客户拜访',
+          tldr: '客户预算 80 万。',
+          key_points: [],
+        },
+      }),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api);
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 1 });
+    store.upsert({ ...local, status: 'failed', error: { stage: 'summary', code: 'summary_failed' } });
+
+    const result = await engine.retry(local.id);
+
+    expect(result.status).toBe('ready');
+    expect(result.title).toBe('客户拜访');
+  });
+
   it('deletes local audio when a recording is removed', async () => {
     const store = new RecordingStore(new MemoryBackend());
     const deleteAudio = jest.fn();

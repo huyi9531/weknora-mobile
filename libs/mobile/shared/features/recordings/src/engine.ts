@@ -11,6 +11,7 @@ import {
   type RecordingUploadAsset,
   WkRecording,
 } from '@open-webui-react-native/shared/data-access/weknora';
+import { isGeneratedRecordingTitle } from './recording-display';
 import type { LocalRecording, LocalRecordingStatus, RecordingStore } from './local-store';
 
 export interface RecordingApi {
@@ -321,9 +322,12 @@ export class RecordingEngine {
 
   private applyRemote(id: string, remote: WkRecording): LocalRecording {
     const local = this.require(id);
+    const remoteTitle = remote.title || local.title;
+    const summaryTitle = remote.summary?.title?.trim();
+    const generatedTitle = summaryTitle && isGeneratedRecordingTitle(remoteTitle) ? summaryTitle : remoteTitle;
     const updated: LocalRecording = {
       ...local,
-      title: remote.title || local.title,
+      title: generatedTitle,
       status: remote.status as LocalRecordingStatus,
       transcript: remote.transcript ?? local.transcript,
       summary: remote.summary ? { ...remote.summary, key_points: remote.summary.key_points ?? [] } : local.summary,

@@ -19,6 +19,7 @@ type RecordingRepository interface {
 	UpdateTranscript(ctx context.Context, tenantID uint64, id, text, provider string, segments types.JSON) error
 	UpdateSummary(ctx context.Context, tenantID uint64, id string, summary types.JSON, raw, model string, generatedAt time.Time) error
 	UpdateTitleAndSummary(ctx context.Context, tenantID uint64, creatorID, id, title string, summary types.JSON) (*types.Recording, error)
+	UpdateGeneratedTitle(ctx context.Context, tenantID uint64, id, expectedTitle, title string) error
 	MarkFailed(ctx context.Context, tenantID uint64, id, stage, code, message string) error
 	Delete(ctx context.Context, tenantID uint64, creatorID, id string) error
 	ListExpired(ctx context.Context, before time.Time, limit int) ([]*types.Recording, error)
