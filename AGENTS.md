@@ -161,7 +161,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 32 条测试 + 录音记录 4 个 suite / 19 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 32 条测试 + 录音记录 4 个 suite / 20 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile

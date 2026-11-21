@@ -250,6 +250,13 @@ export class RecordingEngine {
         void this.startProcessing(item.id);
       } else if (item.status === 'transcribing' || item.status === 'summarizing') {
         void this.poll(item.id);
+      } else if ((item.status === 'ready' || item.status === 'archived') && isGeneratedRecordingTitle(item.title)) {
+        // Older rows may have been summarized before the server started
+        // copying summary.title into recording.title. Reconcile once on launch.
+        void this.api
+          .get(item.id)
+          .then((remote) => this.applyRemote(item.id, remote))
+          .catch(() => undefined);
       }
     }
   }

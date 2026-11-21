@@ -200,6 +200,34 @@ describe('RecordingEngine', () => {
     expect(result.title).toBe('客户拜访');
   });
 
+  it('reconciles older ready rows with a generated title on resume', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn(),
+      get: jest.fn().mockResolvedValue({
+        ...remoteRecording('ready'),
+        title: '录音 2026-11-20 21:55',
+        summary: { title: '客户拜访', tldr: '客户预算 80 万。', key_points: [] },
+      }),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api);
+    const local = engine.ingestFromCard({
+      audioUri: 'file:///audio/note.ogg',
+      durationSeconds: 1,
+      title: '录音 2026-11-20 21:55',
+    });
+    store.upsert({ ...local, status: 'ready' });
+
+    await engine.resume();
+    await Promise.resolve();
+
+    expect(store.get(local.id)?.title).toBe('客户拜访');
+  });
+
   it('deletes local audio when a recording is removed', async () => {
     const store = new RecordingStore(new MemoryBackend());
     const deleteAudio = jest.fn();
