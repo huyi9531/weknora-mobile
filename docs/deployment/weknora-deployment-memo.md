@@ -1,0 +1,116 @@
+# 果核后端部署备忘录
+
+## 当前目标
+
+- App 端后续移除服务器地址输入，固定一个 HTTPS 域名。
+- 先用 `mh.sgszai.com` 做低配演示，保证 App 登录、录音、问答链路可走通。
+- 正式部署再升级到标准 WeKnora Compose 方案。
+
+## 低配演示方案（当前 mh）
+
+目标机器：
+
+```text
+mh.sgszai.com
+116.62.139.105
+2C / 3.4GB / 40GB
+```
+
+为了避开标准 Compose 的 docreader / Postgres / Redis 峰值，低配演示使用 WeKnora Lite：
+
+```text
+单个 WeKnora-lite 进程
+SQLite FTS5 + sqlite-vec
+内存队列，不使用 Redis
+本地文件存储
+外部百炼模型 API
+不启动 docreader
+```
+
+端口与入口：
+
+```text
+127.0.0.1:8080  WeKnora-lite
+https://mh.sgszai.com/weknora/  Nginx 反向代理
+```
+
+Nginx 必须配置：
+
+```nginx
+location /weknora/ {
+    proxy_pass http://127.0.0.1:8080/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 600s;
+    proxy_send_timeout 600s;
+    client_max_body_size 200m;
+}
+```
+
+App 登录服务器填：
+
+```text
+https://mh.sgszai.com/weknora
+```
+
+低配限制：
+
+- 不解析 PDF/Word/图片，文档知识库不是演示重点。
+- 单用户/少量用户；不保证多人并发。
+- SQLite 单 writer，录音多时性能有限。
+- 必须用外部 DashScope/百炼模型，不在 mh 跑本地模型。
+- 磁盘 40GB 只适合演示；正式环境升到 100GB+。
+
+## 标准部署方案（后续正式）
+
+推荐：
+
+```text
+4C8G / 100GB SSD      内部试用最低
+8C16G / 200GB SSD     正式使用推荐
+Ubuntu 22.04/24.04 LTS
+x86_64
+Docker 24+ / Compose v2
+```
+
+核心服务：
+
+```text
+frontend   Nginx + Vue
+app        Go API / SSE / 录音 / 纪要
+docreader  文档解析（LibreOffice + Playwright）
+postgres   ParadeDB PostgreSQL
+redis      Redis + 队列
+```
+
+正式部署要求：
+
+- 独立子域名，例如 `guohe.sgszai.com` 或 `api.guohe.example.com`
+- TLS 证书
+- `MAX_FILE_SIZE_MB=200`，Nginx `client_max_body_size 200m`
+- SSE 关闭代理缓冲
+- 每日备份 Postgres 与 `/data/files`
+- `DISABLE_REGISTRATION=true`，由管理员创建账号
+- `JWT_SECRET`、`SYSTEM_AES_KEY`、数据库/Redis 密码只放 `.env`
+- 百炼模型 Key 只在服务端配置
+- 健康检查：`GET /health`
+- 需要文档解析时不能省略 docreader
+
+## 重要教训
+
+**不要在 2C3.4G 的 mh 上直接编译整个 WeKnora Go 依赖图。**  
+本次编译拉取并构建了大量依赖，导致 mh 内存/CPU 被打满，SSH 和 Nginx 失去响应。后续二进制应在本地或大机器上编译，再复制到 mh，仅运行 Lite 进程。
+
+## 恢复步骤
+
+1. 在云控制台重启 `116.62.139.105`。
+2. 确认 SSH 和 Nginx 恢复。
+3. 清理 `mh` 上残留的 Go build 进程和临时源码。
+4. 使用本地预编译的 `WeKnora-lite` 二进制部署，不在 mh 上编译。
+5. 配置 `/opt/weknora-lite`、`.env.lite`、systemd 和 Nginx `/weknora/`。
+6. 创建演示账号，配置百炼模型，验证 App 登录和录音链路。
