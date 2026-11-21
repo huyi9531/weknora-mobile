@@ -31,7 +31,7 @@ import { getAccessToken, getBaseUrl } from '@open-webui-react-native/shared/data
 import { ToastService } from '@open-webui-react-native/shared/utils/toast-service';
 import { router, useFocusEffect } from 'expo-router';
 import { ReactElement, useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshControl, ScrollView } from 'react-native';
+import { Alert, RefreshControl, ScrollView } from 'react-native';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
 export default function RecordingScreen(): ReactElement {
@@ -41,6 +41,7 @@ export default function RecordingScreen(): ReactElement {
   const [fileStatuses, setFileStatuses] = useState<Record<string, CardSyncStatus>>({});
   const [ingestingFile, setIngestingFile] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [activeEntry, setActiveEntry] = useState<PNoteAudioCacheEntry | null>(null);
   const [playerPaused, setPlayerPaused] = useState(false);
   const [playerInstance, setPlayerInstance] = useState(0);
@@ -269,6 +270,84 @@ export default function RecordingScreen(): ReactElement {
     }
   };
 
+  const deleteRecording = (id: string): void => {
+    if (deletingId) {
+      return;
+    }
+
+    Alert.alert('删除录音', '会删除本地录音和服务端草稿；知识库里已保存的文档不会被删除。删除后无法恢复。', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '删除',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            setDeletingId(id);
+
+            try {
+              await recordingEngine.delete(id, true);
+            } catch (error) {
+              ToastService.showError(error instanceof Error ? error.message : '删除失败');
+            } finally {
+              setDeletingId(null);
+            }
+          })();
+        },
+      },
+    ]);
+  };
+
+  const deletePendingFile = (file: PNoteFile): void => {
+    const status = fileStatuses[file.name];
+
+    if (status?.state === 'queued' || status?.state === 'transferring' || status?.state === 'uploading') {
+      ToastService.showError('这条录音正在处理中，完成后再删除。');
+
+      return;
+    }
+
+    Alert.alert('删除录音卡文件', '只从录音卡删除，已同步到 App 的录音不受影响。删除后无法恢复。', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '删除',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            const deviceAddress = pnoteSession.getSnapshot().device?.address;
+            const success = await pnoteSession.deleteFiles([file.name]);
+
+            if (!success) {
+              ToastService.showError('删除失败，录音卡文件仍保留。');
+
+              return;
+            }
+
+            const cached = deviceAddress
+              ? pnoteAudioCache.find(deviceAddress, file.name)
+              : pnoteAudioCache.findByFileName(file.name);
+
+            if (cached) {
+              pnoteAudioCache.remove(cached.key);
+
+              if (activeEntry?.key === cached.key) {
+                setPlayerPaused(true);
+                setActiveEntry(null);
+              }
+            }
+
+            setFileStatuses((current) => {
+              const next = { ...current };
+              delete next[file.name];
+
+              return next;
+            });
+            ToastService.showSuccess('已从录音卡删除');
+          })();
+        },
+      },
+    ]);
+  };
+
   const playFile = async (file: PNoteFile): Promise<void> => {
     const deviceAddress = session.device?.address;
     const cached = deviceAddress
@@ -353,7 +432,9 @@ export default function RecordingScreen(): ReactElement {
                   recording={item}
                   onPress={() => router.push({ pathname: '/recordings/[id]', params: { id: item.id } })}
                   onRetry={item.status === 'failed' ? () => void retryRecording(item.id) : undefined}
+                  onDelete={() => deleteRecording(item.id)}
                   retrying={retryingId === item.id}
+                  deleting={deletingId === item.id}
                 />
               ))
           )}
@@ -398,6 +479,7 @@ export default function RecordingScreen(): ReactElement {
               onRefresh={() => pnoteSession.refreshFiles()}
               onSetGain={(gain) => pnoteSession.setGain(gain)}
               onSync={(file) => void syncPendingFile(file)}
+              onDeleteFile={deletePendingFile}
               onPlay={(file) => void playFile(file)}
               onClosePlayer={() => {
                 setPlayerPaused(true);

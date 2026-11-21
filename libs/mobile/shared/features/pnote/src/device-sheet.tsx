@@ -6,6 +6,7 @@ import {
   AppSpinner,
   AppText,
   Icon,
+  IconButton,
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { PNoteAudioPlayer } from './audio-player';
@@ -38,6 +39,7 @@ export interface DeviceSheetProps {
   onRefresh: () => void;
   onSetGain: (gain: PNoteGain) => void;
   onSync: (file: PNoteFile) => void;
+  onDeleteFile: (file: PNoteFile) => void;
   onPlay: (file: PNoteFile) => void;
   onClosePlayer: () => void;
 }
@@ -160,6 +162,7 @@ export function DeviceSheet({
   onRefresh,
   onSetGain,
   onSync,
+  onDeleteFile,
   onPlay,
   onClosePlayer,
 }: DeviceSheetProps): ReactElement {
@@ -301,6 +304,15 @@ export function DeviceSheet({
                     isLoading={uploading}
                     disabled={transferring || uploading}
                     onPress={() => onSync(file)}
+                  />
+                  <IconButton
+                    testID={`pnote-delete-${file.name}`}
+                    accessibilityLabel='删除录音卡文件'
+                    className='p-4'
+                    iconName='trashCan'
+                    iconProps={{ className: 'color-status-danger', width: 18, height: 18 }}
+                    disabled={transferring || uploading}
+                    onPress={() => onDeleteFile(file)}
                   />
                 </View>
               );

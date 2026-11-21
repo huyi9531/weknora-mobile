@@ -1,5 +1,5 @@
 import { ReactElement } from 'react';
-import { AppPressable, AppSpinner, AppText, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
+import { AppPressable, AppSpinner, AppText, IconButton, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { displayStatus, formatDuration, formatRelativeDate, recordingTitle } from './recording-display';
 import type { LocalRecordingIndexItem } from './local-store';
 
@@ -7,14 +7,18 @@ export interface RecentRecordingRowProps {
   recording: LocalRecordingIndexItem;
   onPress: () => void;
   onRetry?: () => void;
+  onDelete?: () => void;
   retrying?: boolean;
+  deleting?: boolean;
 }
 
 export function RecentRecordingRow({
   recording,
   onPress,
   onRetry,
+  onDelete,
   retrying = false,
+  deleting = false,
 }: RecentRecordingRowProps): ReactElement {
   const status = displayStatus(recording.status);
   const meta = [formatRelativeDate(recording.createdAt), formatDuration(recording.durationSeconds), recording.tldr]
@@ -54,6 +58,23 @@ export function RecentRecordingRow({
             )
           ) : null}
         </View>
+      ) : null}
+      {onDelete ? (
+        deleting ? (
+          <AppSpinner size='small' />
+        ) : (
+          <IconButton
+            testID={`recording-delete-${recording.id}`}
+            accessibilityLabel='删除录音'
+            className='p-4'
+            iconName='trashCan'
+            iconProps={{ className: 'color-text-tertiary', width: 18, height: 18 }}
+            onPress={(event) => {
+              event.stopPropagation();
+              onDelete();
+            }}
+          />
+        )
       ) : null}
     </AppPressable>
   );

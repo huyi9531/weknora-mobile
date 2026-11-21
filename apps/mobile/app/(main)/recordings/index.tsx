@@ -8,11 +8,12 @@ import { AppHeader, AppText, View } from '@open-webui-react-native/mobile/shared
 import { ToastService } from '@open-webui-react-native/shared/utils/toast-service';
 import { router } from 'expo-router';
 import { ReactElement, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { Alert, ScrollView } from 'react-native';
 
 export default function AllRecordingsScreen(): ReactElement {
   const recordings = useRecordings();
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const retry = async (id: string): Promise<void> => {
     if (retryingId) {
@@ -28,6 +29,33 @@ export default function AllRecordingsScreen(): ReactElement {
     } finally {
       setRetryingId(null);
     }
+  };
+
+  const deleteRecording = (item: (typeof recordings)[number]): void => {
+    if (deletingId) {
+      return;
+    }
+
+    Alert.alert('删除录音', '会删除本地录音和服务端草稿；知识库里已保存的文档不会被删除。删除后无法恢复。', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '删除',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            setDeletingId(item.id);
+
+            try {
+              await recordingEngine.delete(item.id, true);
+            } catch (error) {
+              ToastService.showError(error instanceof Error ? error.message : '删除失败');
+            } finally {
+              setDeletingId(null);
+            }
+          })();
+        },
+      },
+    ]);
   };
 
   return (
@@ -47,7 +75,9 @@ export default function AllRecordingsScreen(): ReactElement {
                 recording={item}
                 onPress={() => router.push({ pathname: '/recordings/[id]', params: { id: item.id } })}
                 onRetry={item.status === 'failed' ? () => void retry(item.id) : undefined}
+                onDelete={() => deleteRecording(item)}
                 retrying={retryingId === item.id}
+                deleting={deletingId === item.id}
               />
             ))}
           </View>
