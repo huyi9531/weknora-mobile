@@ -106,6 +106,33 @@ const resolveTag = (
   return null;
 };
 
+const markdownCodeSegment = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g;
+
+/**
+ * Remove HTML tags that the mobile markdown renderer does not implement.
+ * WeKnora documents can contain editor metadata such as `<sub>…</sub>`; the
+ * model often copies it into an answer, where it would otherwise be displayed
+ * as literal markup. Code examples must keep their original HTML.
+ */
+const stripHtmlOutsideCode = (value: string): string => {
+  const strip = (segment: string): string =>
+    segment
+      .replace(/<br\s*\/?\s*>/gi, '\n')
+      .replace(/<\/(?:p|div|li|tr|h[1-6])\s*>/gi, '\n')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, '\'')
+      .replace(/<\/?[a-z][^>]*>/gi, '');
+
+  return value
+    .split(markdownCodeSegment)
+    .map((segment, index) => (index % 2 === 0 ? strip(segment) : segment))
+    .join('');
+};
+
 /**
  * Convert WeKnora's inline citation tags into markdown links the app's
  * markdown renderer already understands (`citation-<reference id>`).
@@ -128,6 +155,7 @@ export function formatAnswerWithCitations(text: string, references: Array<WkRefe
 
   // A frame can end in the middle of a tag; hide it until the next frame.
   output = output.replace(/<(?:k|kb|w|web)(?:\s[^>]*)?$/i, '');
+  output = stripHtmlOutsideCode(output);
   output = output.replace(/[ \t]{2,}/g, ' ');
   output = output.replace(/\s+([，。；：！？,.!?;:])/g, '$1');
 

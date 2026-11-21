@@ -67,4 +67,19 @@ describe('citations', () => {
       '来源[1](citation-web-1)',
     );
   });
+
+  it('strips unsupported HTML tags from model output', () => {
+    expect(formatAnswerWithCitations('前言<sub>手动创建 · Markdown</sub>\n结论', [])).toBe(
+      '前言手动创建 · Markdown\n结论',
+    );
+    expect(formatAnswerWithCitations('第一行<br>第二行', [])).toBe('第一行\n第二行');
+  });
+
+  it('does not rewrite HTML-looking content inside code', () => {
+    const code = '```html\n<sub>保留</sub>\n```';
+    const inlineCode = '`<sub>保留</sub>`';
+
+    expect(formatAnswerWithCitations(code, [])).toBe(code);
+    expect(formatAnswerWithCitations(inlineCode, [])).toBe(inlineCode);
+  });
 });
