@@ -9,6 +9,7 @@ export interface RecordDockProps {
   seconds: number;
   disabled: boolean;
   caption?: string;
+  startLabel?: string;
   onStart: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -20,6 +21,7 @@ export function RecordDock({
   seconds,
   disabled,
   caption,
+  startLabel = '开始录音',
   onStart,
   onPause,
   onResume,
@@ -51,7 +53,7 @@ export function RecordDock({
         <View className='gap-8'>
           <AppButton
             testID='recording-start'
-            text='开始录音'
+            text={startLabel}
             iconName='microphone'
             iconClassName={disabled ? 'color-text-secondary' : 'color-background-primary'}
             className='w-full'

@@ -167,6 +167,63 @@ describe('PNoteSession', () => {
     expect(pnote.closeConnect).toHaveBeenCalledTimes(1);
   });
 
+  it('puts an idle connected card to sleep after five minutes in the foreground', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    subscriptionHandlers().onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+
+    jest.advanceTimersByTime(5 * 60 * 1000 + 1_000);
+
+    expect(pnote.closeConnect).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().sleeping).toBe(true);
+    expect(session.getSnapshot().device).toBeNull();
+    release();
+  });
+
+  it('does not sleep while recording', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+
+    handlers.onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    handlers.onEvent({ cmd: '3', state: '0', data: { record_state: '1' } });
+
+    jest.advanceTimersByTime(5 * 60 * 1000 + 1_000);
+
+    expect(pnote.closeConnect).not.toHaveBeenCalled();
+    expect(session.getSnapshot().sleeping).toBe(false);
+    release();
+  });
+
+  it('schedules a one minute sleep after recording stops', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+
+    handlers.onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    handlers.onEvent({ cmd: '3', state: '0', data: { record_state: '1' } });
+    handlers.onEvent({ cmd: '3', state: '0', data: { record_state: '0' } });
+    jest.advanceTimersByTime(800);
+    jest.advanceTimersByTime(60 * 1000);
+
+    expect(pnote.closeConnect).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().sleeping).toBe(true);
+    release();
+  });
+
   it('restores recording status, time, name and device info from SDK events', () => {
     const session = new PNoteSession();
     const release = session.acquire();

@@ -247,6 +247,14 @@ export const mockPNote = {
     // No-op for the mock.
   },
 
+  scheduleIdleDisconnect: (): void => {
+    // The mock does not need a native timer.
+  },
+
+  cancelIdleDisconnect: (): void => {
+    // The mock does not need a native timer.
+  },
+
   startRecordingSync: (): void => {
     // The mock has no Android service; the UI state is enough for Maestro.
   },

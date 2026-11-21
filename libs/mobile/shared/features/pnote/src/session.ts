@@ -65,6 +65,7 @@ export interface PNoteSessionState {
   deviceVersion: string | null;
   gain: PNoteGain | null;
   gainSaving: boolean;
+  sleeping: boolean;
   error: string;
   notice: string;
 }
@@ -109,6 +110,7 @@ const initialState: PNoteSessionState = {
   deviceVersion: null,
   gain: null,
   gainSaving: false,
+  sleeping: false,
   error: '',
   notice: '',
 };
@@ -140,6 +142,10 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
 
 const isRecordingActive = (state: PNoteRecordingState): boolean =>
   state === 'recording' || state === 'paused' || state === 'saving';
+
+const IDLE_FOREGROUND_MS = 5 * 60 * 1000;
+const IDLE_BACKGROUND_MS = 60 * 1000;
+const IDLE_AFTER_STOP_MS = 60 * 1000;
 
 const readLastDevice = (): PNoteDevice | null => {
   try {
@@ -199,6 +205,12 @@ export class PNoteSession {
   private autoConnectRequested = false;
 
   private backgroundSync = false;
+
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private foreground = true;
+
+  private lastActivityAt = Date.now();
 
   public subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -343,7 +355,9 @@ export class PNoteSession {
           deviceVersion: null,
           gain: null,
           gainSaving: false,
+          sleeping: false,
         });
+        this.touch();
 
         try {
           pnote.sendAppShowState(1);
@@ -369,6 +383,8 @@ export class PNoteSession {
         this.clearTimer('connect');
         this.clearTimer('list');
         this.stopRecordTimer();
+        const idleDisconnect =
+          !isRecordingActive(this.state.recordingState) && Date.now() - this.lastActivityAt >= IDLE_BACKGROUND_MS;
         this.setState({
           device: null,
           files: [],
@@ -380,7 +396,8 @@ export class PNoteSession {
           deviceVersion: null,
           gain: null,
           gainSaving: false,
-          error: '录音卡连接已断开，请重新连接。',
+          sleeping: idleDisconnect,
+          error: idleDisconnect ? '' : '录音卡连接已断开，请重新连接。',
         });
         this.resolvePendingDelete(false);
         this.closeIfUnused();
@@ -591,6 +608,7 @@ export class PNoteSession {
     this.pendingTransfer = null;
     clearTimeout(pending.timer);
     this.setState({ transfer: null });
+    this.scheduleIdleDisconnect(IDLE_AFTER_STOP_MS);
     pending.resolve(result);
   };
 
@@ -610,15 +628,18 @@ export class PNoteSession {
       error: message,
       phase: this.state.device ? 'connected' : this.state.phase,
     });
+    this.scheduleIdleDisconnect(IDLE_AFTER_STOP_MS);
   };
 
   private handleRecordState = (state: number, fileName?: string): void => {
     const wasActive = isRecordingActive(this.state.recordingState);
 
     if (state === 1) {
+      this.clearIdleTimer();
       this.startRecordTimer();
       this.setState({ recordingState: 'recording', error: '' });
     } else if (state === 2) {
+      this.clearIdleTimer();
       this.stopRecordTimer();
       this.setState({ recordingState: 'paused' });
     } else {
@@ -635,6 +656,7 @@ export class PNoteSession {
           }
 
           this.closeIfUnused();
+          this.scheduleIdleDisconnect(IDLE_AFTER_STOP_MS);
         }, 800);
       }
     }
@@ -836,10 +858,12 @@ export class PNoteSession {
     }
 
     this.clearScanTimers();
+    this.clearIdleTimer();
     this.stopSearch();
     this.setState({
       device,
       phase: 'connecting',
+      sleeping: false,
       error: '',
       notice: '',
     });
@@ -872,6 +896,7 @@ export class PNoteSession {
         this.setState({
           device: null,
           phase: 'error',
+          sleeping: false,
           error: '连接超时，请确认录音卡在身边后重试。',
         });
       },
@@ -887,6 +912,7 @@ export class PNoteSession {
     }
 
     this.clearScanTimers();
+    this.clearIdleTimer();
     this.stopSearch();
     this.stopRecordTimer();
     this.receivedFiles = false;
@@ -911,6 +937,7 @@ export class PNoteSession {
       deviceVersion: null,
       gain: null,
       gainSaving: false,
+      sleeping: false,
       error: '',
       notice: '',
     });
@@ -922,6 +949,7 @@ export class PNoteSession {
       return;
     }
 
+    this.touch();
     this.clearTimer('list');
     this.receivedFiles = false;
     this.setState({ phase: 'listing', error: '', notice: '' });
@@ -951,6 +979,7 @@ export class PNoteSession {
     }
 
     try {
+      this.clearIdleTimer();
       pnote.startRecord();
       this.setState({
         recordingState: 'recording',
@@ -966,6 +995,8 @@ export class PNoteSession {
   };
 
   public pauseRecording = (): void => {
+    this.clearIdleTimer();
+
     try {
       pnote.pauseRecord();
       this.stopRecordTimer();
@@ -976,6 +1007,8 @@ export class PNoteSession {
   };
 
   public continueRecording = (): void => {
+    this.clearIdleTimer();
+
     try {
       pnote.continueRecord();
       this.setState({ recordingState: 'recording', error: '' });
@@ -1018,6 +1051,7 @@ export class PNoteSession {
       return Promise.reject(new Error('已有录音正在传输'));
     }
 
+    this.clearIdleTimer();
     this.transferProgress = options?.onProgress ?? null;
     this.setState({
       transfer: { name: file.name, bytes: 0, total: file.size },
@@ -1050,6 +1084,7 @@ export class PNoteSession {
       return;
     }
 
+    this.touch();
     this.pendingGain = gain;
     this.setState({ gainSaving: true, error: '' });
 
@@ -1147,6 +1182,8 @@ export class PNoteSession {
   };
 
   public setForeground = (foreground: boolean): void => {
+    this.foreground = foreground;
+
     if (!foreground) {
       this.clearTimer('scan');
       this.clearTimer('connect');
@@ -1173,10 +1210,22 @@ export class PNoteSession {
         this.sendAppShowState(2);
       }
 
+      if (this.state.device && !isRecordingActive(this.state.recordingState) && !this.state.transfer) {
+        this.scheduleIdleDisconnect(IDLE_BACKGROUND_MS);
+      }
+
       return;
     }
 
     this.sendAppShowState(1);
+
+    if (this.state.device && !isRecordingActive(this.state.recordingState) && !this.state.transfer) {
+      if (Date.now() - this.lastActivityAt >= IDLE_BACKGROUND_MS) {
+        this.closeConnection(true);
+      } else {
+        this.scheduleIdleDisconnect();
+      }
+    }
 
     if (this.state.device) {
       try {
@@ -1213,6 +1262,60 @@ export class PNoteSession {
     });
   };
 
+  public touch = (): void => {
+    this.lastActivityAt = Date.now();
+    this.scheduleIdleDisconnect();
+  };
+
+  private clearIdleTimer = (): void => {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+
+    try {
+      pnote.cancelIdleDisconnect();
+    } catch {
+      // Native module may be gone during teardown.
+    }
+  };
+
+  private scheduleIdleDisconnect = (delay = this.foreground ? IDLE_FOREGROUND_MS : IDLE_BACKGROUND_MS): void => {
+    this.clearIdleTimer();
+
+    if (
+      !this.state.device ||
+      this.state.sleeping ||
+      isRecordingActive(this.state.recordingState) ||
+      this.state.transfer ||
+      this.state.gainSaving
+    ) {
+      return;
+    }
+
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+
+      if (
+        !this.state.device ||
+        this.state.sleeping ||
+        isRecordingActive(this.state.recordingState) ||
+        this.state.transfer ||
+        this.state.gainSaving
+      ) {
+        return;
+      }
+
+      this.closeConnection(true);
+    }, delay);
+
+    try {
+      pnote.scheduleIdleDisconnect(delay);
+    } catch {
+      // The JS timer above remains the fallback when the native module is gone.
+    }
+  };
+
   private closeIfUnused = (): void => {
     if (this.consumers > 0 || isRecordingActive(this.state.recordingState)) {
       return;
@@ -1221,7 +1324,8 @@ export class PNoteSession {
     this.closeConnection();
   };
 
-  private closeConnection = (): void => {
+  private closeConnection = (sleeping = false): void => {
+    this.clearIdleTimer();
     this.clearScanTimers();
     this.stopSearch();
 
@@ -1255,6 +1359,7 @@ export class PNoteSession {
       deviceVersion: null,
       gain: null,
       gainSaving: false,
+      sleeping,
       error: '',
       notice: '',
     });

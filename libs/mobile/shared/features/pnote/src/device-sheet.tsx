@@ -102,7 +102,8 @@ export function DeviceChip({ session, onPress }: DeviceChipProps): ReactElement 
   const lowBattery = session.battery !== null && session.battery <= 20;
   const busy = session.phase === 'scanning' || session.phase === 'connecting';
   const hasError = Boolean(session.error) || session.phase === 'error';
-  const label = session.device ? session.device.name : phaseLabel(session);
+  const sleeping = !session.device && session.sleeping;
+  const label = session.device ? session.device.name : sleeping ? '已休眠' : phaseLabel(session);
 
   return (
     <AppPressable
@@ -132,7 +133,9 @@ export function DeviceChip({ session, onPress }: DeviceChipProps): ReactElement 
               : 'max-w-96 text-xs text-text-primary'
             : hasError
               ? 'max-w-96 text-xs text-status-danger'
-              : 'max-w-96 text-xs text-brand-primary'
+              : sleeping
+                ? 'max-w-96 text-xs text-text-secondary'
+                : 'max-w-96 text-xs text-brand-primary'
         }
         numberOfLines={1}>
         {label}

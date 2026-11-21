@@ -160,6 +160,7 @@ export default function RecordingScreen(): ReactElement {
       // polling only when the server accepted the recording; on upload
       // failure it stops after its missing-row grace period.
     });
+    pnoteSession.setBackgroundSync(false);
   };
 
   const syncPendingFile = async (file: PNoteFile): Promise<void> => {
@@ -362,9 +363,16 @@ export default function RecordingScreen(): ReactElement {
           <RecordDock
             state={dockState}
             seconds={isRecording || isPaused ? session.recordingSeconds : 0}
-            disabled={!canRecord}
-            caption={canRecord ? '也可以按录音卡上的录音键' : '连接录音卡后可录音'}
-            onStart={startRecording}
+            disabled={!canRecord && !session.sleeping}
+            startLabel={session.sleeping ? '连接录音卡' : '开始录音'}
+            caption={
+              session.sleeping
+                ? '录音卡已休眠，点按连接'
+                : canRecord
+                  ? '也可以按录音卡上的录音键'
+                  : '连接录音卡后可录音'
+            }
+            onStart={session.sleeping ? openDeviceSheet : startRecording}
             onPause={() => pnoteSession.pauseRecording()}
             onResume={() => pnoteSession.continueRecording()}
             onStop={() => void stopAndIngest()}

@@ -1,6 +1,8 @@
 package com.weknora.pnote
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import com.wind.pnote.ui.DeviceDataListener
 import com.wind.pnote.ui.PNote
@@ -30,6 +32,11 @@ class PNoteModule : Module(), DeviceDataListener {
   private var lastTransferFormat: String = "unknown"
   private var lastProgressAt = 0L
   private var lastProgressBytes = 0L
+  private val idleHandler by lazy { Handler(Looper.getMainLooper()) }
+  private val idleDisconnect = Runnable {
+    runCatching { PNote.closeConnect() }
+    connectedAddress = null
+  }
 
   override fun definition() = ModuleDefinition {
     Name("PNote")
@@ -55,8 +62,18 @@ class PNoteModule : Module(), DeviceDataListener {
     }
 
     Function("closeConnect") {
+      idleHandler.removeCallbacks(idleDisconnect)
       PNote.closeConnect()
       connectedAddress = null
+    }
+
+    Function("scheduleIdleDisconnect") { delayMs: Double ->
+      idleHandler.removeCallbacks(idleDisconnect)
+      idleHandler.postDelayed(idleDisconnect, delayMs.toLong().coerceAtLeast(0))
+    }
+
+    Function("cancelIdleDisconnect") {
+      idleHandler.removeCallbacks(idleDisconnect)
     }
 
     Function("isDeviceConnected") {
@@ -161,6 +178,7 @@ class PNoteModule : Module(), DeviceDataListener {
     }
 
     OnDestroy {
+      idleHandler.removeCallbacks(idleDisconnect)
       cancelTransfer("module destroyed")
     }
   }
