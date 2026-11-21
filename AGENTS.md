@@ -49,7 +49,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | 命令                                                                                          | 用途                                                         |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
-| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 25 条单测                       |
+| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 27 条单测                       |
 | `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存 32 条单测                         |
 | `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 20 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
@@ -167,7 +167,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 4 个 suite / 25 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 32 条测试 + 录音记录 4 个 suite / 20 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 4 个 suite / 27 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 32 条测试 + 录音记录 4 个 suite / 20 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -234,6 +234,7 @@ go build ./cmd/server
 - 断线重连用 `GET /sessions/continue-stream/:session_id?message_id=`，从 offset 0 重放；重放前必须清空本地段。
 - 停止 = abort + `POST /sessions/:id/stop {message_id}`；两者都要。
 - 引用：`tool_result` 的 `search_knowledge`/`search_results` 与 `read_document` 数据 → `referencesFromToolResult`；历史消息从 `agent_steps.tool_calls[].result.data` 回填；内联 `<kb .../>` 转 `[n](citation-<id>)`。
+- AI 输出中的 HTML 标签由 `formatAnswerWithCitations` 清洗；`<sub>`、`<br>` 等不直接上屏，代码块里的 HTML 保留。
 - Agent 模式可能触发 `spawn_agent`/`wait_agent`，UI 用 `collaboration_status.tasks` 显示子任务卡片；不要把它当成普通 answer 文本。
 
 ### WeKnora 服务端
@@ -262,6 +263,7 @@ go build ./cmd/server
 
 - 录音 Tab 通过 `(tabs)/_layout.tsx` 在整个 Tab 容器内持有 `pnoteSession`，切 Tab 不重新连接；优先上次设备地址（5 秒），失败后扫描（15 秒）。停止录音后的传输/上传由 `RecordingSyncService` 前台服务保持，其他情况下后台不保证传输。录音中可保留连接。连接空闲时按 5 分钟（前台）/60 秒（后台）/停止录音后 60 秒自动休眠断开；录音、传输、上传或灵敏度写入中不断开。休眠后 Chip 显示“已休眠”，点按重新连接。
 - 录音 Tab 不再要求先选知识库。录完自动进入本地“最近录音”并上传整理；只有详情页“存知识库”才选择目标 KB，默认记住上次选择。知识库详情入口的录音卡导入保留为旧版兼容路径。主页面只保留最近录音和底部录音条；设备参数、待同步文件、收音灵敏度收进右上角设备 Sheet，缓存/SN/固件/地址不上主页面。详情页只保留“分享纪要 + 更多”，复制、含逐字稿分享、删除在“更多”里，逐字稿是折叠行。
+- 录音 Tab 最近录音和全部录音列表支持逐条删除（确认后清理本地/服务端草稿，知识库已保存文档不动）；设备 Sheet 的待同步文件也支持逐条删除，传输/上传中禁用，调用 `pnoteSession.deleteFiles`。
 - `pnoteSession.acquire()` 使用引用计数；录音 Tab 和导入面板同时打开时只创建一个 native 订阅。最后一个使用者释放后才停止扫描/关闭连接（录音中除外）。
 - 录音控制：`startRecord`/`pauseRecord`/`continueRecord`/`stopRecord`；`cmd:3 record_state=0/1/2` 同步停止/录音/暂停。`cmd:8` 物理键仍由 native 即时 ack；正式 UI 只保留物理键和录音 Tab。
 - 只做文件同步，不做 BLE 实时音频流。SDK 文件数据是 40 字节裸 Opus 帧；native 在传输完成后用 Ogg Opus 封装，JS 只上传最终 `.ogg`，不在 App 里转写。
