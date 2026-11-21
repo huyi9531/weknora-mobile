@@ -127,7 +127,7 @@ Object.entries({ en, ru, es, pt, fr, de, zh, ja, ro }).forEach(([locale, plurali
 
 const useLanguage = setLanguage(translations, constants.defaultLocale);
 
-setupReactotron('weknora-mobile');
+setupReactotron('guohe-mobile');
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();

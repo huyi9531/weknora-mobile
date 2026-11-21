@@ -8,7 +8,7 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
   const projectId = process.env.EXPO_PUBLIC_PROJECT_ID;
   const appEnv = new AppEnv((process.env.EXPO_PUBLIC_APP_ENV as AppEnvName) || 'development');
 
-  const appId = process.env.EXPO_PUBLIC_APP_ID || 'com.weknora.mobile';
+  const appId = process.env.EXPO_PUBLIC_APP_ID || 'com.guohe.mobile';
   const iosAppStoreId = process.env.EXPO_PUBLIC_IOS_APP_STORE_ID;
   const playStoreAppId = process.env.EXPO_PUBLIC_PLAY_STORE_APP_ID || appId;
 
@@ -26,9 +26,9 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return {
-    name: process.env.EXPO_PUBLIC_APP_NAME || 'WeKnora',
-    slug: process.env.EXPO_PUBLIC_APP_SLUG || 'weknora-mobile',
-    scheme: process.env.EXPO_PUBLIC_APP_SCHEME || 'weknora',
+    name: process.env.EXPO_PUBLIC_APP_NAME || '果核',
+    slug: process.env.EXPO_PUBLIC_APP_SLUG || 'guohe-mobile',
+    scheme: process.env.EXPO_PUBLIC_APP_SCHEME || 'guohe',
     owner: process.env.EXPO_PUBLIC_APP_OWNER as string,
     version: '1.19.1',
     userInterfaceStyle: 'automatic',
@@ -55,8 +55,8 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
         usesNonExemptEncryption: false,
       },
       infoPlist: {
-        // Allow connecting to self-hosted Open WebUI servers that are reachable
-        // only over plain HTTP (local network, Docker, Raspberry Pi, Tailscale).
+        // Allow connecting to self-hosted Guohe servers that are reachable only
+        // over plain HTTP (local network, Docker, Raspberry Pi, Tailscale).
         NSAppTransportSecurity: {
           NSAllowsArbitraryLoads: true,
         },
@@ -72,7 +72,7 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
       }),
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
-        backgroundColor: '#FFFFFF',
+        backgroundColor: '#F4F5F0',
       },
     },
     web: {
@@ -97,35 +97,31 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
         'expo-splash-screen',
         {
           image: './assets/splash.png',
-          backgroundColor: '#ffffff',
-          imageWidth: 100,
+          backgroundColor: '#F4F5F0',
+          imageWidth: 180,
           dark: {
             image: './assets/splash-dark.png',
-            backgroundColor: '#000000',
+            backgroundColor: '#F4F5F0',
           },
         },
       ],
       [
         'expo-image-picker',
         {
-          photosPermission:
-            'Open MobileUI uses your photo library to let you select and share images in chat conversations and set your profile picture.',
-          cameraPermission:
-            'Open MobileUI uses your camera to let you take photos and share them directly in chat conversations.',
+          photosPermission: '果核需要访问相册，以便在聊天中选择和分享图片，以及设置头像。',
+          cameraPermission: '果核需要使用相机，以便拍照并直接分享到聊天中。',
         },
       ],
       [
         'expo-media-library',
         {
-          savePhotosPermission:
-            'Open MobileUI saves photos to your library when you download images shared in chat conversations.',
+          savePhotosPermission: '果核需要保存图片到相册，以便下载聊天中分享的图片。',
         },
       ],
       [
         'expo-audio',
         {
-          microphonePermission:
-            'Open MobileUI uses your microphone to let you record and send voice messages in chat conversations.',
+          microphonePermission: '果核需要使用麦克风，以便录音并在聊天中发送语音。',
           enableBackgroundPlayback: false,
           enableBackgroundRecording: false,
         },
@@ -134,7 +130,7 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
         '@sentry/react-native/expo',
         {
           url: 'https://sentry.io/',
-          organization: 'open-mobileui',
+          organization: 'guohe',
           project: 'react-native',
         },
       ],

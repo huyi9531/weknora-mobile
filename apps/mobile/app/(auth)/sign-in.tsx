@@ -37,8 +37,8 @@ export default function SignInScreen(): ReactElement {
     <ScreenWrapper isKeyboardAvoiding safeAreaProps={{ edges: ['top', 'bottom'] }}>
       <View className='flex-1 px-20 pt-40 gap-16'>
         <View className='gap-4 mb-16'>
-          <AppText className='text-h2-sm sm:text-h2 font-medium'>WeKnora Mobile</AppText>
-          <AppText className='text-sm-sm sm:text-sm text-text-secondary'>登录你的 WeKnora 工作区</AppText>
+          <AppText className='text-h2-sm sm:text-h2 font-medium'>果核</AppText>
+          <AppText className='text-sm-sm sm:text-sm text-text-secondary'>登录你的工作区</AppText>
         </View>
 
         <AppText className='text-xs text-text-secondary'>服务器地址</AppText>

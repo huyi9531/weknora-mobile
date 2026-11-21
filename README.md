@@ -4,6 +4,8 @@
 
 # Open MobileUI
 
+> **当前产品品牌：果核（Guohe）。** 本 README 是上游 Open MobileUI 的历史文档，功能、命令和品牌以 `AGENTS.md` 为准；App 不对外使用 Open MobileUI / Open WebUI 品牌。
+
 ![License](https://img.shields.io/badge/license-GPL%20v3-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-iOS%20%7C%20Android-lightgrey.svg)
 ![React Native](https://img.shields.io/badge/React%20Native-0.79-blue.svg)

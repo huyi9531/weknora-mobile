@@ -58,7 +58,7 @@ object OpusOgg {
   }
 
   private fun opusTags(): ByteArray {
-    val vendor = "WeKnora".toByteArray(Charsets.US_ASCII)
+    val vendor = "Guohe".toByteArray(Charsets.US_ASCII)
     val out = ByteArrayOutputStream()
     out.write("OpusTags".toByteArray(Charsets.US_ASCII))
     writeLE32(out, vendor.size)

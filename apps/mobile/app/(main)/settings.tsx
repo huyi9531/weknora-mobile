@@ -56,7 +56,7 @@ export default function SettingsScreen(): ReactElement {
           className='mt-auto mb-16'
         />
 
-        <AppText className='text-[10px] text-text-tertiary text-center'>WeKnora Mobile · v{appVersion}</AppText>
+        <AppText className='text-[10px] text-text-tertiary text-center'>果核 · v{appVersion}</AppText>
       </View>
     </ScreenWrapper>
   );

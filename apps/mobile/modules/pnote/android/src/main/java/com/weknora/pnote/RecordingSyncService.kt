@@ -111,7 +111,7 @@ class RecordingSyncService : Service() {
     val manager = getSystemService(NotificationManager::class.java)
     val launch = packageManager.getLaunchIntentForPackage(packageName)?.apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-      data = Uri.parse("weknora://recordings/$recordingId")
+      data = Uri.parse("guohe://recordings/$recordingId")
     }
     val pendingIntent = launch?.let {
       PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

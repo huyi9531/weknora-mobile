@@ -212,9 +212,7 @@ export default function KnowledgeListScreen(): ReactElement {
             {modelsQuery.isLoading ? (
               <AppSpinner />
             ) : models.length === 0 ? (
-              <AppText className='text-sm text-red-500'>
-                工作区没有 embedding 模型，请先去 WeKnora Web 控制台配置。
-              </AppText>
+              <AppText className='text-sm text-red-500'>工作区没有 embedding 模型，请先去 管理后台配置。</AppText>
             ) : (
               models.map((model) => (
                 <AppPressable
@@ -232,7 +230,7 @@ export default function KnowledgeListScreen(): ReactElement {
               <AppSpinner />
             ) : asrModels.length === 0 ? (
               <AppText className='text-sm text-text-secondary'>
-                还没有 ASR 模型；录音入库前需要先在 WeKnora Web 控制台配置。
+                还没有 ASR 模型；录音入库前需要先在 管理后台配置。
               </AppText>
             ) : (
               <React.Fragment>
@@ -267,7 +265,7 @@ export default function KnowledgeListScreen(): ReactElement {
         }
       />
 
-      <AppText className='text-[10px] text-text-tertiary text-center pb-4'>WeKnora</AppText>
+      <AppText className='text-[10px] text-text-tertiary text-center pb-4'>果核</AppText>
     </ScreenWrapper>
   );
 }

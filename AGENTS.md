@@ -2,17 +2,18 @@
 
 ## 项目概述
 
-**WeKnora Mobile**：Open MobileUI 的 Android fork，Expo 57 + React Native 0.86 + Nx 20 单仓；数据层已替换为 WeKnora 0.9.x 的 REST + POST SSE，保留 Open MobileUI 的 UI 组件/主题/交互资产。
+**果核（Guohe）**：面向录音卡与 AI 纪要的 Android App，Expo 57 + React Native 0.86 + Nx 20 单仓；内部后端仍是 WeKnora 0.9.x 的 REST + POST SSE，保留 Open MobileUI 的 UI 组件/主题/交互资产，但对外不使用上游品牌。
 
 > **README.md / CONTRIBUTING.md 是上游 Open WebUI 版本的文档，包含大量已废弃的 Open WebUI 功能与命令。本文档是当前 fork 的唯一事实源。** 不要因为 README 写了 Open WebUI / iOS / 多模型就照做。
 
+- **对外品牌**：App 显示名 `果核`，Android package `com.guohe.mobile`，scheme `guohe`；`WeKnora`、`@open-webui-react-native`、`com.weknora.pnote` 仅作为内部工程名，不面向用户。旧包 `com.weknora.mobile` 不会自动升级到新包，本地录音数据也不会自动迁移。
 - **WeKnora 服务端在本仓库 `services/weknora/`**（0.9.0 运行子集，独立 Go/Vue/Python 工程）。后端约束见本文「WeKnora 服务端」；命令在后端目录执行，不要混用根 Nx/npm。
 
 ## 项目结构与模块组织
 
 ```
 apps/mobile/app/                     Expo Router 路由
-  (auth)/                            登录（WeKnora 邮箱密码）
+  (auth)/                            登录（邮箱密码）
   (main)/(tabs)/chat.tsx             问答 Tab：新会话页
   (main)/(tabs)/recording.tsx        录音 Tab：录音卡连接/录音/最近录音
   (main)/recordings/[id].tsx         录音详情：一屏纪要/逐字稿/分享/存 KB

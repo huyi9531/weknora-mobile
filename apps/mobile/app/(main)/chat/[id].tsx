@@ -582,7 +582,7 @@ export default function ChatScreen(): ReactElement {
 
         {isAgentUnbound ? (
           <AppText className='px-16 py-8 text-sm text-red-500'>
-            默认 Agent 未绑定模型，请先在 WeKnora 控制台配置 builtin-smart-reasoning 的 model_id。
+            默认 Agent 未绑定模型，请先在 管理后台配置 builtin-smart-reasoning 的 model_id。
           </AppText>
         ) : null}
 
