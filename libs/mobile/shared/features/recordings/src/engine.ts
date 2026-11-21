@@ -135,6 +135,26 @@ export class RecordingEngine {
   public async retry(id: string): Promise<LocalRecording> {
     const local = this.require(id);
 
+    // The local row can be failed while the server row has already recovered
+    // (for example after a backend fix or a retry from another device). Read
+    // the server first so "重试" reconciles instead of asking the server to
+    // retry a recording that is already ready.
+    try {
+      const remote = await this.api.get(id);
+      const updated = this.applyRemote(id, remote);
+
+      if (remote.status === 'ready' || remote.status === 'archived') {
+        return updated;
+      }
+
+      if (remote.status === 'transcribing' || remote.status === 'summarizing') {
+        return this.poll(id);
+      }
+    } catch {
+      // Fall through to the normal retry path; a transient read failure should
+      // not make the local retry impossible.
+    }
+
     if (!local.transcript) {
       // No transcript means either the upload never reached the server or ASR
       // failed. Re-running create is idempotent on the server and re-enqueues
@@ -306,7 +326,7 @@ export class RecordingEngine {
       title: remote.title || local.title,
       status: remote.status as LocalRecordingStatus,
       transcript: remote.transcript ?? local.transcript,
-      summary: remote.summary ?? local.summary,
+      summary: remote.summary ? { ...remote.summary, key_points: remote.summary.key_points ?? [] } : local.summary,
       exports: remote.exports ?? local.exports,
       error: remote.error
         ? { stage: remote.error.stage, code: remote.error.code, message: remote.error.message }

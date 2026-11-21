@@ -160,6 +160,7 @@ func TestParseRecordingSummaryAllowsEmptyKeyPoints(t *testing.T) {
 	summary, err := parseRecordingSummary(raw, 61)
 	require.NoError(t, err)
 	require.Equal(t, "数字测试", summary.Title)
+	require.NotNil(t, summary.KeyPoints)
 	require.Empty(t, summary.KeyPoints)
 }
 

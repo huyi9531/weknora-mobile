@@ -44,7 +44,7 @@ const duration = (seconds: number): string =>
 
 const cloneSummary = (summary: WkRecordingSummary): WkRecordingSummary => ({
   ...summary,
-  key_points: summary.key_points.map((point) => ({ ...point })),
+  key_points: (summary.key_points ?? []).map((point) => ({ ...point })),
   decisions: summary.decisions?.map((point) => ({ ...point })),
   todos: summary.todos?.map((todo) => ({ ...todo })),
   risks: summary.risks?.map((point) => ({ ...point })),
@@ -273,9 +273,9 @@ export default function RecordingDetailScreen(): ReactElement {
                 textClassName='text-sm'
               />
 
-              {summary.key_points.length > 0 ? (
+              {(summary.key_points?.length ?? 0) > 0 ? (
                 <Section title='要点'>
-                  {summary.key_points.map((point, index) => (
+                  {(summary.key_points ?? []).map((point, index) => (
                     <View key={`${index}-${point.text}`} className='gap-4'>
                       <AppTextInput
                         value={point.text}

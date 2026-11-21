@@ -29,11 +29,11 @@ export function renderRecordingShareText(recording: LocalRecording, options: Sha
     lines.push('');
     lines.push(summary.tldr);
 
-    if (summary.key_points.length > 0) {
+    if ((summary.key_points?.length ?? 0) > 0) {
       lines.push('');
       lines.push('## 要点');
 
-      for (const point of summary.key_points) {
+      for (const point of summary.key_points ?? []) {
         lines.push(`- ${point.text}${point.start_ms ? `（${timestamp(point.start_ms)}）` : ''}`);
       }
     }

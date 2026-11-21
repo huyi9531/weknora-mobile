@@ -151,6 +151,27 @@ describe('RecordingEngine', () => {
     expect(failed?.audioUri).toBe('file:///audio/note.ogg');
   });
 
+  it('reconciles a ready server row when a local recording is failed', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn(),
+      get: jest.fn().mockResolvedValue(remoteRecording('ready')),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api);
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 1 });
+    store.upsert({ ...local, status: 'failed', error: { stage: 'summary', code: 'summary_failed' } });
+
+    const result = await engine.retry(local.id);
+
+    expect(result.status).toBe('ready');
+    expect(api.get).toHaveBeenCalledWith(local.id);
+    expect(api.retry).not.toHaveBeenCalled();
+  });
+
   it('deletes local audio when a recording is removed', async () => {
     const store = new RecordingStore(new MemoryBackend());
     const deleteAudio = jest.fn();

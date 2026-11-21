@@ -112,6 +112,9 @@ func normalizeRecordingSummary(
 	summary.TLDR = recordingTruncateRunes(summary.TLDR, 80)
 
 	summary.KeyPoints = normalizeRecordingPoints(summary.KeyPoints, durationSeconds)
+	if summary.KeyPoints == nil {
+		summary.KeyPoints = []types.RecordingSummaryPoint{}
+	}
 	if len(summary.KeyPoints) > 5 {
 		summary.KeyPoints = summary.KeyPoints[:5]
 	}
