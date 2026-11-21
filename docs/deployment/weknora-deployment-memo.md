@@ -16,6 +16,22 @@ mh.sgszai.com
 2C / 3.4GB / 40GB
 ```
 
+当前低配部署（已完成）：
+
+```text
+服务目录：/opt/weknora-lite
+systemd：weknora-lite.service
+API：http://127.0.0.1:8080
+公网：https://mh.sgszai.com/weknora
+数据库：/opt/weknora-lite/data/weknora.db（SQLite）
+运行方式：WeKnora Lite，一个进程，无 Redis/Postgres/docreader
+演示账号：demo@guohe.local / guohe123456
+演示知识库：果核演示库（含“果核产品演示”手工文档）
+```
+
+已停止并禁用旧的 `pi-web`、`roledesk`、`video-mcp`、`mihomo` 服务以释放资源。
+
+
 为了避开标准 Compose 的 docreader / Postgres / Redis 峰值，低配演示使用 WeKnora Lite：
 
 ```text
@@ -60,11 +76,35 @@ https://mh.sgszai.com/weknora
 
 低配限制：
 
-- 不解析 PDF/Word/图片，文档知识库不是演示重点。
+- 不运行 docreader，PDF/Word/图片上传解析不是演示重点；手工/录音链路可用。
 - 单用户/少量用户；不保证多人并发。
 - SQLite 单 writer，录音多时性能有限。
 - 必须用外部 DashScope/百炼模型，不在 mh 跑本地模型。
 - 磁盘 40GB 只适合演示；正式环境升到 100GB+。
+
+已配置的模型（租户默认）：
+
+```text
+qwen3.8-flash      KnowledgeQA
+qwen3.8-flash      utility
+text-embedding-v4  Embedding
+qwen3-rerank       Rerank
+paraformer-v2      ASR
+```
+
+App 登录时服务器地址填：
+
+```text
+https://mh.sgszai.com/weknora
+```
+
+账号：
+
+```text
+demo@guohe.local
+guohe123456
+```
+
 
 ## 标准部署方案（后续正式）
 
