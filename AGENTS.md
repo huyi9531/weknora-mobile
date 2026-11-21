@@ -16,6 +16,7 @@ apps/mobile/app/                     Expo Router 路由
   (auth)/                            登录（邮箱密码）
   (main)/(tabs)/chat.tsx             问答 Tab：新会话页
   (main)/(tabs)/recording.tsx        录音 Tab：录音卡连接/录音/最近录音
+  (main)/recordings/index.tsx        全部录音列表
   (main)/recordings/[id].tsx         录音详情：一屏纪要/逐字稿/分享/存 KB
   (main)/(tabs)/knowledge.tsx        知识库 Tab：KB 列表
   (main)/chat/[id].tsx               聊天详情（Tab 外，全屏）
@@ -31,6 +32,7 @@ libs/shared/data-access/api/         旧 Open WebUI 数据层，保留但新页�
 libs/mobile/*                        UI kit、主题、markdown、auth/chat 旧 feature
 libs/mobile/shared/features/pnote/   PNote 共享会话、导入面板、事件解析、音频缓存/播放、mock
 libs/mobile/shared/features/recordings/ 录音本地存储、RecordingEngine、分享、通知
+apps/mobile/assets/brand/             果核品牌 SVG 源：icon.svg / icon-foreground.svg / icon-dark.svg
 apps/mobile/tools/gradle/aliyun.init.gradle  Maven 阿里云镜像（应纳入版本控制）
 apps/mobile/android/                 Expo prebuild 产物（.gitignore 忽略）
 services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（独立工程）
@@ -48,8 +50,8 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
 | `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 25 条单测                       |
-| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存 29 条单测                         |
-| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 10 条单测                             |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存 32 条单测                         |
+| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 20 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
@@ -74,14 +76,16 @@ npm run start:mock            # 后续 JS 改动热更新
 
 | 场景                        | 命令                                                               | 说明                                                                                  |
 | --------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| 只改 JS/UI                  | `bash apps/mobile/tools/gradle/fast-release.sh`                    | 只 rerun Expo bundle + 重打包；本机实测约 4–5 分钟（整包 `--rerun-tasks` 约 10 分钟） |
+| 只改 JS/UI                  | `bash apps/mobile/tools/gradle/fast-release.sh`                    | 只 rerun Expo bundle + 重打包；本机实测约 2–4 分钟（整包 `--rerun-tasks` 约 10 分钟） |
 | 改了 native/Kotlin/Manifest | `APP_ABI=arm64-v8a bash apps/mobile/tools/gradle/build-release.sh` | 首次会重编 arm64 native；之后 JS-only 仍用 fast-release                               |
 | 最终分发                    | `bash apps/mobile/tools/gradle/build-release.sh`                   | 不设 `APP_ABI`，构建全部 ABI 的 universal APK                                         |
 
 - **不要对整条 `assembleRelease` 加 `--rerun-tasks`**：它会重跑 1500+ 个 native/Java/Kotlin 任务；`fast-release.sh` 只对 `createBundleReleaseJsAndAssets` 加。
 - **不要为了“打小包”在 JS-only 改动时切 `APP_ABI`**：ABI 集合变化会让 CMake/native 重新编译，反而更慢；固定 ABI 后再打 JS。
+- **模拟器是 x86_64，不是 arm64**：只打 `APP_ABI=arm64-v8a` 的 APK 装模拟器会报 `SoLoaderDSONotFoundError: libreactnative.so`；模拟器验证用不带 `APP_ABI` 的 universal APK，或单独打 `APP_ABI=x86_64`。
 - `tools/plugins/withBuildPerf.js` 在 prebuild 时写入 Gradle caching / JVM 4G / 关闭 release PNG crunch；`prebuild --clean` 会重建 android，非 native 配置变化不要跑。
 - Gradle 使用 daemon、`--build-cache --parallel`；不要再加 `--no-daemon`。需要断网构建可设 `GRADLE_OFFLINE=1`。
+- `prebuild --clean` 前先停止 Gradle daemon（`"$(find "$HOME/.gradle/wrapper/dists/gradle-9.3.1-bin" -path '*/gradle-9.3.1/bin/gradle' | head -1)" --stop`）；否则 Windows 上 `android/app/build/.../classes*.dex` 会被锁住，报 EBUSY。
 
 ### Android release 构建（本机验证过的链路）
 
@@ -95,7 +99,7 @@ test -f ../tools/gradle/aliyun.init.gradle
 GRADLE_BIN=$(find "$HOME/.gradle/wrapper/dists/gradle-9.3.1-bin" \
   -path '*/gradle-9.3.1/bin/gradle' | head -1)
 SENTRY_DISABLE_AUTO_UPLOAD=true "$GRADLE_BIN" assembleRelease \
-  -I ../tools/gradle/aliyun.init.gradle --no-daemon
+  -I ../tools/gradle/aliyun.init.gradle --build-cache --parallel
 ```
 
 - 产物：`apps/mobile/android/app/build/outputs/apk/release/app-release.apk`。
@@ -109,7 +113,7 @@ SENTRY_DISABLE_AUTO_UPLOAD=true "$GRADLE_BIN" assembleRelease \
 ```bash
 adb devices
 adb install -r -d apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的 WeKnora
+adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的果核后端
 ```
 
 - 手机与 PC 同局域网时，App 服务器地址填 PC 当前局域网 IP（不要写死固定 IP）。
@@ -126,6 +130,7 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的 
 - **新增 SSE 事件**：改 `sse/parser.ts`（如需）与 `sse/reducer.ts`，补 `reducer.spec.ts`；不要在 UI 里解析帧。
 - **录音卡相关**：UI 日常用 `npm run android:mock`，不要连真机卡；涉及 BLE、真实传输、音频质量才上真机。
 - **录音 AI 纪要**：录音停止后自动写入本地 `recording:*` 并上传 `/api/v1/recordings`，不要回到“先选 KB 再导入”的旧流程；保存 KB 在详情页一键完成。分享默认只带纪要，逐字稿需显式选择。
+- **改品牌图标**：以 `apps/mobile/assets/brand/icon.svg` 为源，派生 `icon.png`、透明 `adaptive-icon.png`、`splash*.png` 和 `libs/mobile/shared/ui/ui-kit/src/assets/images/ai-logo*.png`；所有派生图保持等比，禁止把非方形主体直接 `resize` 成正方形。
 - **文件上传**：必须用 `expo-file-system` 的 `File`，`form.append('file', new File(uri), name)`；不要用 RN 的 `{uri,name,type}`（Expo 全局 fetch 会报 `Unsupported FormDataPart implementation`）。
 - **新建 KB 的模型**：`listModels('Embedding')` 会在客户端再过滤 `type === 'Embedding'`；服务端 `?type=` 不可靠，别删这个过滤。
 - **快速问答**：已从移动端 UI 砍掉。Agent 列表过滤 `builtin-quick-answer` 和 `agent_mode === 'quick-answer'`；默认/回退 `builtin-smart-reasoning`。不要重新加回新建会话页。
@@ -208,8 +213,8 @@ go build ./cmd/server
 
 ## 提交与 PR 规范
 
-- 仓库是 upstream fork；当前工作区包含未提交的 fork 改动，不要直接 push 到上游分支。
-- 遵循全局 Git 规则：显式路径 `git add`，不 `git add -A`；每个验证通过的小目标单独提交；默认不 push。
+- `origin` 是 `huyi9531/weknora-mobile`；`upstream` 是 `RonasIT/open-webui-react-native`。只 push origin，绝不 push upstream。
+- 当前功能分支是 `feat/pnote-recording-card`；遵循全局 Git 规则：显式路径 `git add`，不 `git add -A`；每个验证通过的小目标单独提交；默认不 push，用户明确要求时才推。
 - `.agents/`（方案/ledger）随仓库版本化，便于追溯；只放文本记录，不放密钥、截图或临时产物。
 
 ## 架构概览与关键机制
@@ -323,7 +328,7 @@ npm run start:mock
 
 # 跑 mock Maestro 流程
 cd ../..
-maestro test -e APP_ID=com.weknora.mobile \
+maestro test -e APP_ID=com.guohe.mobile \
   -e API_URL=http://localhost:8080 \
   -e EMAIL="$E2E_EMAIL" -e PASSWORD="$E2E_PASSWORD" \
   .maestro/mock/recording.yaml

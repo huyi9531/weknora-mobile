@@ -4,7 +4,7 @@ tags:
   - mock
 ---
 - launchApp
-- openLink: 'exp+weknora-mobile://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081'
+- openLink: 'exp+guohe-mobile://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081'
 - extendedWaitUntil:
     visible: '新会话'
     timeout: 120000

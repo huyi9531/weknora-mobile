@@ -63,7 +63,7 @@ the local-only mock flow:
 cd apps/mobile
 npm run android:mock
 # another shell
-maestro test -e APP_ID=com.weknora.mobile -e API_URL=http://localhost:8080 -e EMAIL="$E2E_EMAIL" -e PASSWORD="$E2E_PASSWORD" .maestro/mock/recording.yaml
+maestro test -e APP_ID=com.guohe.mobile -e API_URL=http://localhost:8080 -e EMAIL="$E2E_EMAIL" -e PASSWORD="$E2E_PASSWORD" .maestro/mock/recording.yaml
 ```
 
 The mock flow lives outside `flows/` so CI keeps testing the real APK. See
