@@ -49,7 +49,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | 命令                                                                                          | 用途                                                         |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
-| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 28 条单测                       |
+| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 32 条单测                       |
 | `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存 32 条单测                         |
 | `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 20 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
@@ -167,7 +167,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 5 个 suite / 28 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 32 条测试 + 录音记录 4 个 suite / 20 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 7 个 suite / 32 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 32 条测试 + 录音记录 4 个 suite / 20 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -224,6 +224,7 @@ go build ./cmd/server
 - `weknoraAuth$` 是 App 唯一登录态；`app/index.tsx` 等 `useRootNavigationState()` 就绪后再 reset，避免“navigation object hasn't been initialized”。
 - API 地址固定在 `libs/shared/data-access/weknora/src/config.ts` 的 `BUILT_IN_BASE_URL`，登录页不提供服务器输入；旧 `weknoraApiUrl` 缓存不再读取。
 - token 在 `expo-secure-store`；刷新是单飞 Promise，成功后**先写 refresh 再写 access**；刷新响应里的 access + refresh 必须一起保存（旋转语义）。
+- 登录态快照存在 MMKV 的 `weknoraAuthSession`（只含 user/tenant/memberships，不含 token）；冷启动先用快照进入首页，再后台校验 `/auth/me`。网络错误、超时、5xx 不清 token；只有 401/403 才清登录态。
 - `hydrateAuth` 有 6 秒上限；服务端不可达时落到登录页，不卡 splash。
 - `request` 默认 15 秒超时；401 自动刷新并重试一次。旧 `authState$`/MMKV token 仍存在但新根导航不再使用。
 

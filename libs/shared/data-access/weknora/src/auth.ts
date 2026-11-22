@@ -1,6 +1,8 @@
+import { isAuthFailure } from './auth-policy';
 import { rawRequest, request } from './http';
 import { clearTokens, hydrateTokens, getAccessToken, getRefreshToken, saveTokens } from './secure-store';
-import { clearAuthSession, setAuthSession, weknoraAuth$ } from './state';
+import { clearAuthSession, getCachedAuthSession, setAuthSession, weknoraAuth$ } from './state';
+import type { WkAuthSession } from './auth-session';
 import type { WkLoginResponse, WkMeResponse } from './types';
 
 const HYDRATE_TIMEOUT_MS = 6_000;
@@ -48,13 +50,23 @@ export async function login({ email, password }: LoginInput): Promise<WkLoginRes
 }
 
 export async function hydrateAuth(): Promise<void> {
+  let cachedSession: WkAuthSession | null = null;
+
   try {
     await hydrateTokens();
 
     if (!getAccessToken() && !getRefreshToken()) {
-      weknoraAuth$.isHydrated.set(true);
+      clearAuthSession();
 
       return;
+    }
+
+    // Restore the last confirmed session before validating it. A slow network
+    // must not turn a valid login into a sign-in screen on every cold start.
+    cachedSession = getCachedAuthSession();
+
+    if (cachedSession) {
+      setAuthSession(cachedSession);
     }
 
     // If only the refresh token survived a partial write, `request` will
@@ -75,9 +87,15 @@ export async function hydrateAuth(): Promise<void> {
       tenant: data.tenant,
       memberships: data.memberships ?? [],
     });
-  } catch {
-    await clearTokens();
-    clearAuthSession();
+  } catch (error) {
+    if (isAuthFailure(error)) {
+      await clearTokens();
+      clearAuthSession();
+    } else if (!cachedSession) {
+      // Without a cached user there is nothing safe to render. Keep the tokens
+      // so the next cold start can validate them again.
+      clearAuthSession();
+    }
   } finally {
     weknoraAuth$.isHydrated.set(true);
   }

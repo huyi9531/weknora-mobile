@@ -1,4 +1,6 @@
 import { observable } from '@legendapp/state';
+import { appStorageService } from '@open-webui-react-native/shared/data-access/storage';
+import { parseAuthSession, type WkAuthSession } from './auth-session';
 import type { WkMembership, WkTenant, WkUser } from './types';
 
 export interface WkAuthState {
@@ -17,7 +19,10 @@ export const weknoraAuth$ = observable<WkAuthState>({
   memberships: [],
 });
 
-export function setAuthSession(payload: { user: WkUser; tenant: WkTenant; memberships: Array<WkMembership> }): void {
+export const getCachedAuthSession = (): WkAuthSession | null =>
+  parseAuthSession(appStorageService.weknoraAuthSession.get());
+
+export function setAuthSession(payload: WkAuthSession): void {
   weknoraAuth$.set({
     isAuthenticated: true,
     isHydrated: true,
@@ -25,6 +30,8 @@ export function setAuthSession(payload: { user: WkUser; tenant: WkTenant; member
     tenant: payload.tenant,
     memberships: payload.memberships ?? [],
   });
+
+  appStorageService.weknoraAuthSession.set(JSON.stringify(payload));
 }
 
 export function clearAuthSession(): void {
@@ -35,4 +42,6 @@ export function clearAuthSession(): void {
     tenant: null,
     memberships: [],
   });
+
+  appStorageService.weknoraAuthSession.remove();
 }

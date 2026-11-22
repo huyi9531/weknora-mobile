@@ -1,4 +1,5 @@
 import { encode } from 'base64-arraybuffer';
+import { isAuthFailure } from './auth-policy';
 import { getBaseUrl } from './config';
 import { clearTokens, getAccessToken, getRefreshToken, saveTokens } from './secure-store';
 import { clearAuthSession } from './state';
@@ -138,8 +139,11 @@ export function refreshAccessToken(): Promise<void> {
     await saveTokens(response.access_token, response.refresh_token);
   })()
     .catch(async (error: unknown) => {
-      await clearTokens();
-      clearAuthSession();
+      if (isAuthFailure(error)) {
+        await clearTokens();
+        clearAuthSession();
+      }
+
       throw error;
     })
     .finally(() => {
