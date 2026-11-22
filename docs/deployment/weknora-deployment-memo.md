@@ -92,6 +92,17 @@ qwen3-rerank       Rerank
 paraformer-v2      ASR
 ```
 
+内置 Agent 的模型不会自动继承租户默认，必须单独绑定，否则问答会报
+`chat model is not configured: please set model_id on agent builtin-smart-reasoning`：
+
+```text
+PATCH /api/v1/agents/builtin-smart-reasoning
+model_id        = 472187b1-2073-43ef-980a-73611b656c75  (qwen3.8-flash)
+rerank_model_id = 9175ce5f-df2d-403d-b6f1-727a7a9fdedf  (qwen3-rerank)
+```
+
+`builtin-quick-answer` 也已同样绑定，避免后续切换 Agent 时再次报错。
+
 同一地址已内置在 App，登录页不再显示服务器输入框。
 
 ```text
