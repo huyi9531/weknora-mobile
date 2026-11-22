@@ -49,7 +49,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | 命令                                                                                          | 用途                                                         |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
-| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 27 条单测                       |
+| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 28 条单测                       |
 | `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存 32 条单测                         |
 | `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 20 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
@@ -116,8 +116,8 @@ adb install -r -d apps/mobile/android/app/build/outputs/apk/release/app-release.
 adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的果核后端
 ```
 
-- 手机与 PC 同局域网时，App 服务器地址填 PC 当前局域网 IP（不要写死固定 IP）。
-- App 默认 `http://localhost:8080`；登录页可改。
+- App 的生产服务地址已内置为 `https://mh.sgszai.com/weknora`，登录页不再提供服务器地址输入；release 构建忽略 `EXPO_PUBLIC_WEKNORA_API_URL`，只有本地开发包可用它覆盖。
+- 本地调试可直接 `adb reverse tcp:8080 tcp:8080` 后在开发环境设置 `EXPO_PUBLIC_WEKNORA_API_URL=http://localhost:8080`；不要把这个变量带进 release 构建。
 - 真机验证必须读 `logcat`；`UIManagerHelper` soft exception 是已知的 RN Modal 问题，当前应保持为 0；`UiAutomation` 的 FATAL 来自 uiautomator 工具进程，不是 App 崩溃。
 
 ## 常见改动怎么做
@@ -167,7 +167,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 4 个 suite / 27 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 32 条测试 + 录音记录 4 个 suite / 20 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 5 个 suite / 28 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 32 条测试 + 录音记录 4 个 suite / 20 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -222,6 +222,7 @@ go build ./cmd/server
 ### 认证
 
 - `weknoraAuth$` 是 App 唯一登录态；`app/index.tsx` 等 `useRootNavigationState()` 就绪后再 reset，避免“navigation object hasn't been initialized”。
+- API 地址固定在 `libs/shared/data-access/weknora/src/config.ts` 的 `BUILT_IN_BASE_URL`，登录页不提供服务器输入；旧 `weknoraApiUrl` 缓存不再读取。
 - token 在 `expo-secure-store`；刷新是单飞 Promise，成功后**先写 refresh 再写 access**；刷新响应里的 access + refresh 必须一起保存（旋转语义）。
 - `hydrateAuth` 有 6 秒上限；服务端不可达时落到登录页，不卡 splash。
 - `request` 默认 15 秒超时；401 自动刷新并重试一次。旧 `authState$`/MMKV token 仍存在但新根导航不再使用。
@@ -300,7 +301,7 @@ go build ./cmd/server
 
 ## 安全与配置说明
 
-- 环境变量只列名，不写值：`EXPO_PUBLIC_WEKNORA_API_URL`、`EXPO_PUBLIC_APP_ID`、`EXPO_PUBLIC_APP_NAME`、`EXPO_PUBLIC_APP_SLUG`、`EXPO_PUBLIC_APP_SCHEME`、`EXPO_PUBLIC_APP_ENV`、`SENTRY_DSN`；旧 Supabase 变量仅为兼容保留。
+- 环境变量只列名，不写值：`EXPO_PUBLIC_APP_ID`、`EXPO_PUBLIC_APP_NAME`、`EXPO_PUBLIC_APP_SLUG`、`EXPO_PUBLIC_APP_SCHEME`、`EXPO_PUBLIC_APP_ENV`、`SENTRY_DSN`；`EXPO_PUBLIC_WEKNORA_API_URL` 仅用于本地开发覆盖，release 构建忽略。旧 Supabase 变量仅为兼容保留。
 - 模型 API Key 只存在 WeKnora 服务端；App 只持有用户 JWT。
 - 构建开关：`SENTRY_DISABLE_AUTO_UPLOAD=true`（本机无 Sentry token）。
 - 不要读取/提交 `.env`、`.env.local`；模板见 `apps/mobile/.env.template`。

@@ -1,7 +1,7 @@
 import { useSelector } from '@legendapp/state/react';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import { AppButton, AppHeader, AppText, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
-import { getBaseUrl, logout, weknoraAuth$ } from '@open-webui-react-native/shared/data-access/weknora';
+import { logout, weknoraAuth$ } from '@open-webui-react-native/shared/data-access/weknora';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { ReactElement, useState } from 'react';
@@ -36,11 +36,6 @@ export default function SettingsScreen(): ReactElement {
             {tenant?.name || '—'}
             {membership[0]?.role ? ` · ${membership[0].role}` : ''}
           </AppText>
-        </View>
-
-        <View className='p-16 rounded-2xl bg-background-secondary gap-8'>
-          <AppText className='text-xs text-text-secondary'>服务器</AppText>
-          <AppText className='text-sm'>{getBaseUrl()}</AppText>
         </View>
 
         <AppButton

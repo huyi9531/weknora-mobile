@@ -89,7 +89,7 @@ async function fetchWithTimeout(
     return await fetch(url, { ...init, signal: controller.signal });
   } catch (error) {
     if (timedOut) {
-      throw new WkApiError(408, '请求超时，请检查服务器地址和网络');
+      throw new WkApiError(408, '请求超时，请检查网络后重试');
     }
 
     throw error;
@@ -102,10 +102,9 @@ async function fetchWithTimeout(
 export async function rawRequest<T>(
   path: string,
   init: RequestInit = {},
-  baseUrl: string = getBaseUrl(),
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<T> {
-  const response = await fetchWithTimeout(`${baseUrl}/api/v1${path}`, init, timeoutMs);
+  const response = await fetchWithTimeout(`${getBaseUrl()}/api/v1${path}`, init, timeoutMs);
 
   if (!response.ok) {
     const body = await readBody(response);

@@ -1,22 +1,51 @@
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
-import { AppButton, AppText, AppTextInput, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
+import {
+  AppButton,
+  AppImage,
+  AppText,
+  AppTextInput,
+  Images,
+  View,
+} from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { useInitialNavigation } from '@open-webui-react-native/mobile/shared/utils/navigation';
-import { getBaseUrl, login } from '@open-webui-react-native/shared/data-access/weknora';
-import { ReactElement, useState } from 'react';
+import { login, WkApiError } from '@open-webui-react-native/shared/data-access/weknora';
+import { ReactElement, useRef, useState } from 'react';
+import { TextInput } from 'react-native';
 
-const errorText = (error: unknown): string =>
-  error instanceof Error ? error.message : '登录失败，请检查服务器地址和账号';
+const errorText = (error: unknown): string => {
+  if (error instanceof WkApiError) {
+    if (error.status === 400 || error.status === 401) {
+      return '邮箱或密码不正确';
+    }
+
+    if (error.status === 429) {
+      return '尝试次数过多，请稍后再试';
+    }
+
+    if (error.status >= 500) {
+      return '服务暂时不可用，请稍后重试';
+    }
+  }
+
+  if (error instanceof Error && /network request failed|failed to fetch|network error/i.test(error.message)) {
+    return '网络连接失败，请稍后重试';
+  }
+
+  return error instanceof Error ? error.message : '登录失败，请稍后重试';
+};
 
 export default function SignInScreen(): ReactElement {
   const { resetToCreateChatScreen } = useInitialNavigation();
-  const [baseUrl, setBaseUrl] = useState(getBaseUrl());
+  const passwordRef = useRef<TextInput>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const canSubmit = email.trim().length > 0 && password.length > 0;
+
   const handleSubmit = async (): Promise<void> => {
-    if (isLoading) {
+    if (isLoading || !canSubmit) {
       return;
     }
 
@@ -24,7 +53,7 @@ export default function SignInScreen(): ReactElement {
     setIsLoading(true);
 
     try {
-      await login({ baseUrl, email: email.trim(), password });
+      await login({ email: email.trim(), password });
       resetToCreateChatScreen();
     } catch (requestError) {
       setError(errorText(requestError));
@@ -34,47 +63,61 @@ export default function SignInScreen(): ReactElement {
   };
 
   return (
-    <ScreenWrapper isKeyboardAvoiding safeAreaProps={{ edges: ['top', 'bottom'] }}>
-      <View className='flex-1 px-20 pt-40 gap-16'>
-        <View className='gap-4 mb-16'>
+    <ScreenWrapper safeAreaProps={{ edges: ['top', 'bottom'] }}>
+      <View className='flex-1 w-full max-w-[420px] self-center px-24 pt-48 pb-24'>
+        <View className='items-center gap-8 mb-40'>
+          <AppImage
+            source={Images.aiLogo}
+            style={{ width: 76, height: 76 }}
+            contentFit='contain'
+            accessibilityLabel='果核'
+          />
           <AppText className='text-h2-sm sm:text-h2 font-medium'>果核</AppText>
           <AppText className='text-sm-sm sm:text-sm text-text-secondary'>登录你的工作区</AppText>
         </View>
 
-        <AppText className='text-xs text-text-secondary'>服务器地址</AppText>
-        <AppTextInput
-          value={baseUrl}
-          onChangeText={setBaseUrl}
-          autoCapitalize='none'
-          autoCorrect={false}
-          keyboardType='url'
-          placeholder='http://192.168.8.7:8080'
-        />
+        <View className='gap-8'>
+          <AppText className='text-xs text-text-secondary'>邮箱</AppText>
+          <AppTextInput
+            value={email}
+            onChangeText={setEmail}
+            placeholder='you@example.com'
+            accessibilityLabel='邮箱'
+            autoCapitalize='none'
+            autoCorrect={false}
+            autoComplete='email'
+            textContentType='username'
+            keyboardType='email-address'
+            returnKeyType='next'
+            blurOnSubmit={false}
+            onSubmitEditing={() => passwordRef.current?.focus()}
+          />
+        </View>
 
-        <AppText className='text-xs text-text-secondary'>邮箱</AppText>
-        <AppTextInput
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize='none'
-          autoCorrect={false}
-          keyboardType='email-address'
-          placeholder='you@example.com'
-        />
+        <View className='gap-8 mt-16'>
+          <AppText className='text-xs text-text-secondary'>密码</AppText>
+          <AppTextInput
+            ref={passwordRef}
+            value={password}
+            onChangeText={setPassword}
+            placeholder='输入密码'
+            accessibilityLabel='密码'
+            autoCapitalize='none'
+            autoCorrect={false}
+            autoComplete='current-password'
+            textContentType='password'
+            secureTextEntry
+            returnKeyType='go'
+            onSubmitEditing={handleSubmit}
+          />
+        </View>
 
-        <AppText className='text-xs text-text-secondary'>密码</AppText>
-        <AppTextInput
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          placeholder='输入密码'
-          onSubmitEditing={handleSubmit}
-        />
-
-        {error ? <AppText className='text-sm text-red-500'>{error}</AppText> : null}
+        {error ? <AppText className='text-sm-sm sm:text-sm text-status-danger mt-16'>{error}</AppText> : null}
 
         <AppButton
           text='登录'
-          className='mt-16'
+          className='mt-24'
+          disabled={!canSubmit}
           isLoading={isLoading}
           onPress={handleSubmit} />
       </View>

@@ -1,4 +1,3 @@
-import { setBaseUrl } from './config';
 import { rawRequest, request } from './http';
 import { clearTokens, hydrateTokens, getAccessToken, getRefreshToken, saveTokens } from './secure-store';
 import { clearAuthSession, setAuthSession, weknoraAuth$ } from './state';
@@ -23,14 +22,11 @@ const withTimeout = <T>(promise: Promise<T>, timeoutMs: number): Promise<T> =>
   });
 
 export interface LoginInput {
-  baseUrl: string;
   email: string;
   password: string;
 }
 
-export async function login({ baseUrl, email, password }: LoginInput): Promise<WkLoginResponse> {
-  setBaseUrl(baseUrl);
-
+export async function login({ email, password }: LoginInput): Promise<WkLoginResponse> {
   const response = await rawRequest<WkLoginResponse>('/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -62,7 +58,7 @@ export async function hydrateAuth(): Promise<void> {
     }
 
     // If only the refresh token survived a partial write, `request` will
-    // refresh through its 401 path. The race keeps a stale LAN server from
+    // refresh through its 401 path. The timeout keeps a stale session from
     // leaving the app on the splash screen forever.
     const response = await withTimeout(
       request<{ data: WkMeResponse }>('/auth/me', {}, { timeoutMs: HYDRATE_TIMEOUT_MS }),

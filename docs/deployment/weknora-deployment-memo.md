@@ -2,7 +2,7 @@
 
 ## 当前目标
 
-- App 端后续移除服务器地址输入，固定一个 HTTPS 域名。
+- App 端服务地址已内置为 `https://mh.sgszai.com/weknora`，登录页不再要求用户填写。
 - 先用 `mh.sgszai.com` 做低配演示，保证 App 登录、录音、问答链路可走通。
 - 正式部署再升级到标准 WeKnora Compose 方案。
 
@@ -68,7 +68,7 @@ location /weknora/ {
 }
 ```
 
-App 登录服务器填：
+App 使用的服务地址（已内置在 App，不需要用户填写）：
 
 ```text
 https://mh.sgszai.com/weknora
@@ -92,7 +92,7 @@ qwen3-rerank       Rerank
 paraformer-v2      ASR
 ```
 
-App 登录时服务器地址填：
+同一地址已内置在 App，登录页不再显示服务器输入框。
 
 ```text
 https://mh.sgszai.com/weknora

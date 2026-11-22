@@ -11,7 +11,6 @@ export const storage = new MMKV({
 class AppStorageService {
   public token = new StorageItem('token', storage);
   public apiUrl = new StorageItem('apiUrl', storage);
-  public weknoraApiUrl = new StorageItem('weknoraApiUrl', storage);
   public weknoraKbScopes = new StorageItem('weknoraKbScopes', storage);
   public pnoteLastDevice = new StorageItem('pnoteLastDevice', storage);
   public pnoteTargetKbId = new StorageItem('pnoteTargetKbId', storage);
