@@ -22,12 +22,12 @@ apps/mobile/app/                     Expo Router 路由
   (main)/chat/[id].tsx               聊天详情（Tab 外，全屏）
   (main)/chat/list.tsx               历史会话（Tab 外，从问答 header 进入）
   (main)/knowledge/[id].tsx          KB 详情：文档/上传/预览/搜索
-  (main)/settings.tsx                账号/服务器/知识库管理/退出
+  (main)/settings.tsx                账号/知识库管理/退出
 libs/shared/data-access/weknora/     新 WeKnora 数据层（本文档重点）
   src/auth.ts sessions.ts messages.ts chat.ts references.ts
   src/sse/parser.ts reducer.ts       SSE 解析与纯状态机
   src/documents.ts kb.ts search.ts   KB/文档/搜索
-  src/secure-store.ts http.ts state.ts
+  src/secure-store.ts http.ts state.ts auth-session.ts auth-policy.ts
 libs/shared/data-access/api/         旧 Open WebUI 数据层，保留但新页面不用
 libs/mobile/*                        UI kit、主题、markdown、auth/chat 旧 feature
 libs/mobile/shared/features/pnote/   PNote 共享会话、导入面板、事件解析、音频缓存/播放、mock
@@ -224,8 +224,8 @@ go build ./cmd/server
 - `weknoraAuth$` 是 App 唯一登录态；`app/index.tsx` 等 `useRootNavigationState()` 就绪后再 reset，避免“navigation object hasn't been initialized”。
 - API 地址固定在 `libs/shared/data-access/weknora/src/config.ts` 的 `BUILT_IN_BASE_URL`，登录页不提供服务器输入；旧 `weknoraApiUrl` 缓存不再读取。
 - token 在 `expo-secure-store`；刷新是单飞 Promise，成功后**先写 refresh 再写 access**；刷新响应里的 access + refresh 必须一起保存（旋转语义）。
-- 登录态快照存在 MMKV 的 `weknoraAuthSession`（只含 user/tenant/memberships，不含 token）；冷启动先用快照进入首页，再后台校验 `/auth/me`。网络错误、超时、5xx 不清 token；只有 401/403 才清登录态。
-- `hydrateAuth` 有 6 秒上限；服务端不可达时落到登录页，不卡 splash。
+- 登录态快照存在 MMKV 的 `weknoraAuthSession`（只含 user/tenant/memberships，不含 token）；token 仍只走 `expo-secure-store`。
+- `hydrateAuth` 冷启动先用快照进入首页，再在后台校验 `/auth/me`（6 秒上限）；有快照时网络失败/超时保留首页，无快照才落到登录页。只有 401/403 或 refresh 明确失败才清 token；网络错误、超时、5xx 不清，避免弱网每次重登。
 - `request` 默认 15 秒超时；401 自动刷新并重试一次。旧 `authState$`/MMKV token 仍存在但新根导航不再使用。
 
 ### 聊天 SSE
@@ -242,6 +242,7 @@ go build ./cmd/server
 ### WeKnora 服务端
 
 - 后端在 `services/weknora/`，是 0.9.0 运行子集；根 Go module 在 `services/weknora/go.mod`，`frontend/` 有独立 `package-lock.json`，`docreader/` 是独立 Python gRPC 服务，`third_party/anydoc-go/` 也有独立 `go.mod`。不要混用根 Nx/npm。
+- 当前低配演示部署见 `docs/deployment/weknora-deployment-memo.md`：Lite 单进程 + SQLite，无 docreader/Redis/Postgres；PDF/Word/图片上传解析不可用，手工/录音链路可用。
 - 分层：`cmd/server` 入口；`internal/handler` HTTP，`internal/router` 路由 + RBAC，`internal/application/service` 业务，`internal/types` 跨层契约，`internal/application/service/chat_pipeline/` 检索/生成插件。业务逻辑不要写进 handler。
 - 新增 REST API：handler 必须带 `@x-agent` / `@x-agent-hint` swagger 注解；router 按现有模式挂 `apiKeyGroup` + 角色（Viewer/Admin/Contributor）+ `KBAccessRead`/`KBAccessWrite`；跑 `make docs` 更新 swagger 并补 `_test.go`。
 - 数据库迁移：在 `migrations/versioned/` 加一对 `NNNNNN_<name>.up.sql` / `.down.sql`；**已合并的迁移只增不改**；`AUTO_MIGRATE=true` 启动时执行。
@@ -252,7 +253,7 @@ go build ./cmd/server
 - 前端：页面在 `frontend/src/views/`，路由在 `frontend/src/router/`；文案进 `frontend/src/i18n/locales/*.ts`，改完跑 `npm run check-i18n`；构建用 `cd frontend && npm ci && npm run build`。
 - 测试：后端单测用 `./scripts/test-go.sh`；完整 `go test ./...` 需要 Linux/CI 和数据库依赖，不要拿本机 `go build` 冒充测试通过。
 - 本机环境：`.env` 从 `.env.example` 生成且不入库；`JWT_SECRET`、`SYSTEM_AES_KEY`、模型 Key 只在服务端。cgo 构建用 `CGO_ENABLED=1 CGO_LDFLAGS=-lsqlite3`（SQLite 头/库在 mingw 默认路径）；启动加 `DUCKDB_SKIP_EXTENSION_LOAD=1`，避免 DuckDB 扩展联网挂起。
-- `builtin-smart-reasoning` 必须同时绑定 KnowledgeQA chat 模型和 Rerank 模型；缺 rerank 时服务端会报 `rerank model is not configured`。这是服务端配置，不是 App 能修的。
+- `builtin-smart-reasoning` 必须同时绑定 KnowledgeQA chat 模型和 Rerank 模型；缺 chat 报 `chat model is not configured`，缺 rerank 报 `rerank model is not configured`。这是服务端配置，不是 App 能修的。
 - App 不保存模型 API Key；模型由服务端 `/api/v1/models` 配置，客户端只读模型列表。
 - 后端本地开发服务默认 `http://localhost:8080`，API 前缀 `/api/v1`；dev 测试数据（M0 测试库/测试会话）不属于产品初始化，清理前确认引用验证是否还需要。
 
