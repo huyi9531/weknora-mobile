@@ -69,3 +69,7 @@
 - 2026-11-20 长音频 ASR 增加可选 `TranscribeReader`：DashScope 临时上传改为已知 Content-Length 的流式 multipart，`protocolASR`/Langfuse 包装透传；非流式模型仍回退整段读取 — 128MB 是产品边界，不是内存安全证明。
 - 2026-11-20 用 SQLite 临时实例验证 `/api/v1/recordings`：创建 201、详情/列表/改名/重试/删除 200；无模型时按 `asr_failed` 落 failed，不丢音频 — 临时库已清理，未动 8080 开发库。
 - 2026-11-20 构建提速：新增 `fast-release.sh`（只 rerun JS bundle）与 `build-release.sh`（可选单 ABI）、`withBuildPerf` Gradle 属性插件；本机 JS-only release 从整包 `--rerun-tasks` 约 10 分钟降到约 4–5 分钟；日常改用 dev client/Metro，不再每次打 release。
+- 2026-11-23 录音停止后列表不动：根因是本地行要等整段卡→手机传输完成才写入（`ingestCardFile` 的 `await pnoteAudioCache.ensure`），传输期间页面无任何反馈，下拉刷新又只刷录音卡文件列表、不会重读 store — 修法是在停止瞬间显示「同步中」占位行并让录音条保持保存态，占位行只存页面态不落库 — 代价是离开录音 Tab 或杀进程时占位行消失，录音仍在卡里可手动同步。
+- 2026-11-23 传输超时改为「60 秒无进度」看门狗（每来一次 progress 续期），替掉原 180 秒总时长上限 — 原来超过约 30 分钟的录音必然被判超时（P0 允许 2 小时）— 代价是极端慢速但持续有进度的传输不会被中断。
+- 2026-11-23 找新文件从「20×250ms polling」改为 `waitForCardFile`（订阅文件列表 + 2 秒兜底刷新、预算 30 秒）— 卡写文件慢时旧逻辑 5 秒后 toast 放弃且不再自动重试 — 代价是失败前用户要多等 30 秒（期间有占位行提示）。
+- 2026-11-23 问答 Tab「首次输入框被键盘挡住一点」：根因是 RN 0.86 Android 上报的 keyboardDidShow 高度 = imeInset − systemBars.bottom（ReactRootView.checkForKeyboardEvents），Tab 页 ScreenWrapper 用的是 `edges: []`（底 insets 归 Tab 栏），键盘弹出时 Tab 栏被 tabBarHideOnKeyboard 隐藏，没人补这 52px（本机 16dp）→ 输入框底部埋进键盘；聊天详情页 `edges:['bottom']` 自带这 52px 所以正常。修法是键盘可见时 padding = keyboardHeight + insets.bottom，收起仍为 0 — 代价是换用 3 键导航的设备键盘态会按 48dp 抬起（这是正确行为），已真机（ONKNUKDUIZZXCQ8L）截图 + uiautomator 复核：EditText 上移 52px，落在 IME 顶 1654px 之上。

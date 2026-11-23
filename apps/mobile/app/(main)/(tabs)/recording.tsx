@@ -5,18 +5,22 @@ import {
   pnoteAudioCache,
   pnoteSession,
   usePNoteSession,
+  waitForCardFile,
   type CardSyncStatus,
   type PNoteAudioCacheEntry,
   type PNoteFile,
 } from '@open-webui-react-native/mobile/shared/features/pnote';
 import {
+  cardSyncDisplay,
   clearRecordingNotificationBadge,
   ensureRecordingNotificationPermission,
+  PendingRecordingRow,
   RecentRecordingRow,
   RecordDock,
   recordingEngine,
   recordingStore,
   useRecordings,
+  type CardSyncPhase,
   type RecordDockState,
 } from '@open-webui-react-native/mobile/shared/features/recordings';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
@@ -45,6 +49,7 @@ export default function RecordingScreen(): ReactElement {
   const [activeEntry, setActiveEntry] = useState<PNoteAudioCacheEntry | null>(null);
   const [playerPaused, setPlayerPaused] = useState(false);
   const [playerInstance, setPlayerInstance] = useState(0);
+  const [cardSync, setCardSync] = useState<{ phase: CardSyncPhase; progress: number } | null>(null);
   const manualStopRef = useRef(false);
   const previousRecordingState = useRef(session.recordingState);
   const autoIngestedFile = useRef<string | null>(null);
@@ -99,69 +104,69 @@ export default function RecordingScreen(): ReactElement {
     void pnoteSession.startScan(false);
   };
 
-  const waitForNewCardFile = async (before: Set<string>): Promise<PNoteFile | null> => {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      const snapshot = pnoteSession.getSnapshot();
-      const file = snapshot.files.find((item) => !before.has(item.name));
-
-      if (file) {
-        return file;
-      }
-
-      pnoteSession.refreshFiles();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-
-    return null;
-  };
-
-  const waitForNamedCardFile = async (name: string): Promise<PNoteFile | null> => {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      const file = pnoteSession.getSnapshot().files.find((item) => item.name === name);
-
-      if (file) {
-        return file;
-      }
-
-      pnoteSession.refreshFiles();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-
-    return null;
-  };
-
   const ingestCardFile = async (file: PNoteFile): Promise<void> => {
     const deviceAddress = pnoteSession.getSnapshot().device?.address;
 
     if (recordingStore.findByCardFile(deviceAddress, file.name)) {
+      setCardSync(null);
+
       return;
     }
 
     setFileStatus(file.name, { state: 'queued', progress: 0 });
-    const cached = await pnoteAudioCache.ensure(file, pnoteSession, {
-      onProgress: (progress) => {
-        const ratio = progress.total > 0 ? Math.min(1, progress.bytes / progress.total) : 0;
-        setFileStatus(progress.name, { state: 'transferring', progress: ratio });
-      },
-    });
+    setCardSync({ phase: 'transferring', progress: 0 });
 
-    const local = recordingEngine.ingestFromCard({
-      audioUri: pnoteAudioCache.toFileUri(cached.path),
-      audioBytes: cached.bytes,
-      durationSeconds: file.time,
-      deviceId: deviceAddress,
-      cardFileName: file.name,
-    });
-    setFileStatus(file.name, { state: 'done', progress: 1 });
-    pnote.startRecordingSync(local.id, getBaseUrl(), getAccessToken() ?? '');
-    pnoteSession.setBackgroundSync(true);
-    void recordingEngine.startProcessing(local.id).catch(() => {
-      // The local card and error state already exist; the detail page offers
-      // retry and the audio is never discarded. The native service keeps
-      // polling only when the server accepted the recording; on upload
-      // failure it stops after its missing-row grace period.
-    });
-    pnoteSession.setBackgroundSync(false);
+    try {
+      const cached = await pnoteAudioCache.ensure(file, pnoteSession, {
+        onProgress: (progress) => {
+          const ratio = progress.total > 0 ? Math.min(1, progress.bytes / progress.total) : 0;
+          setFileStatus(progress.name, { state: 'transferring', progress: ratio });
+          setCardSync({ phase: 'transferring', progress: ratio });
+        },
+      });
+
+      // The card recording only becomes a local row once the audio is on the
+      // phone; the placeholder row covers the transfer before this point.
+      const local = recordingEngine.ingestFromCard({
+        audioUri: pnoteAudioCache.toFileUri(cached.path),
+        audioBytes: cached.bytes,
+        durationSeconds: file.time,
+        deviceId: deviceAddress,
+        cardFileName: file.name,
+      });
+      setFileStatus(file.name, { state: 'done', progress: 1 });
+      pnote.startRecordingSync(local.id, getBaseUrl(), getAccessToken() ?? '');
+      pnoteSession.setBackgroundSync(true);
+      void recordingEngine.startProcessing(local.id).catch(() => {
+        // The local card and error state already exist; the detail page offers
+        // retry and the audio is never discarded. The native service keeps
+        // polling only when the server accepted the recording; on upload
+        // failure it stops after its missing-row grace period.
+      });
+      pnoteSession.setBackgroundSync(false);
+    } finally {
+      setCardSync(null);
+    }
+  };
+
+  const syncStoppedRecording = async (matches: (file: PNoteFile) => boolean): Promise<void> => {
+    try {
+      const file = await waitForCardFile(pnoteSession, { matches });
+
+      if (!file) {
+        pnote.stopRecordingSync();
+        pnoteSession.setBackgroundSync(false);
+        ToastService.showError('录音已停止，但录音卡还没返回文件。可在设备页手动同步。');
+
+        return;
+      }
+
+      await ingestCardFile(file);
+    } catch (error) {
+      ToastService.showError(error instanceof Error ? error.message : '录音同步失败，文件仍在录音卡里。');
+    } finally {
+      setCardSync(null);
+    }
   };
 
   const syncPendingFile = async (file: PNoteFile): Promise<void> => {
@@ -182,25 +187,17 @@ export default function RecordingScreen(): ReactElement {
 
   const stopAndIngest = async (): Promise<void> => {
     const before = new Set(pnoteSession.getSnapshot().files.map((item) => item.name));
+
     manualStopRef.current = true;
+    // Show the placeholder before anything is awaited so the list reacts to the
+    // tap immediately instead of after the BLE transfer finishes.
+    setCardSync({ phase: 'waiting', progress: 0 });
     pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);
-    await pnoteSession.stopRecording();
-    const file = await waitForNewCardFile(before);
-
-    if (!file) {
-      pnote.stopRecordingSync();
-      pnoteSession.setBackgroundSync(false);
-      manualStopRef.current = false;
-      ToastService.showError('录音已停止，但文件还没同步。请稍后重试。');
-
-      return;
-    }
 
     try {
-      await ingestCardFile(file);
-    } catch (error) {
-      ToastService.showError(error instanceof Error ? error.message : '录音同步失败，文件仍在录音卡里。');
+      await pnoteSession.stopRecording();
+      await syncStoppedRecording((file) => !before.has(file.name));
     } finally {
       manualStopRef.current = false;
     }
@@ -225,26 +222,11 @@ export default function RecordingScreen(): ReactElement {
     }
 
     autoIngestedFile.current = fileName;
+    setCardSync({ phase: 'waiting', progress: 0 });
     pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);
 
-    void (async () => {
-      try {
-        const file = await waitForNamedCardFile(fileName);
-
-        if (!file) {
-          pnote.stopRecordingSync();
-          pnoteSession.setBackgroundSync(false);
-          ToastService.showError('录音已停止，但文件还没同步。请稍后重试。');
-
-          return;
-        }
-
-        await ingestCardFile(file);
-      } catch (error) {
-        ToastService.showError(error instanceof Error ? error.message : '录音同步失败，文件仍在录音卡里。');
-      }
-    })();
+    void syncStoppedRecording((file) => file.name === fileName);
   }, [session.recordingFileName, session.recordingState]);
 
   const startRecording = (): void => {
@@ -393,7 +375,9 @@ export default function RecordingScreen(): ReactElement {
   const isRecording = session.recordingState === 'recording';
   const isPaused = session.recordingState === 'paused';
   const isSaving = session.recordingState === 'saving';
-  const dockState: RecordDockState = isSaving ? 'saving' : isRecording ? 'recording' : isPaused ? 'paused' : 'idle';
+  const dockState: RecordDockState =
+    isSaving || cardSync ? 'saving' : isRecording ? 'recording' : isPaused ? 'paused' : 'idle';
+  const savingLabel = cardSync ? cardSyncDisplay(cardSync.phase, cardSync.progress).meta : undefined;
   const deviceAddress = session.device?.address;
   const pendingFiles = session.files.filter((file) => !recordingStore.findByCardFile(deviceAddress, file.name));
 
@@ -421,23 +405,23 @@ export default function RecordingScreen(): ReactElement {
             ) : null}
           </View>
 
-          {localRecordings.length === 0 ? (
+          {localRecordings.length === 0 && !cardSync ? (
             <AppText className='py-8 text-sm text-text-secondary'>还没有录音</AppText>
-          ) : (
-            localRecordings
-              .slice(0, 5)
-              .map((item) => (
-                <RecentRecordingRow
-                  key={item.id}
-                  recording={item}
-                  onPress={() => router.push({ pathname: '/recordings/[id]', params: { id: item.id } })}
-                  onRetry={item.status === 'failed' ? () => void retryRecording(item.id) : undefined}
-                  onDelete={() => deleteRecording(item.id)}
-                  retrying={retryingId === item.id}
-                  deleting={deletingId === item.id}
-                />
-              ))
-          )}
+          ) : null}
+
+          {cardSync ? <PendingRecordingRow phase={cardSync.phase} progress={cardSync.progress} /> : null}
+
+          {localRecordings.slice(0, 5).map((item) => (
+            <RecentRecordingRow
+              key={item.id}
+              recording={item}
+              onPress={() => router.push({ pathname: '/recordings/[id]', params: { id: item.id } })}
+              onRetry={item.status === 'failed' ? () => void retryRecording(item.id) : undefined}
+              onDelete={() => deleteRecording(item.id)}
+              retrying={retryingId === item.id}
+              deleting={deletingId === item.id}
+            />
+          ))}
         </ScrollView>
 
         <View className='absolute bottom-0 left-0 right-0'>
@@ -445,6 +429,7 @@ export default function RecordingScreen(): ReactElement {
             state={dockState}
             seconds={isRecording || isPaused ? session.recordingSeconds : 0}
             disabled={!canRecord && !session.sleeping}
+            savingLabel={savingLabel}
             startLabel={session.sleeping ? '连接录音卡' : '开始录音'}
             caption={
               session.sleeping

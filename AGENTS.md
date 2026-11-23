@@ -271,6 +271,7 @@ go build ./cmd/server
 - `pnoteSession.acquire()` 使用引用计数；录音 Tab 和导入面板同时打开时只创建一个 native 订阅。最后一个使用者释放后才停止扫描/关闭连接（录音中除外）。
 - 录音控制：`startRecord`/`pauseRecord`/`continueRecord`/`stopRecord`；`cmd:3 record_state=0/1/2` 同步停止/录音/暂停。`cmd:8` 物理键仍由 native 即时 ack；正式 UI 只保留物理键和录音 Tab。
 - 只做文件同步，不做 BLE 实时音频流。SDK 文件数据是 40 字节裸 Opus 帧；native 在传输完成后用 Ogg Opus 封装，JS 只上传最终 `.ogg`，不在 App 里转写。
+- 本地 `recording:*` 行要等整段音频从卡传到手机后才写入（`ingestFromCard` 需要真实 `audioUri`），所以录音 Tab 在停止后立刻显示「正在等待录音卡文件…/正在从录音卡同步 N%」占位行，底部录音条保持保存态；占位行由页面态 `cardSync` 驱动，不进 store（避免半条记录污染 hydrate/重试）。传输按「60 秒无进度」判超时（`TRANSFER_STALL_TIMEOUT_MS`），不要改回总时长上限——旧 180 秒会把超过约 30 分钟的录音判死。找新文件用 `waitForCardFile`（订阅文件列表 + 2 秒兜底刷新，预算 30 秒），不要回收 polling 5 秒就放弃的写法。
 - 扫描/连接需要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位权限）；连接后调用 `syncTime`/`sendAppShowState(1)`。
 - 固件连接成功事件可能是 `connect_state:"true"`，不一定是 `"1"`；文件列表会先发真实文件、再发一条空 `finish:1`，空包不能覆盖已有列表。传输终态用 `onTransferComplete`/`onTransferError`，不要轮询 `getLastTransfer`。
 - 自动重连时固件可能把 `name/address` 发成字符串 `"null"`；解析层必须过滤，设备名保存损坏时用“录音卡”兜底。本机若扫描不到 CB08，先检查/停止系统 `com.milink.service` 是否抢连。

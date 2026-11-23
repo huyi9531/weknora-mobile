@@ -5,6 +5,13 @@ export interface RecordingDisplayStatus {
   tone: 'muted' | 'danger';
 }
 
+export type CardSyncPhase = 'waiting' | 'transferring';
+
+export interface CardSyncDisplay {
+  title: string;
+  meta: string;
+}
+
 const GENERATED_TITLE = /^录音 \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/u;
 
 export function isGeneratedRecordingTitle(title: string): boolean {
@@ -25,6 +32,23 @@ export function displayStatus(status: LocalRecordingStatus): RecordingDisplaySta
   }
 
   return { label: '正在整理', tone: 'muted' };
+}
+
+/**
+ * Title and detail line for the placeholder row shown between Stop and the moment
+ * the card recording becomes a local row. Without it the list stays unchanged
+ * during the card-to-phone transfer, which can take minutes on a long recording.
+ */
+export function cardSyncDisplay(phase: CardSyncPhase, progress: number): CardSyncDisplay {
+  const title = '录音';
+
+  if (phase === 'waiting') {
+    return { title, meta: '正在等待录音卡文件…' };
+  }
+
+  const percent = Math.round((Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0) * 100);
+
+  return { title, meta: `正在从录音卡同步 ${percent}%` };
 }
 
 export function formatDuration(seconds: number): string {

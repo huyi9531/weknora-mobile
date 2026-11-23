@@ -1,6 +1,7 @@
 export * from './engine';
 export * from './hooks';
 export * from './local-store';
+export * from './pending-recording-row';
 export * from './record-dock';
 export * from './recent-recording-row';
 export * from './recording-display';

@@ -80,7 +80,7 @@ export interface PNoteTransferOptions {
 
 type PendingTransfer = {
   name: string;
-  timer: ReturnType<typeof setTimeout>;
+  timer: ReturnType<typeof setTimeout> | null;
   resolve: (result: PNoteTransferComplete) => void;
   reject: (error: Error) => void;
 };
@@ -146,6 +146,12 @@ const isRecordingActive = (state: PNoteRecordingState): boolean =>
 const IDLE_FOREGROUND_MS = 5 * 60 * 1000;
 const IDLE_BACKGROUND_MS = 60 * 1000;
 const IDLE_AFTER_STOP_MS = 60 * 1000;
+
+// A card recording transfers roughly ten times faster than real time, so a total
+// transfer budget would cap the usable recording length (the old 180 s ceiling
+// rejected anything longer than about 30 minutes). Watch for silence instead and
+// re-arm the timer on every progress event.
+export const TRANSFER_STALL_TIMEOUT_MS = 60 * 1000;
 
 const readLastDevice = (): PNoteDevice | null => {
   try {
@@ -584,10 +590,13 @@ export class PNoteSession {
   };
 
   private handleProgress = (progress: PNoteTransferProgress): void => {
-    if (this.pendingTransfer?.name !== progress.name) {
+    const pending = this.pendingTransfer;
+
+    if (pending?.name !== progress.name) {
       return;
     }
 
+    this.armTransferWatchdog(pending);
     this.setState({
       transfer: {
         name: progress.name,
@@ -606,7 +615,7 @@ export class PNoteSession {
     }
 
     this.pendingTransfer = null;
-    clearTimeout(pending.timer);
+    this.clearTransferWatchdog(pending);
     this.setState({ transfer: null });
     this.scheduleIdleDisconnect(IDLE_AFTER_STOP_MS);
     pending.resolve(result);
@@ -619,7 +628,7 @@ export class PNoteSession {
 
     if (pending?.name === error.name) {
       this.pendingTransfer = null;
-      clearTimeout(pending.timer);
+      this.clearTransferWatchdog(pending);
       pending.reject(new Error(message));
     }
 
@@ -744,9 +753,33 @@ export class PNoteSession {
     }
 
     this.pendingTransfer = null;
-    clearTimeout(pending.timer);
+    this.clearTransferWatchdog(pending);
     pending.reject(new Error(message));
     this.setState({ transfer: null });
+  };
+
+  private clearTransferWatchdog = (pending: PendingTransfer): void => {
+    if (pending.timer) {
+      clearTimeout(pending.timer);
+      pending.timer = null;
+    }
+  };
+
+  private armTransferWatchdog = (pending: PendingTransfer): void => {
+    this.clearTransferWatchdog(pending);
+    pending.timer = setTimeout(() => {
+      if (this.pendingTransfer !== pending) {
+        return;
+      }
+
+      this.cancelPendingTransfer('录音传输超时');
+
+      try {
+        pnote.stopTransfer(pending.name);
+      } catch {
+        // Best-effort cancellation.
+      }
+    }, TRANSFER_STALL_TIMEOUT_MS);
   };
 
   public autoConnect = async (): Promise<void> => {
@@ -1059,17 +1092,10 @@ export class PNoteSession {
     });
 
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.cancelPendingTransfer('录音传输超时');
+      const pending: PendingTransfer = { name: file.name, timer: null, resolve, reject };
 
-        try {
-          pnote.stopTransfer(file.name);
-        } catch {
-          // Best-effort cancellation.
-        }
-      }, 180000);
-
-      this.pendingTransfer = { name: file.name, timer, resolve, reject };
+      this.pendingTransfer = pending;
+      this.armTransferWatchdog(pending);
 
       try {
         pnote.startTransfer(file.name, file.size, 0);

@@ -1,5 +1,6 @@
 import {
   cardFileLabel,
+  cardSyncDisplay,
   displayStatus,
   formatDuration,
   formatRelativeDate,
@@ -52,5 +53,18 @@ describe('recording-display', () => {
 
     expect(cardFileLabel(`note${currentYear}1120-211048.opus`)).toBe('11月20日 21:10 的录音');
     expect(cardFileLabel('recording.opus')).toBe('录音文件');
+  });
+
+  it('describes the card sync placeholder row', () => {
+    expect(cardSyncDisplay('waiting', 0)).toEqual({ title: '录音', meta: '正在等待录音卡文件…' });
+    expect(cardSyncDisplay('transferring', 0).meta).toBe('正在从录音卡同步 0%');
+    expect(cardSyncDisplay('transferring', 0.456).meta).toBe('正在从录音卡同步 46%');
+    expect(cardSyncDisplay('transferring', 1).meta).toBe('正在从录音卡同步 100%');
+  });
+
+  it('clamps a nonsensical sync progress to 0-100%', () => {
+    expect(cardSyncDisplay('transferring', 1.4).meta).toBe('正在从录音卡同步 100%');
+    expect(cardSyncDisplay('transferring', -0.2).meta).toBe('正在从录音卡同步 0%');
+    expect(cardSyncDisplay('transferring', Number.NaN).meta).toBe('正在从录音卡同步 0%');
   });
 });

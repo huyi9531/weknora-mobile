@@ -302,6 +302,56 @@ describe('PNoteSession', () => {
     release();
   });
 
+  it('aborts a transfer that stops reporting progress', async () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+    const settled = promise.catch((error: Error) => error.message);
+
+    jest.advanceTimersByTime(59_000);
+    expect(session.getSnapshot().transfer).toEqual({ name: 'note.opus', bytes: 0, total: 7_200 });
+
+    jest.advanceTimersByTime(1_000);
+
+    await expect(settled).resolves.toBe('录音传输超时');
+    expect(pnote.stopTransfer).toHaveBeenCalledWith('note.opus');
+    expect(session.getSnapshot().transfer).toBeNull();
+
+    release();
+  });
+
+  it('keeps a long transfer alive while progress keeps arriving', async () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+    const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+    let settled = false;
+    void promise.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+
+    // Five minutes of steady progress, well past the old fixed 180 s ceiling.
+    for (let tick = 1; tick <= 10; tick += 1) {
+      jest.advanceTimersByTime(30_000);
+      handlers.onProgress({ name: 'note.opus', bytes: tick * 600, total: 7_200 });
+    }
+
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(session.getSnapshot().transfer).toMatchObject({ bytes: 6_000 });
+
+    jest.advanceTimersByTime(60_000);
+
+    await expect(promise.catch((error: Error) => error.message)).resolves.toBe('录音传输超时');
+
+    release();
+  });
+
   it('starts a scan after permission is granted', async () => {
     const session = new PNoteSession();
     const release = session.acquire();

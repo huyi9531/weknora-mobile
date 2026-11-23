@@ -10,6 +10,7 @@ export interface RecordDockProps {
   disabled: boolean;
   caption?: string;
   startLabel?: string;
+  savingLabel?: string;
   onStart: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -22,6 +23,7 @@ export function RecordDock({
   disabled,
   caption,
   startLabel = '开始录音',
+  savingLabel = '正在保存录音…',
   onStart,
   onPause,
   onResume,
@@ -32,7 +34,7 @@ export function RecordDock({
       {state === 'saving' ? (
         <View className='flex-row items-center justify-center gap-8 py-12'>
           <AppSpinner size='small' />
-          <AppText className='text-sm text-text-secondary'>正在保存录音…</AppText>
+          <AppText className='text-sm text-text-secondary'>{savingLabel}</AppText>
         </View>
       ) : state === 'recording' || state === 'paused' ? (
         <View className='flex-row items-center gap-8'>
