@@ -32,6 +32,8 @@ import { ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, RefreshControl, ScrollView } from 'react-native';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
+const deviceAddressOf = (session: ReturnType<typeof usePNoteSession>): string | undefined => session.device?.address;
+
 export default function RecordingScreen(): ReactElement {
   const session = usePNoteSession();
   const localRecordings = useRecordings();
@@ -52,6 +54,7 @@ export default function RecordingScreen(): ReactElement {
   // stop path.
   const filesAtRecordStart = useRef<Set<string>>(new Set());
   const autoIngestPending = useRef(false);
+  const sawRecording = useRef(false);
 
   useEffect(() => {
     void recordingEngine.resume();
@@ -202,22 +205,10 @@ export default function RecordingScreen(): ReactElement {
     }
   };
 
-  useEffect(() => {
-    const previous = previousRecordingState.current;
-    previousRecordingState.current = session.recordingState;
-
-    if (session.recordingState === 'recording' && previous !== 'recording') {
-      filesAtRecordStart.current = new Set(pnoteSession.getSnapshot().files.map((item) => item.name));
-      autoIngestPending.current = false;
-
-      return;
-    }
-
-    if (session.recordingState !== 'idle' || previous === 'idle') {
-      return;
-    }
-
-    // In-app stop already ingests through stopAndIngest.
+  // Single entry point for "the card stopped and a new file should be pulled
+  // in". The in-app stop calls it directly; the physical key reaches it through
+  // the recording-state and file-list watchers below.
+  const ingestStoppedRecording = useCallback((): void => {
     if (manualStopRef.current || autoIngestPending.current) {
       return;
     }
@@ -228,12 +219,57 @@ export default function RecordingScreen(): ReactElement {
     pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);
 
-    // Physical key stop: the card wrote a file we did not have when recording
-    // started, so wait for that one instead of relying on recordingFileName.
     void syncStoppedRecording((file) => !before.has(file.name)).finally(() => {
       autoIngestPending.current = false;
     });
-  }, [session.recordingState]);
+  }, []);
+
+  useEffect(() => {
+    const previous = previousRecordingState.current;
+    previousRecordingState.current = session.recordingState;
+
+    if (session.recordingState === 'recording' && previous !== 'recording') {
+      filesAtRecordStart.current = new Set(pnoteSession.getSnapshot().files.map((item) => item.name));
+      autoIngestPending.current = false;
+      sawRecording.current = true;
+
+      return;
+    }
+
+    if (session.recordingState !== 'idle') {
+      return;
+    }
+
+    // A physical-key stop can land without JS ever seeing 'recording', so the
+    // stop is not required to be a state transition; the file match decides.
+    if (previous === 'idle' && !sawRecording.current) {
+      return;
+    }
+
+    sawRecording.current = false;
+    ingestStoppedRecording();
+  }, [ingestStoppedRecording, session.recordingState]);
+
+  // Second trigger for the same job: the card reports a file we did not have
+  // when recording started. Covers stops that never surfaced as a state change
+  // (physical key pressed while the screen was mounted but the app missed the
+  // start event).
+  useEffect(() => {
+    if (session.recordingState !== 'idle' || !sawRecording.current) {
+      return;
+    }
+
+    const hasNewFile = session.files.some(
+      (file) =>
+        !filesAtRecordStart.current.has(file.name) &&
+        !recordingStore.findByCardFile(deviceAddressOf(session), file.name),
+    );
+
+    if (hasNewFile) {
+      sawRecording.current = false;
+      ingestStoppedRecording();
+    }
+  }, [ingestStoppedRecording, session.files, session.recordingState]);
 
   const startRecording = (): void => {
     setPlayerPaused(true);
