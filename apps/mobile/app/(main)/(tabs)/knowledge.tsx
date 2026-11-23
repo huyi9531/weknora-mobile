@@ -135,30 +135,39 @@ export default function KnowledgeListScreen(): ReactElement {
 
   const renderItem = ({ item }: { item: WkKnowledgeBase }): ReactElement => (
     <AppPressable
-      className='px-16 py-14 rounded-2xl bg-background-secondary active:opacity-70'
+      className='px-16 py-14 rounded-2xl bg-background-primary active:opacity-70'
       onPress={() => router.push(`/knowledge/${item.id}`)}
       onLongPress={() => showActions(item)}>
-      <AppText className='text-md-sm sm:text-md font-medium'>
-        {item.is_pinned ? '[置顶] ' : ''}
-        {item.name}
-      </AppText>
+      <View className='flex-row items-baseline gap-8'>
+        <AppText className='flex-1 text-[16px] font-medium text-text-primary' numberOfLines={1}>
+          {item.is_pinned ? '[置顶] ' : ''}
+          {item.name}
+        </AppText>
+        <AppText className='text-[12px] text-text-secondary-strong'>{item.knowledge_count ?? 0} 篇</AppText>
+      </View>
       {item.description ? (
-        <AppText numberOfLines={2} className='text-xs text-text-secondary mt-4'>
+        <AppText numberOfLines={2} className='text-[13px] text-text-secondary-strong mt-6'>
           {item.description}
         </AppText>
       ) : null}
-      <AppText className='text-xs text-text-secondary mt-6'>
-        {item.knowledge_count ?? 0} 篇文档
-        {item.is_processing ? ' · 解析中' : ''}
-      </AppText>
+      <View className='flex-row items-center gap-6 mt-8'>
+        <View className={`h-6 w-6 rounded-full ${item.is_processing ? 'bg-status-warning' : 'bg-status-success'}`} />
+        <AppText
+          className={`text-[11px] ${item.is_processing ? 'text-status-warning-text' : 'text-text-secondary-strong'}`}>
+          {item.is_processing ? '解析中' : '已解析'}
+        </AppText>
+      </View>
     </AppPressable>
   );
 
   return (
-    <ScreenWrapper safeAreaProps={{ edges: [] }} screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
-      <View className='flex-1'>
+    <ScreenWrapper
+      safeAreaProps={{ edges: [], className: 'flex-1 bg-background-secondary' }}
+      screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
+      <View className='flex-1 bg-background-secondary'>
         <AppHeader
           title='知识库'
+          className='bg-background-secondary'
           accessoryLeft={<IconButton
             iconName='settings'
             className='p-0'
@@ -176,7 +185,7 @@ export default function KnowledgeListScreen(): ReactElement {
             data={knowledgeBasesQuery.data ?? []}
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 8 }}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 10 }}
             refreshControl={
               <RefreshControl refreshing={knowledgeBasesQuery.isRefetching} onRefresh={knowledgeBasesQuery.refetch} />
             }
@@ -264,8 +273,6 @@ export default function KnowledgeListScreen(): ReactElement {
           </View>
         }
       />
-
-      <AppText className='text-[10px] text-text-tertiary text-center pb-4'>果核</AppText>
     </ScreenWrapper>
   );
 }

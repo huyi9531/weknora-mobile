@@ -226,7 +226,7 @@ export default function RecordingDetailScreen(): ReactElement {
           }
         />
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 12 }}>
-          <AppText className='text-xs text-text-secondary'>
+          <AppText className='text-xs text-text-secondary-strong'>
             {new Date(recording.createdAt).toLocaleString('zh-CN')} · {duration(recording.durationSeconds)}
           </AppText>
 
@@ -296,7 +296,7 @@ export default function RecordingDetailScreen(): ReactElement {
                       />
                       {point.start_ms ? (
                         <AppPressable className='self-start px-4 py-2' onPress={() => seekTo(point.start_ms)}>
-                          <AppText className='text-xs text-brand-primary'>
+                          <AppText className='text-[12px] text-brand-primary-text'>
                             {timestamp(point.start_ms)} · 回到原音
                           </AppText>
                         </AppPressable>
@@ -360,7 +360,7 @@ export default function RecordingDetailScreen(): ReactElement {
                       </AppText>
                       {todo.start_ms ? (
                         <AppPressable className='self-start px-4 py-2' onPress={() => seekTo(todo.start_ms)}>
-                          <AppText className='text-xs text-brand-primary'>
+                          <AppText className='text-[12px] text-brand-primary-text'>
                             {timestamp(todo.start_ms)} · 回到原音
                           </AppText>
                         </AppPressable>
@@ -421,7 +421,7 @@ export default function RecordingDetailScreen(): ReactElement {
             <View className='flex-row gap-8 pt-4'>
               <AppButton
                 text='分享纪要'
-                className='flex-1'
+                className='flex-[1.4]'
                 onPress={() => void share(false)} />
               <AppButton
                 text='更多'
@@ -435,7 +435,7 @@ export default function RecordingDetailScreen(): ReactElement {
               <AppPressable
                 className='flex-row items-center justify-between py-8 active:opacity-60'
                 onPress={() => setShowTranscript((value) => !value)}>
-                <AppText className='text-sm font-medium'>逐字稿</AppText>
+                <AppText className='text-[14px] text-text-primary'>逐字稿</AppText>
                 <Icon name={showTranscript ? 'chevronDown' : 'chevronRight'} className='size-16 color-text-tertiary' />
               </AppPressable>
               {showTranscript ? (
@@ -454,7 +454,7 @@ export default function RecordingDetailScreen(): ReactElement {
                     <AppText className='text-sm'>{recording.transcript.text}</AppText>
                   )}
                   <AppPressable className='self-start px-4 py-4 active:opacity-60' onPress={() => void copy(true)}>
-                    <AppText className='text-xs text-brand-primary'>复制逐字稿</AppText>
+                    <AppText className='text-[12px] text-brand-primary-text'>复制逐字稿</AppText>
                   </AppPressable>
                 </View>
               ) : null}
@@ -464,7 +464,7 @@ export default function RecordingDetailScreen(): ReactElement {
           {message ? <AppText className='text-sm text-brand-primary'>{message}</AppText> : null}
           {isSaving ? <AppText className='text-xs text-text-secondary'>保存中…</AppText> : null}
           {recording.exports.length > 0 ? (
-            <AppText className='text-xs text-text-secondary'>已存知识库 · {recording.exports.length} 个</AppText>
+            <AppText className='text-xs text-text-secondary-strong'>已存知识库 · {recording.exports.length} 个</AppText>
           ) : null}
         </ScrollView>
 
@@ -538,8 +538,8 @@ export default function RecordingDetailScreen(): ReactElement {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }): ReactElement {
   return (
-    <View className='rounded-2xl bg-background-secondary px-16 py-12 gap-8'>
-      <AppText className='text-sm font-medium'>{title}</AppText>
+    <View className='rounded-2xl border border-background-tertiary bg-background-primary px-16 py-12 gap-8'>
+      <AppText className='text-[12px] text-text-secondary-strong'>{title}</AppText>
       {children}
     </View>
   );

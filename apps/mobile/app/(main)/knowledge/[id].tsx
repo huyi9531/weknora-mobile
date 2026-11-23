@@ -568,22 +568,30 @@ export default function KnowledgeDetailScreen(): ReactElement {
 
   const renderDocument = ({ item }: { item: WkKnowledgeDocument }): ReactElement => (
     <AppPressable
-      className='px-16 py-14 rounded-2xl bg-background-secondary active:opacity-70'
+      className='px-16 py-14 rounded-2xl bg-background-primary active:opacity-70'
       onPress={() => openPreview(item)}
       onLongPress={() => showDocumentActions(item)}>
       <View className='flex-row items-start justify-between gap-8'>
         <View className='flex-1'>
-          <AppText className='text-md-sm sm:text-md font-medium' numberOfLines={1}>
+          <AppText className='text-[15px] font-medium text-text-primary' numberOfLines={1}>
             {item.title || item.file_name || '未命名文档'}
           </AppText>
-          <AppText numberOfLines={1} className='text-xs text-text-secondary mt-4'>
+          <AppText numberOfLines={1} className='text-xs text-text-secondary-strong mt-4'>
             {item.file_name || item.type || '文档'}
             {item.file_size ? ` · ${(item.file_size / 1024 / 1024).toFixed(1)}MB` : ''}
           </AppText>
         </View>
-        <AppText className={item.parse_status === 'failed' ? 'text-xs text-red-500' : 'text-xs text-text-secondary'}>
-          {parseStatusLabel(item.parse_status)}
-        </AppText>
+        <View
+          className={`rounded-md px-6 py-2 ${item.parse_status === 'failed' ? 'bg-status-danger-light' : 'bg-background-secondary'}`}>
+          <AppText
+            className={
+              item.parse_status === 'failed'
+                ? 'text-[11px] text-status-danger'
+                : 'text-[11px] text-text-secondary-strong'
+            }>
+            {parseStatusLabel(item.parse_status)}
+          </AppText>
+        </View>
       </View>
 
       {item.error_message ? (
@@ -594,7 +602,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
 
       {ACTIVE_STATUSES.has(item.parse_status) ? (
         <AppPressable className='self-start mt-6' onPress={() => void cancelParse(item)}>
-          <AppText className='text-xs text-brand-primary'>取消解析</AppText>
+          <AppText className='text-[12px] text-brand-primary-text'>取消解析</AppText>
         </AppPressable>
       ) : null}
     </AppPressable>

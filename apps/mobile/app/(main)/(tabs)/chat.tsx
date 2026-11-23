@@ -7,6 +7,7 @@ import {
   AppSpinner,
   AppText,
   AppTextInput,
+  Icon,
   IconButton,
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
@@ -116,19 +117,25 @@ export default function CreateChatScreen(): ReactElement {
           so the bottom safe-area inset must be added back; the tab bar that normally covers it is hidden while
           typing. Keyboard closed: the tab bar already owns the bottom inset, so keep 0. */}
       <View className='flex-1 px-16' style={{ paddingBottom: keyboardHeight > 0 ? keyboardHeight + insets.bottom : 0 }}>
-        <View className='flex-1 items-center justify-center gap-8'>
-          <AppText className='text-h2-sm sm:text-h2 font-medium'>问点什么</AppText>
-          <AppText className='text-sm text-text-secondary text-center'>
-            智能推理 · 发送后创建新会话，回答支持流式输出和引用。
-          </AppText>
-          <View className='w-full gap-8 mt-16'>
-            <AppText className='text-xs text-text-secondary text-center'>试试这样问</AppText>
-            {['这个知识库里有什么？', '帮我总结最近的文档', '用三句话解释一个概念'].map((suggestion) => (
+        <View className='flex-1'>
+          <View className='pt-24'>
+            <AppText className='text-[26px] font-medium text-text-primary'>问点什么</AppText>
+            <AppText className='text-[13px] text-text-secondary-strong pt-8'>
+              智能推理 · 发送后创建新会话，回答支持流式输出和引用。
+            </AppText>
+            <AppText className='text-xs text-text-secondary-strong pt-32 pb-2'>试试这样问</AppText>
+            {['这个知识库里有什么？', '帮我总结最近的文档', '用三句话解释一个概念'].map((suggestion, index) => (
               <AppPressable
                 key={suggestion}
-                className='px-14 py-12 rounded-2xl bg-background-secondary active:opacity-70'
+                className={`flex-row items-center gap-10 py-12 active:opacity-60 ${
+                  index > 0 ? 'border-t border-background-tertiary' : ''
+                }`}
                 onPress={() => setInput(suggestion)}>
-                <AppText className='text-sm text-text-secondary'>{suggestion}</AppText>
+                <Icon name='search' className='size-16 color-text-tertiary' />
+                <AppText className='flex-1 text-[14px] text-text-primary' numberOfLines={1}>
+                  {suggestion}
+                </AppText>
+                <Icon name='chevronRight' className='size-14 color-text-tertiary' />
               </AppPressable>
             ))}
           </View>

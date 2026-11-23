@@ -177,7 +177,10 @@ function App(): ReactElement | null {
   return (
     <ThemeProvider value={navigationTheme}>
       <View className='bg-background-primary flex-1'>
-        <StatusBar className='bg-background-primary' translucent />
+        <StatusBar
+          className='bg-background-primary'
+          barStyle='dark-content'
+          translucent />
         <Stack>
           <Stack.Screen
             name='index'

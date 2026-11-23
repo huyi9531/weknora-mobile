@@ -24,13 +24,7 @@ import {
   type RecordDockState,
 } from '@open-webui-react-native/mobile/shared/features/recordings';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
-import {
-  AppBottomSheet,
-  AppHeader,
-  AppPressable,
-  AppText,
-  View,
-} from '@open-webui-react-native/mobile/shared/ui/ui-kit';
+import { AppBottomSheet, AppPressable, AppText, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { getAccessToken, getBaseUrl } from '@open-webui-react-native/shared/data-access/weknora';
 import { ToastService } from '@open-webui-react-native/shared/utils/toast-service';
 import { router, useFocusEffect } from 'expo-router';
@@ -380,11 +374,17 @@ export default function RecordingScreen(): ReactElement {
   const savingLabel = cardSync ? cardSyncDisplay(cardSync.phase, cardSync.progress).meta : undefined;
   const deviceAddress = session.device?.address;
   const pendingFiles = session.files.filter((file) => !recordingStore.findByCardFile(deviceAddress, file.name));
+  const now = new Date();
+  const weekday = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
+  const todayLabel = `${now.getMonth() + 1}月${now.getDate()}日 周${weekday}`;
 
   return (
     <ScreenWrapper safeAreaProps={{ edges: [] }} screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
       <View className='flex-1'>
-        <AppHeader title='' accessoryRight={<DeviceChip session={session} onPress={openDeviceSheet} />} />
+        <View className='mt-safe flex-row items-center justify-between px-16 pb-10 pt-10'>
+          <AppText className='text-[13px] text-text-secondary-strong'>{todayLabel}</AppText>
+          <DeviceChip session={session} onPress={openDeviceSheet} />
+        </View>
 
         <ScrollView
           style={{ flex: 1 }}
@@ -396,17 +396,17 @@ export default function RecordingScreen(): ReactElement {
             <AppText className='py-8 text-sm text-status-danger'>此版本不支持录音卡，请更新 App。</AppText>
           ) : null}
 
-          <View className='flex-row items-center justify-between pt-8 pb-4'>
-            <AppText className='text-sm font-medium'>最近录音</AppText>
+          <View className='flex-row items-baseline justify-between pt-4 pb-4'>
+            <AppText className='text-[13px] font-medium text-text-primary'>最近录音</AppText>
             {localRecordings.length > 5 ? (
               <AppPressable className='px-4 py-4 active:opacity-60' onPress={() => router.push('/recordings')}>
-                <AppText className='text-xs text-brand-primary'>全部</AppText>
+                <AppText className='text-xs text-brand-primary-text'>全部 ›</AppText>
               </AppPressable>
             ) : null}
           </View>
 
           {localRecordings.length === 0 && !cardSync ? (
-            <AppText className='py-8 text-sm text-text-secondary'>还没有录音</AppText>
+            <AppText className='py-8 text-sm text-text-secondary-strong'>还没有录音</AppText>
           ) : null}
 
           {cardSync ? <PendingRecordingRow phase={cardSync.phase} progress={cardSync.progress} /> : null}

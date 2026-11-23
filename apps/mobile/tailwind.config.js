@@ -22,8 +22,10 @@ module.exports = {
 
         'text-primary': 'var(--text-primary)',
         'text-secondary': 'var(--text-secondary)',
+        'text-secondary-strong': 'var(--text-secondary-strong)',
         'text-tertiary': 'var(--text-tertiary)',
         'text-foreground': 'var(--text-foreground)',
+        'brand-primary-text': 'var(--brand-primary-text)',
 
         'background-primary': 'var(--background-primary)',
         'background-secondary': 'var(--background-secondary)',
@@ -35,6 +37,8 @@ module.exports = {
         'status-danger': 'var(--status-danger)',
         'status-danger-light': 'var(--status-danger-light)',
         'status-success': 'var(--status-success)',
+        'status-success-text': 'var(--status-success-text)',
+        'status-warning-text': 'var(--status-warning-text)',
         'status-warning': 'var(--status-warning)',
         'status-success-light': 'var(--status-success-light)',
         'status-warning-light': 'var(--status-warning-light)',

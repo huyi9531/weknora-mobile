@@ -18,8 +18,10 @@ export const colors = {
 
   textPrimary: '#181818',
   textSecondary: '#93989C',
+  textSecondaryStrong: '#5F666C',
   textTertiary: '#C5CBD3',
   textForeground: '#FFFFFF',
+  brandPrimaryText: '#0C64D0',
 
   backgroundPrimary: '#FFFFFF',
   backgroundSecondary: '#F7F8FA',
@@ -30,7 +32,9 @@ export const colors = {
 
   statusDanger: '#E71D32',
   statusSuccess: '#3DC55B',
+  statusSuccessText: '#167F3C',
   statusWarning: '#FEB62B',
+  statusWarningText: '#8C5300',
 
   codeInline: '#eb5757',
 

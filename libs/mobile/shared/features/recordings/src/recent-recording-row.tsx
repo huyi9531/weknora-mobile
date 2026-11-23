@@ -28,21 +28,25 @@ export function RecentRecordingRow({
   return (
     <AppPressable
       testID={`recording-recent-${recording.id}`}
-      className='flex-row items-center gap-8 border-b border-background-tertiary py-12 active:opacity-60'
+      className='flex-row items-center gap-10 border-b border-background-tertiary py-12 active:opacity-60'
       onPress={onPress}>
-      <View className='flex-1 gap-2'>
-        <AppText className='text-sm font-medium' numberOfLines={1}>
+      <View className='flex-1 gap-4'>
+        <AppText className='text-[15px] text-text-primary' numberOfLines={1}>
           {recordingTitle(recording.title)}
         </AppText>
-        <AppText className='text-xs text-text-secondary' numberOfLines={1}>
+        <AppText className='text-xs text-text-secondary-strong' numberOfLines={1}>
           {meta}
         </AppText>
       </View>
       {status ? (
         <View className='items-end gap-4'>
-          <AppText className={status.tone === 'danger' ? 'text-xs text-status-danger' : 'text-xs text-text-secondary'}>
-            {status.label}
-          </AppText>
+          {status.tone === 'danger' ? (
+            <View className='rounded-md bg-status-danger-light px-6 py-2'>
+              <AppText className='text-xs text-status-danger'>{status.label}</AppText>
+            </View>
+          ) : (
+            <AppText className='text-xs text-text-secondary-strong'>{status.label}</AppText>
+          )}
           {status.tone === 'danger' && onRetry ? (
             retrying ? (
               <AppSpinner size='small' />
@@ -53,7 +57,7 @@ export function RecentRecordingRow({
                   event.stopPropagation();
                   onRetry();
                 }}>
-                <AppText className='text-xs text-brand-primary'>重试</AppText>
+                <AppText className='text-[12px] text-brand-primary-text'>重试</AppText>
               </AppPressable>
             )
           ) : null}

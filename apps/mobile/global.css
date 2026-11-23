@@ -15,8 +15,10 @@
 
     --text-primary: #181818;
     --text-secondary: #93989C;
+    --text-secondary-strong: #5F666C;
     --text-tertiary: #C5CBD3;
     --text-foreground: #FFFFFF;
+    --brand-primary-text: #0C64D0;
 
     --background-primary: #FFFFFF;
     --background-secondary: #F7F8FA;
@@ -28,7 +30,9 @@
     --status-danger: #E71D32;
     --status-danger-light: #fceaea;
     --status-success: #3DC55B;
+    --status-success-text: #167F3C;
     --status-warning: #FEB62B;
+    --status-warning-text: #8C5300;
     --status-success-light: #def2d6;
     --status-warning-light: #f8f3d6;
     --status-warning-orange: #ff7f00;
@@ -39,6 +43,10 @@
   .dark:root {
    --text-primary: #FFFFFF;
    --text-secondary: #A1A9B4;
+   --text-secondary-strong: #C3CBD5;
+   --brand-primary-text: #6FB0FF;
+   --status-success-text: #4FD97B;
+   --status-warning-text: #FFC46B;
 
    --background-primary: #222526;
    --background-secondary: #32393C;
