@@ -58,6 +58,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | `cd services/weknora && go build ./cmd/server`                                                | 编译 WeKnora 后端（本机首选门禁）                            |
 | `cd services/weknora && ./scripts/test-go.sh ./docs ./internal/router -count=1`               | 后端定向测试；wrapper 修正 Windows 的 libstdc++ DLL 搜索顺序 |
 | `cd apps/mobile && npm run android:mock`                                                      | 启动模拟器 dev client（PNote mock，日常 UI 测试）            |
+| `cd apps/mobile && npm run brand:assets`                                                      | 从 `brand/*.svg` 重生成品牌 PNG（需本机 Chrome）             |
 | `cd apps/mobile && npm run start:mock`                                                        | 已安装 dev client 时只启动 Metro 热更新                      |
 | `cd services/weknora/frontend && npm ci && npm run build`                                     | 管理前端构建（独立锁文件）                                   |
 | `docker compose -f services/weknora/docker-compose.yml up -d`                                 | 启动本地 WeKnora 依赖（先按 `.env.example` 建 `.env`）       |
@@ -130,7 +131,7 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的�
 - **新增 SSE 事件**：改 `sse/parser.ts`（如需）与 `sse/reducer.ts`，补 `reducer.spec.ts`；不要在 UI 里解析帧。
 - **录音卡相关**：UI 日常用 `npm run android:mock`，不要连真机卡；涉及 BLE、真实传输、音频质量才上真机。
 - **录音 AI 纪要**：录音停止后自动写入本地 `recording:*` 并上传 `/api/v1/recordings`，不要回到“先选 KB 再导入”的旧流程；保存 KB 在详情页一键完成。分享默认只带纪要，逐字稿需显式选择。
-- **改品牌图标**：以 `apps/mobile/assets/brand/icon.svg` 为源，派生 `icon.png`、透明 `adaptive-icon.png`、`splash*.png` 和 `libs/mobile/shared/ui/ui-kit/src/assets/images/ai-logo*.png`；所有派生图保持等比，禁止把非方形主体直接 `resize` 成正方形。
+- **改品牌图标**：logo 只有五柱音波，没有外环。三个源在 `apps/mobile/assets/brand/`：`icon.svg`（白底 + 图形 72%）、`icon-foreground.svg`（自适应前景，图形 47%）、`icon-dark.svg`（深色底反白，透明 + 浅色图形）；改完跑 `cd apps/mobile && npm run brand:assets` 重生成 `icon.png`、`adaptive-icon.png`、`splash*.png`、`ai-logo*.png`（脚本用系统 Chrome 无头渲染，无 npm 依赖，`CHROME_BIN` 可覆盖）。所有派生图保持等比，禁止把非方形主体直接 `resize` 成正方形；自适应前景墨迹不要超过画布 50%，因为系统只露出中间的 66%。
 - **文件上传**：必须用 `expo-file-system` 的 `File`，`form.append('file', new File(uri), name)`；不要用 RN 的 `{uri,name,type}`（Expo 全局 fetch 会报 `Unsupported FormDataPart implementation`）。
 - **新建 KB 的模型**：`listModels('Embedding')` 会在客户端再过滤 `type === 'Embedding'`；服务端 `?type=` 不可靠，别删这个过滤。
 - **快速问答**：已从移动端 UI 砍掉。Agent 列表过滤 `builtin-quick-answer` 和 `agent_mode === 'quick-answer'`；默认/回退 `builtin-smart-reasoning`。不要重新加回新建会话页。

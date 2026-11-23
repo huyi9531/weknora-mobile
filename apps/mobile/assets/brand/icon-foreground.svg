@@ -1,11 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <circle cx="512" cy="512" r="306" fill="none" stroke="#1A4A94" stroke-width="64"/>
-  <circle cx="512" cy="512" r="160" fill="#FFFFFF"/>
-  <g transform="translate(512 512) scale(1.1) translate(-512 -512)">
-    <rect x="387.0" y="476.0" width="26" height="72" rx="13.0" fill="#126EDA"/>
-    <rect x="443.0" y="444.0" width="26" height="136" rx="13.0" fill="#126EDA"/>
-    <rect x="499.0" y="387.5" width="26" height="249" rx="13.0" fill="#126EDA"/>
-    <rect x="555.0" y="444.0" width="26" height="136" rx="13.0" fill="#126EDA"/>
-    <rect x="611.0" y="476.0" width="26" height="72" rx="13.0" fill="#126EDA"/>
-  </g>
+  <!-- 自适应图标前景：透明底 + 五柱音波。图形占画布 47%，系统裁到 66% 可见区后约占 70%，四周留白 -->
+  <svg x="272" y="272" width="480" height="480" viewBox="211 212 602 600" preserveAspectRatio="xMidYMid meet">
+    <rect x="211" y="425" width="62" height="174" rx="31" fill="#126EDA"/>
+    <rect x="346" y="348" width="62" height="328" rx="31" fill="#126EDA"/>
+    <rect x="481" y="212" width="62" height="600" rx="31" fill="#126EDA"/>
+    <rect x="616" y="348" width="62" height="328" rx="31" fill="#126EDA"/>
+    <rect x="751" y="425" width="62" height="174" rx="31" fill="#126EDA"/>
+  </svg>
 </svg>
