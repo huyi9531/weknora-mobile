@@ -17,6 +17,7 @@ import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ReactElement, useEffect, useRef, useState } from 'react';
 import { Keyboard } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
 export default function CreateChatScreen(): ReactElement {
@@ -26,6 +27,7 @@ export default function CreateChatScreen(): ReactElement {
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState('');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const insets = useSafeAreaInsets();
 
   const knowledgeBasesQuery = useQuery({
     queryKey: ['weknora', 'knowledge-bases'],
@@ -110,7 +112,10 @@ export default function CreateChatScreen(): ReactElement {
           />
         ),
       }}>
-      <View className='flex-1 px-16' style={{ paddingBottom: keyboardHeight }}>
+      {/* RN Android reports keyboard height as imeInset - systemBarInset (ReactRootView.checkForKeyboardEvents),
+          so the bottom safe-area inset must be added back; the tab bar that normally covers it is hidden while
+          typing. Keyboard closed: the tab bar already owns the bottom inset, so keep 0. */}
+      <View className='flex-1 px-16' style={{ paddingBottom: keyboardHeight > 0 ? keyboardHeight + insets.bottom : 0 }}>
         <View className='flex-1 items-center justify-center gap-8'>
           <AppText className='text-h2-sm sm:text-h2 font-medium'>问点什么</AppText>
           <AppText className='text-sm text-text-secondary text-center'>
