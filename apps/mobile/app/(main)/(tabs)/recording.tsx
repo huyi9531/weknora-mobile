@@ -52,9 +52,14 @@ export default function RecordingScreen(): ReactElement {
   // stop event does not always carry a file name (physical key recording), so
   // the new file is identified by "not seen before", exactly like the in-app
   // stop path.
-  const filesAtRecordStart = useRef<Set<string>>(new Set());
+  // Card file names are `noteYYYYMMDD-HHMMSS.opus`, so the lexicographic max is
+  // the newest file. Remember it when recording starts; anything strictly
+  // greater afterwards is the file this recording just produced. Matching on
+  // "not imported yet" alone picks stale card entries and stalls at 0 bytes.
+  const newestCardFileAtStart = useRef<string>('');
   const autoIngestPending = useRef(false);
   const sawRecording = useRef(false);
+  const finalizedBefore = useRef<string | null>(null);
 
   useEffect(() => {
     void recordingEngine.resume();
@@ -151,9 +156,45 @@ export default function RecordingScreen(): ReactElement {
     }
   };
 
+  // The card names the file it finished (cmd:5 record_file_state=0). Waiting for
+  // that name is the only reliable way to know which recording just stopped;
+  // picking by list order or by "not imported yet" grabbed stale card entries.
+  const waitForFinalizedFile = async (
+    since: string | null,
+    fallbackMatches: (file: PNoteFile) => boolean,
+  ): Promise<PNoteFile | null> => {
+    const deadline = Date.now() + 30_000;
+
+    while (Date.now() < deadline) {
+      const snapshot = pnoteSession.getSnapshot();
+      const name = snapshot.finalizedFileName;
+
+      if (name && name !== since) {
+        const file = snapshot.files.find((item) => item.name === name);
+
+        if (file) {
+          return file;
+        }
+      }
+
+      // Do not touch the card while waiting for it to name the file: every list
+      // refresh makes the chip flicker (the link is being re-established) and a
+      // churning session is what stalls the following transfer at 0 bytes.
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+
+    // Firmware that never reports a finalized name: keep the old rule as a last
+    // resort so those cards still sync at all.
+    if (since !== null) {
+      return null;
+    }
+
+    return waitForCardFile(pnoteSession, { matches: fallbackMatches });
+  };
+
   const syncStoppedRecording = async (matches: (file: PNoteFile) => boolean): Promise<void> => {
     try {
-      const file = await waitForCardFile(pnoteSession, { matches });
+      const file = await waitForFinalizedFile(finalizedBefore.current, matches);
 
       if (!file) {
         pnote.stopRecordingSync();
@@ -188,21 +229,21 @@ export default function RecordingScreen(): ReactElement {
   };
 
   const stopAndIngest = async (): Promise<void> => {
-    const before = new Set(pnoteSession.getSnapshot().files.map((item) => item.name));
-
     manualStopRef.current = true;
-    // Show the placeholder before anything is awaited so the list reacts to the
-    // tap immediately instead of after the BLE transfer finishes.
+    finalizedBefore.current = pnoteSession.getSnapshot().finalizedFileName;
     setCardSync({ phase: 'waiting', progress: 0 });
     pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);
 
     try {
       await pnoteSession.stopRecording();
-      await syncStoppedRecording((file) => !before.has(file.name));
     } finally {
       manualStopRef.current = false;
     }
+
+    // Same entry point as a physical-key stop: one ingest at a time, otherwise
+    // two transfers race on the card's single channel and cancel each other.
+    ingestStoppedRecording();
   };
 
   // Single entry point for "the card stopped and a new file should be pulled
@@ -214,12 +255,28 @@ export default function RecordingScreen(): ReactElement {
     }
 
     autoIngestPending.current = true;
-    const before = filesAtRecordStart.current;
+    finalizedBefore.current = pnoteSession.getSnapshot().finalizedFileName;
     setCardSync({ phase: 'waiting', progress: 0 });
     pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);
 
-    void syncStoppedRecording((file) => !before.has(file.name)).finally(() => {
+    // Match on "the card has a file we never imported", the same rule the
+    // device sheet's 同步 button uses. Name snapshots miss files when the card
+    // renames or delays listing them, which is exactly how the stop path used
+    // to end up doing nothing at all.
+    const deviceAddress = pnoteSession.getSnapshot().device?.address;
+    const startMarker = newestCardFileAtStart.current;
+
+    const justRecorded = (file: PNoteFile): boolean => {
+      if (recordingStore.findByCardFile(deviceAddress, file.name)) {
+        return false;
+      }
+
+      // No marker (state event missed): fall back to "newest untracked file".
+      return startMarker ? file.name > startMarker : true;
+    };
+
+    void syncStoppedRecording(justRecorded).finally(() => {
       autoIngestPending.current = false;
     });
   }, []);
@@ -229,7 +286,12 @@ export default function RecordingScreen(): ReactElement {
     previousRecordingState.current = session.recordingState;
 
     if (session.recordingState === 'recording' && previous !== 'recording') {
-      filesAtRecordStart.current = new Set(pnoteSession.getSnapshot().files.map((item) => item.name));
+      newestCardFileAtStart.current =
+        pnoteSession
+          .getSnapshot()
+          .files.map((item) => item.name)
+          .sort()
+          .pop() ?? '';
       autoIngestPending.current = false;
       sawRecording.current = true;
 
@@ -250,26 +312,23 @@ export default function RecordingScreen(): ReactElement {
     ingestStoppedRecording();
   }, [ingestStoppedRecording, session.recordingState]);
 
-  // Second trigger for the same job: the card reports a file we did not have
-  // when recording started. Covers stops that never surfaced as a state change
-  // (physical key pressed while the screen was mounted but the app missed the
-  // start event).
+  // Keep the marker current while the card is idle. The recording-start event is
+  // not always observed (physical key, or a list that already contained the new
+  // file), so the baseline cannot rely on it alone.
   useEffect(() => {
-    if (session.recordingState !== 'idle' || !sawRecording.current) {
+    if (session.recordingState !== 'idle' || autoIngestPending.current || sawRecording.current) {
       return;
     }
 
-    const hasNewFile = session.files.some(
-      (file) =>
-        !filesAtRecordStart.current.has(file.name) &&
-        !recordingStore.findByCardFile(deviceAddressOf(session), file.name),
-    );
+    const newest = session.files
+      .map((file) => file.name)
+      .sort()
+      .pop();
 
-    if (hasNewFile) {
-      sawRecording.current = false;
-      ingestStoppedRecording();
+    if (newest && newest > newestCardFileAtStart.current) {
+      newestCardFileAtStart.current = newest;
     }
-  }, [ingestStoppedRecording, session.files, session.recordingState]);
+  }, [session.files, session.recordingState]);
 
   const startRecording = (): void => {
     setPlayerPaused(true);

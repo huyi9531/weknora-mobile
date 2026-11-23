@@ -58,6 +58,12 @@ export interface PNoteSessionState {
   recordingState: PNoteRecordingState;
   recordingSeconds: number;
   recordingFileName: string | null;
+  /**
+   * Name of the file the card itself reported as finished (`cmd:5`
+   * record_file_state=0). This is the only reliable way to know which file the
+   * recording that just stopped produced — file ordering and naming are not.
+   */
+  finalizedFileName: string | null;
   transfer: PNoteTransfer | null;
   battery: number | null;
   capacity: PNoteCapacity | null;
@@ -103,6 +109,7 @@ const initialState: PNoteSessionState = {
   recordingState: 'idle',
   recordingSeconds: 0,
   recordingFileName: null,
+  finalizedFileName: null,
   transfer: null,
   battery: null,
   capacity: null,
@@ -467,6 +474,17 @@ export class PNoteSession {
 
     if (recordingFileName) {
       this.setState({ recordingFileName });
+    }
+
+    if (event.cmd === '5') {
+      const finalized = event.data as { name?: unknown; record_file_state?: unknown } | undefined;
+      const finalizedName = typeof finalized?.name === 'string' ? finalized.name : '';
+      const state = finalized?.record_file_state;
+      const done = state === undefined || state === null || String(state) === '0';
+
+      if (finalizedName && done) {
+        this.setState({ finalizedFileName: finalizedName });
+      }
     }
 
     const sn = parseSn(event);
