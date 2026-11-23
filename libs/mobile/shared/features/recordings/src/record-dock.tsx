@@ -68,11 +68,7 @@ export function RecordDock({
             <View className='h-6 w-6 rounded-full bg-[#FF5A46]' />
             <AppText className='flex-1 text-[15px] font-medium text-white'>{startLabel}</AppText>
             <View className='h-48 w-48 items-center justify-center rounded-full bg-white'>
-              <Icon
-                name='microphone'
-                width={22}
-                height={22}
-                color='#16181B' />
+              <Icon name='microphone' width={22} height={22} color='#16181B' />
             </View>
           </AppPressable>
           {caption ? <AppText className='text-center text-xs text-text-secondary-strong'>{caption}</AppText> : null}
