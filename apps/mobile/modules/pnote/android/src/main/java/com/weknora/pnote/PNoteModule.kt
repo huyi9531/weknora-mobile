@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import com.wind.pnote.ui.DeviceDataListener
 import com.wind.pnote.ui.PNote
 import expo.modules.kotlin.modules.Module
@@ -32,6 +33,11 @@ class PNoteModule : Module(), DeviceDataListener {
   private var lastTransferFormat: String = "unknown"
   private var lastProgressAt = 0L
   private var lastProgressBytes = 0L
+  // TEMP DIAGNOSTIC (remove before shipping): answers why a transfer can stall at 0 bytes.
+  private var traceSeq = 0
+  private var traceStartedAt = 0L
+  private var traceChunks = 0
+  private val traceTag = "PNoteTrace"
   private val idleHandler by lazy { Handler(Looper.getMainLooper()) }
   private val idleDisconnect = Runnable {
     runCatching { PNote.closeConnect() }
@@ -212,6 +218,13 @@ class PNoteModule : Module(), DeviceDataListener {
 
     lastProgressAt = 0
     lastProgressBytes = resumeOffset
+    traceSeq += 1
+    traceStartedAt = SystemClock.elapsedRealtime()
+    traceChunks = 0
+    Log.d(
+      traceTag,
+      "start #$traceSeq name=$name total=$totalBytes offset=$offset end=$end resume=$resumeOffset path=${file.absolutePath}",
+    )
     if (end != null && end > resumeOffset) {
       PNote.startGetFileByFromToEnd(name, resumeOffset.toInt(), end.toInt())
     } else {
@@ -230,6 +243,14 @@ class PNoteModule : Module(), DeviceDataListener {
   @Synchronized
   private fun writeChunk(data: ByteArray) {
     val stream = output ?: return
+
+    if (traceChunks == 0) {
+      Log.d(
+        traceTag,
+        "first-byte #$traceSeq after ${SystemClock.elapsedRealtime() - traceStartedAt}ms chunk=${data.size}",
+      )
+    }
+    traceChunks += 1
     stream.write(data)
     transferBytes += data.size
     val name = transferName
@@ -251,6 +272,10 @@ class PNoteModule : Module(), DeviceDataListener {
 
   @Synchronized
   private fun finishTransfer(success: Boolean, message: String? = null) {
+    Log.d(
+      traceTag,
+      "finish #$traceSeq success=$success msg=$message bytes=$transferBytes chunks=$traceChunks after ${SystemClock.elapsedRealtime() - traceStartedAt}ms",
+    )
     val name = transferName ?: return
     val rawPath = transferPath
     val bytes = transferBytes
@@ -291,6 +316,7 @@ class PNoteModule : Module(), DeviceDataListener {
 
   @Synchronized
   private fun cancelTransfer(message: String) {
+    Log.d(traceTag, "cancel #$traceSeq msg=$message bytes=$transferBytes chunks=$traceChunks")
     val name = transferName
     val rawPath = transferPath
     closeOutput()
@@ -327,6 +353,7 @@ class PNoteModule : Module(), DeviceDataListener {
       when (event.optString("cmd")) {
         "5" -> {
           val payload = event.optJSONObject("data")
+          Log.d(traceTag, "device cmd5 record_file_state=${payload?.optInt("record_file_state", -1)} raw=${data.take(120)}")
           when (payload?.optInt("record_file_state", -1)) {
             0 -> finishTransfer(true)
             1, 2, 3 -> finishTransfer(false, "record_file_state=${payload.optInt("record_file_state")}")
