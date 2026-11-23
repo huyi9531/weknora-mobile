@@ -59,7 +59,6 @@ export default function RecordingScreen(): ReactElement {
   const newestCardFileAtStart = useRef<string>('');
   const autoIngestPending = useRef(false);
   const sawRecording = useRef(false);
-  const finalizedBefore = useRef<string | null>(null);
 
   useEffect(() => {
     void recordingEngine.resume();
@@ -156,45 +155,9 @@ export default function RecordingScreen(): ReactElement {
     }
   };
 
-  // The card names the file it finished (cmd:5 record_file_state=0). Waiting for
-  // that name is the only reliable way to know which recording just stopped;
-  // picking by list order or by "not imported yet" grabbed stale card entries.
-  const waitForFinalizedFile = async (
-    since: string | null,
-    fallbackMatches: (file: PNoteFile) => boolean,
-  ): Promise<PNoteFile | null> => {
-    const deadline = Date.now() + 30_000;
-
-    while (Date.now() < deadline) {
-      const snapshot = pnoteSession.getSnapshot();
-      const name = snapshot.finalizedFileName;
-
-      if (name && name !== since) {
-        const file = snapshot.files.find((item) => item.name === name);
-
-        if (file) {
-          return file;
-        }
-      }
-
-      // Do not touch the card while waiting for it to name the file: every list
-      // refresh makes the chip flicker (the link is being re-established) and a
-      // churning session is what stalls the following transfer at 0 bytes.
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
-    }
-
-    // Firmware that never reports a finalized name: keep the old rule as a last
-    // resort so those cards still sync at all.
-    if (since !== null) {
-      return null;
-    }
-
-    return waitForCardFile(pnoteSession, { matches: fallbackMatches });
-  };
-
   const syncStoppedRecording = async (matches: (file: PNoteFile) => boolean): Promise<void> => {
     try {
-      const file = await waitForFinalizedFile(finalizedBefore.current, matches);
+      const file = await waitForCardFile(pnoteSession, { matches });
 
       if (!file) {
         pnote.stopRecordingSync();
@@ -230,10 +193,14 @@ export default function RecordingScreen(): ReactElement {
 
   const stopAndIngest = async (): Promise<void> => {
     manualStopRef.current = true;
-    finalizedBefore.current = pnoteSession.getSnapshot().finalizedFileName;
     setCardSync({ phase: 'waiting', progress: 0 });
     pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);
+
+    // Ask the card which file it is writing before stopping (SDK
+    // getFileNameOnlyRecording); the answer is the only reliable identity.
+    pnoteSession.refreshRecordingFileName();
+    await new Promise((resolve) => setTimeout(resolve, 400));
 
     try {
       await pnoteSession.stopRecording();
@@ -255,7 +222,6 @@ export default function RecordingScreen(): ReactElement {
     }
 
     autoIngestPending.current = true;
-    finalizedBefore.current = pnoteSession.getSnapshot().finalizedFileName;
     setCardSync({ phase: 'waiting', progress: 0 });
     pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);

@@ -273,6 +273,7 @@ go build ./cmd/server
 - 只做文件同步，不做 BLE 实时音频流。SDK 文件数据是 40 字节裸 Opus 帧；native 在传输完成后用 Ogg Opus 封装，JS 只上传最终 `.ogg`，不在 App 里转写。
 - 本地 `recording:*` 行要等整段音频从卡传到手机后才写入（`ingestFromCard` 需要真实 `audioUri`），所以录音 Tab 在停止后立刻显示「正在等待录音卡文件…/正在从录音卡同步 N%」占位行，底部录音条保持保存态；占位行由页面态 `cardSync` 驱动，不进 store（避免半条记录污染 hydrate/重试）。传输按「60 秒无进度」判超时（`TRANSFER_STALL_TIMEOUT_MS`），不要改回总时长上限——旧 180 秒会把超过约 30 分钟的录音判死。找新文件用 `waitForCardFile`（订阅文件列表 + 2 秒兜底刷新，预算 30 秒），不要回收 polling 5 秒就放弃的写法。
 - 扫描/连接需要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位权限）；连接后调用 `syncTime`/`sendAppShowState(1)`。
+- **录音卡出问题先查文档，别猜**：`docs/android SDK开发文档(最新版本)-*.md`（另有 iOS 版）是唯一事实源，`docs/pnote-android-sdk/` 放 AAR。传输相关：`startGetFile(name, offset)`、状态回调 `cmd:5 record_file_state`（0 传输完成 / 1 文件不存在 / 2 offset 过大 / 3 其他停止 / 4 传输中）、**录音中取文件名用 `getFileNameOnlyRecording()` → `cmd:11 data.recordName`**；文件列表是 `cmd:4`（含 size/time/name，`finish` 0 传输中 1 完成）。遇到「同步 0% / transfer cancelled / 名字为 null」先按这几条对照日志，再改代码。
 - 固件连接成功事件可能是 `connect_state:"true"`，不一定是 `"1"`；文件列表会先发真实文件、再发一条空 `finish:1`，空包不能覆盖已有列表。传输终态用 `onTransferComplete`/`onTransferError`，不要轮询 `getLastTransfer`。
 - 自动重连时固件可能把 `name/address` 发成字符串 `"null"`；解析层必须过滤，设备名保存损坏时用“录音卡”兜底。本机若扫描不到 CB08，先检查/停止系统 `com.milink.service` 是否抢连。
 - 物理录音键 `cmd:8` 需要 App 回应 `startBtnBackRecord`/`stopBtnBackRecord`；后台不保证响应，当前只支持前台导入。
@@ -300,7 +301,7 @@ go build ./cmd/server
 - 首页 reset 到 `(tabs)/chat`（新会话）；发送才 `createSession`，用 `initialQuery` 自动发一次，避免空会话。
 - 历史列表 header 必须有返回：`router.replace('/chat')`；否则 Tab 外 Stack 会死胡同。
 - 新会话发送后用 `replace` 进聊天详情，栈内没有上一页；详情返回按钮必须 `router.canGoBack() ? back() : replace('/chat')`，不能直接 `router.back()`。
-- Tab 页 `ScreenWrapper` 不重复 top safe-area；键盘靠手动 `keyboardHeight` padding + `tabBarHideOnKeyboard`。
+- Tab 页 `ScreenWrapper` 不重复 top safe-area；键盘靠手动 `keyboardHeight` padding + `tabBarHideOnKeyboard`。**但** RN Android 上报的 `keyboardDidShow` 高度是 `imeInset - systemBars.bottom`（`ReactRootView.checkForKeyboardEvents`），Tab 页 `edges: []` 时没人补这截，底部输入框会被键盘压掉一个系统导航栏高度（本机手势导航 16dp）。凡是自己监听键盘的 Tab 页，键盘可见时用 `keyboardHeight + insets.bottom`，收起时仍为 0（底部 insets 归 Tab 栏，别重复加）。`chat.tsx` 已按这个写法。
 - 新会话的 KB 选择只在右上角数据库图标；不要放回输入框上方。
 
 ## 安全与配置说明

@@ -1122,6 +1122,20 @@ export class PNoteSession {
     });
   };
 
+  /**
+   * Ask the card which file the current recording is writing (SDK
+   * `getFileNameOnlyRecording`). The reply arrives as `cmd:11 data.recordName`
+   * and lands in `recordingFileName` — that name, not the file list order, is
+   * the identity of the recording that just stopped.
+   */
+  public refreshRecordingFileName = (): void => {
+    try {
+      pnote.getRecordingFileName();
+    } catch {
+      // Older firmware may not answer; the caller falls back to the file list.
+    }
+  };
+
   public setGain = (gain: PNoteGain): void => {
     if (!this.state.device || this.state.gainSaving) {
       return;
