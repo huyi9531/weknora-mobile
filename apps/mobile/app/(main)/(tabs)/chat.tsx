@@ -119,11 +119,11 @@ export default function CreateChatScreen(): ReactElement {
       <View className='flex-1 px-16' style={{ paddingBottom: keyboardHeight > 0 ? keyboardHeight + insets.bottom : 0 }}>
         <View className='flex-1'>
           <View className='pt-24'>
-            <AppText className='text-[26px] font-medium text-text-primary'>问点什么</AppText>
-            <AppText className='text-[13px] text-text-secondary-strong pt-8'>
-              智能推理 · 发送后创建新会话，回答支持流式输出和引用。
+            <AppText className='text-[34px] font-medium leading-[1.3] text-text-primary'>问一句</AppText>
+            <AppText className='text-[13px] text-text-secondary-strong pt-6'>
+              它会翻你存过的录音和文档，答完告诉你出处。
             </AppText>
-            <AppText className='text-xs text-text-secondary-strong pt-32 pb-2'>试试这样问</AppText>
+            <AppText className='text-xs text-text-secondary-strong pt-24 pb-2'>试试这样问</AppText>
             {['这个知识库里有什么？', '帮我总结最近的文档', '用三句话解释一个概念'].map((suggestion, index) => (
               <AppPressable
                 key={suggestion}
