@@ -46,7 +46,12 @@ export default function RecordingScreen(): ReactElement {
   const [cardSync, setCardSync] = useState<{ phase: CardSyncPhase; progress: number } | null>(null);
   const manualStopRef = useRef(false);
   const previousRecordingState = useRef(session.recordingState);
-  const autoIngestedFile = useRef<string | null>(null);
+  // Card files that already existed when the recording started. The card's
+  // stop event does not always carry a file name (physical key recording), so
+  // the new file is identified by "not seen before", exactly like the in-app
+  // stop path.
+  const filesAtRecordStart = useRef<Set<string>>(new Set());
+  const autoIngestPending = useRef(false);
 
   useEffect(() => {
     void recordingEngine.resume();
@@ -201,27 +206,34 @@ export default function RecordingScreen(): ReactElement {
     const previous = previousRecordingState.current;
     previousRecordingState.current = session.recordingState;
 
+    if (session.recordingState === 'recording' && previous !== 'recording') {
+      filesAtRecordStart.current = new Set(pnoteSession.getSnapshot().files.map((item) => item.name));
+      autoIngestPending.current = false;
+
+      return;
+    }
+
     if (session.recordingState !== 'idle' || previous === 'idle') {
       return;
     }
 
-    if (manualStopRef.current) {
+    // In-app stop already ingests through stopAndIngest.
+    if (manualStopRef.current || autoIngestPending.current) {
       return;
     }
 
-    const fileName = session.recordingFileName;
-
-    if (!fileName || autoIngestedFile.current === fileName) {
-      return;
-    }
-
-    autoIngestedFile.current = fileName;
+    autoIngestPending.current = true;
+    const before = filesAtRecordStart.current;
     setCardSync({ phase: 'waiting', progress: 0 });
     pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);
 
-    void syncStoppedRecording((file) => file.name === fileName);
-  }, [session.recordingFileName, session.recordingState]);
+    // Physical key stop: the card wrote a file we did not have when recording
+    // started, so wait for that one instead of relying on recordingFileName.
+    void syncStoppedRecording((file) => !before.has(file.name)).finally(() => {
+      autoIngestPending.current = false;
+    });
+  }, [session.recordingState]);
 
   const startRecording = (): void => {
     setPlayerPaused(true);
