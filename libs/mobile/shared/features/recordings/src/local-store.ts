@@ -21,6 +21,8 @@ export interface LocalRecording {
   status: LocalRecordingStatus;
   transcript?: WkRecordingTranscript;
   summary?: WkRecordingSummary;
+  // Local-only checklist state; never sent to the server.
+  todoChecks?: Record<string, boolean>;
   exports: Array<WkRecordingExport>;
   error?: { stage?: string; code: string; message?: string };
   updatedAt: number;

@@ -226,6 +226,27 @@ export class RecordingEngine {
     return this.require(id);
   }
 
+  /**
+   * Toggle a summary todo. Checks are local UI state: they survive restarts and
+   * remote polls, but are deliberately not written back to the server.
+   */
+  public setTodoChecked(id: string, key: string, checked: boolean): LocalRecording {
+    const local = this.require(id);
+    const todoChecks = { ...(local.todoChecks ?? {}) };
+
+    if (checked) {
+      todoChecks[key] = true;
+    } else {
+      delete todoChecks[key];
+    }
+
+    const updated: LocalRecording = { ...local, todoChecks, updatedAt: Date.now() };
+    this.store.upsert(updated);
+    this.notify();
+
+    return updated;
+  }
+
   public async delete(id: string, deleteServer = false): Promise<void> {
     const local = this.store.get(id);
 

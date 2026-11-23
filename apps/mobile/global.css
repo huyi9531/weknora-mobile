@@ -5,54 +5,76 @@
 @layer base {
   :root {
     /* New design colors */
-    --brand-primary: #167BF1;
-    --brand-primary-hover: #3391FE;
-    --brand-primary-pressed: #126EDA;
+    --brand-primary: #167bf1;
+    --brand-primary-hover: #3391fe;
+    --brand-primary-pressed: #126eda;
     --brand-primary-transparent: rgba(22, 123, 241, 0.4);
     --brand-primary-transparent-hover: rgba(51, 145, 254, 0.1);
-    --brand-secondary: #6163F8;
+    --brand-secondary: #6163f8;
     --brand-secondary-transparent: rgba(97, 99, 248, 0.06);
 
     --text-primary: #181818;
-    --text-secondary: #93989C;
-    --text-secondary-strong: #5F666C;
-    --text-tertiary: #C5CBD3;
-    --text-foreground: #FFFFFF;
-    --brand-primary-text: #0C64D0;
+    --text-secondary: #93989c;
+    --text-secondary-strong: #5f666c;
+    --text-tertiary: #c5cbd3;
+    --text-foreground: #ffffff;
+    --brand-primary-text: #0c64d0;
 
-    --background-primary: #FFFFFF;
-    --background-secondary: #F7F8FA;
-    --background-tertiary: #F1F2F4;
+    --background-primary: #ffffff;
+    --background-secondary: #f7f8fa;
+    --background-tertiary: #f1f2f4;
     --background-primary-transparent: rgba(255, 255, 255, 0.8);
-    --background-elevated-surface: #FFFFFF;
+    --background-elevated-surface: #ffffff;
     --background-elevated-surface-shadow: rgba(26, 69, 109, 0.1);
-    
-    --status-danger: #E71D32;
+
+    --status-danger: #e71d32;
     --status-danger-light: #fceaea;
-    --status-success: #3DC55B;
-    --status-success-text: #167F3C;
-    --status-warning: #FEB62B;
-    --status-warning-text: #8C5300;
+    --status-success: #3dc55b;
+    --status-success-text: #167f3c;
+    --status-warning: #feb62b;
+    --status-warning-text: #8c5300;
     --status-success-light: #def2d6;
     --status-warning-light: #f8f3d6;
     --status-warning-orange: #ff7f00;
     --status-warning-orange-light: #ffe6cc;
+
+    /* 声带 design language: ink is the instrument, blue is the action. */
+    --ink: #16181b;
+    --ink-body: #3d4146;
+    --ink-muted: #6b6f76;
+    --ink-faint: #8a867e;
+    --ink-faint-2: #b4b0a8;
+    --line: #edebe6;
+    --wash: #f6f4f0;
+    --paper: #ffffff;
+    --rec-red: #ff5a46;
+    --kb-canvas: #f7f8fa;
   }
 
   /* Dark mode colors */
   .dark:root {
-   --text-primary: #FFFFFF;
-   --text-secondary: #A1A9B4;
-   --text-secondary-strong: #C3CBD5;
-   --brand-primary-text: #6FB0FF;
-   --status-success-text: #4FD97B;
-   --status-warning-text: #FFC46B;
+    --text-primary: #ffffff;
+    --text-secondary: #a1a9b4;
+    --text-secondary-strong: #c3cbd5;
+    --brand-primary-text: #6fb0ff;
+    --status-success-text: #4fd97b;
+    --status-warning-text: #ffc46b;
 
-   --background-primary: #222526;
-   --background-secondary: #32393C;
-   --background-tertiary: #2C3035;
-   --background-primary-transparent: rgba(34, 37, 38, 0.8);
-   --background-elevated-surface: #2A3033;
-   --background-elevated-surface-shadow: rgba(0, 0, 0, 0.3);
+    --background-primary: #222526;
+    --background-secondary: #32393c;
+    --background-tertiary: #2c3035;
+    --background-primary-transparent: rgba(34, 37, 38, 0.8);
+    --background-elevated-surface: #2a3033;
+    --background-elevated-surface-shadow: rgba(0, 0, 0, 0.3);
+
+    --ink: #f5f6f7;
+    --ink-body: #d6d9de;
+    --ink-muted: #a1a9b4;
+    --ink-faint: #7d848b;
+    --ink-faint-2: #5e6469;
+    --line: #34383b;
+    --wash: #2c3033;
+    --paper: #222526;
+    --kb-canvas: #1b1e20;
   }
 }

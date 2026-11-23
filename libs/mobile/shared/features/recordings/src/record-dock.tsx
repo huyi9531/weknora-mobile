@@ -62,13 +62,17 @@ export function RecordDock({
         <View className='gap-6'>
           <AppPressable
             testID='recording-start'
-            className={`flex-row items-center gap-10 rounded-full bg-[#16181B] pl-16 pr-8 py-8 active:opacity-80 ${disabled ? 'opacity-40' : ''}`}
+            className={`flex-row items-center gap-10 rounded-full bg-[#16181B] pl-16 pr-8 py-8 active:opacity-80 ${disabled ? 'opacity-55' : ''}`}
             disabled={disabled}
             onPress={onStart}>
             <View className='h-6 w-6 rounded-full bg-[#FF5A46]' />
             <AppText className='flex-1 text-[15px] font-medium text-white'>{startLabel}</AppText>
             <View className='h-48 w-48 items-center justify-center rounded-full bg-white'>
-              <Icon name='microphone' width={22} height={22} color='#16181B' />
+              <Icon
+                name='microphone'
+                width={22}
+                height={22}
+                color='#16181B' />
             </View>
           </AppPressable>
           {caption ? <AppText className='text-center text-xs text-text-secondary-strong'>{caption}</AppText> : null}

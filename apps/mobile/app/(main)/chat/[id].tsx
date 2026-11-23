@@ -438,14 +438,9 @@ export default function ChatScreen(): ReactElement {
         className={isUser ? 'items-end' : 'items-start'}
         key={item.id}
         onLongPress={() => handleDeleteMessage(item)}>
-        <View
-          className={
-            isUser
-              ? 'max-w-[88%] rounded-2xl bg-text-primary px-14 py-10'
-              : 'max-w-full rounded-2xl bg-background-secondary px-14 py-10'
-          }>
+        <View className={isUser ? 'max-w-[82%] rounded-[16px] rounded-br-[4px] bg-ink px-14 py-10' : 'max-w-full'}>
           {isUser ? (
-            <AppText className='text-md-sm sm:text-md text-background-primary'>{item.content}</AppText>
+            <AppText className='text-[15px] leading-[24px] text-white'>{item.content}</AppText>
           ) : (
             <AppMarkdownView isContentReady={!item.isStreaming}>
               {formatAnswerWithCitations(item.content, item.references)}
@@ -453,17 +448,15 @@ export default function ChatScreen(): ReactElement {
           )}
 
           {!isUser && item.collaborationTasks?.length ? (
-            <View className='gap-6 mb-8'>
+            <View className='mb-8 gap-6'>
               {item.collaborationTasks.map((task) => (
-                <View key={task.id} className='px-8 py-6 rounded-lg bg-background-primary gap-2'>
+                <View key={task.id} className='gap-[2px] rounded-lg bg-wash px-8 py-6'>
                   <View className='flex-row items-center justify-between'>
-                    <AppText className='text-xs font-medium'>{task.display_name || task.name}</AppText>
-                    <AppText className='text-[10px] text-text-secondary'>
-                      {collaborationStatusLabel(task.status)}
-                    </AppText>
+                    <AppText className='text-[12.5px] font-medium text-ink'>{task.display_name || task.name}</AppText>
+                    <AppText className='text-[10px] text-ink-faint'>{collaborationStatusLabel(task.status)}</AppText>
                   </View>
                   {task.progress?.tool_name ? (
-                    <AppText className='text-[10px] text-text-secondary'>正在调用 {task.progress.tool_name}</AppText>
+                    <AppText className='text-[10px] text-ink-faint'>正在调用 {task.progress.tool_name}</AppText>
                   ) : null}
                 </View>
               ))}
@@ -471,32 +464,37 @@ export default function ChatScreen(): ReactElement {
           ) : null}
 
           {item.isStreaming ? (
-            <AppText numberOfLines={3} className='text-xs text-text-secondary mt-8'>
+            <AppText numberOfLines={3} className='mt-8 text-[11px] text-ink-faint'>
               {formatAnswerWithCitations(item.progress || (item.content ? '' : '正在处理…'), item.references)}
             </AppText>
           ) : null}
 
-          {!isUser && item.content ? (
-            <AppPressable className='self-start mt-8 active:opacity-60' onPress={() => void handleCopy(item.content)}>
-              <AppText className='text-xs text-brand-primary'>复制</AppText>
-            </AppPressable>
-          ) : null}
-
-          {item.error ? <AppText className='text-sm text-red-500 mt-8'>{item.error}</AppText> : null}
+          {item.error ? <AppText className='mt-8 text-sm text-status-danger'>{item.error}</AppText> : null}
 
           {documents.length > 0 ? (
-            <View className='gap-4 mt-10'>
+            <View className='mt-10 flex-row flex-wrap gap-6'>
               {documents.map((document, index) => (
                 <AppPressable
                   key={document.key}
-                  className='px-8 py-6 rounded-lg bg-background-primary active:opacity-70'
+                  className='max-w-full flex-row items-center gap-[5px] rounded-lg border border-line bg-paper px-8 py-6 active:opacity-70'
                   onPress={() => openCitation(document.references[0])}>
-                  <AppText numberOfLines={1} className='text-xs text-text-secondary'>
-                    [{index + 1}] {document.title}
+                  <View className='h-[14px] w-[14px] items-center justify-center rounded-[3px] bg-wash'>
+                    <AppText className='text-[9px] text-ink-muted' style={{ fontVariant: ['tabular-nums'] }}>
+                      {index + 1}
+                    </AppText>
+                  </View>
+                  <AppText numberOfLines={1} className='text-[11.5px] text-ink-body'>
+                    {document.title}
                   </AppText>
                 </AppPressable>
               ))}
             </View>
+          ) : null}
+
+          {!isUser && item.content ? (
+            <AppPressable className='mt-8 self-start active:opacity-60' onPress={() => void handleCopy(item.content)}>
+              <AppText className='text-[10.5px] text-ink-faint'>复制</AppText>
+            </AppPressable>
           ) : null}
         </View>
       </AppPressable>
@@ -526,10 +524,10 @@ export default function ChatScreen(): ReactElement {
             title={
               <AppPressable className='flex-row items-center gap-4 max-w-full' onPress={openScope}>
                 <View className='items-center'>
-                  <AppText numberOfLines={1} className='text-md-sm sm:text-md font-medium'>
+                  <AppText numberOfLines={1} className='text-[15px] font-medium text-ink'>
                     {displayTitle}
                   </AppText>
-                  <AppText numberOfLines={1} className='text-[10px] text-text-secondary'>
+                  <AppText numberOfLines={1} className='text-[10px] text-ink-faint'>
                     {agentLabel}
                   </AppText>
                 </View>
@@ -572,21 +570,21 @@ export default function ChatScreen(): ReactElement {
               ) : null
             }
             ListEmptyComponent={
-              <View className='items-center pt-40 gap-8'>
-                <AppText className='text-md-sm sm:text-md text-text-secondary'>问点什么吧</AppText>
-                <AppText className='text-sm text-text-secondary'>回答会流式出现，引用可点开查看</AppText>
+              <View className='items-center gap-8 pt-40'>
+                <AppText className='text-[15px] text-ink-muted'>问点什么吧</AppText>
+                <AppText className='text-[12px] text-ink-faint'>回答会流式出现，引用可点开查看</AppText>
               </View>
             }
           />
         )}
 
         {isAgentUnbound ? (
-          <AppText className='px-16 py-8 text-sm text-red-500'>
+          <AppText className='px-16 py-8 text-sm text-status-danger'>
             默认 Agent 未绑定模型，请先在 管理后台配置 builtin-smart-reasoning 的 model_id。
           </AppText>
         ) : null}
 
-        <View className='flex-row items-end gap-8 px-12 py-8 bg-background-primary'>
+        <View className='flex-row items-end gap-8 border-t border-line bg-paper px-12 py-8'>
           <View className='flex-1'>
             <AppTextInput
               value={input}
@@ -599,18 +597,26 @@ export default function ChatScreen(): ReactElement {
             />
           </View>
           {isStreaming ? (
-            <IconButton
-              iconName='stop'
-              className='p-8 mb-4'
-              onPress={handleStop} />
+            <AppPressable
+              accessibilityLabel='停止'
+              className='mb-[2px] h-[36px] w-[36px] items-center justify-center rounded-full bg-ink active:opacity-70'
+              onPress={handleStop}>
+              <View className='h-[10px] w-[10px] rounded-[2px] bg-white' />
+            </AppPressable>
           ) : (
-            <IconButton
-              iconName='arrowUp'
-              className='p-8 mb-4'
-              isInactive={!input.trim()}
-              disabled={isAgentUnbound}
-              onPress={() => void handleSend()}
-            />
+            <AppPressable
+              accessibilityLabel='发送'
+              className={`mb-[2px] h-[36px] w-[36px] items-center justify-center rounded-full ${
+                input.trim() ? 'bg-ink active:opacity-70' : 'bg-[#D9D5CD]'
+              }`}
+              disabled={!input.trim() || isAgentUnbound}
+              onPress={() => void handleSend()}>
+              <Icon
+                name='arrowUp'
+                width={17}
+                height={17}
+                color={input.trim() ? '#FFFFFF' : '#8A867E'} />
+            </AppPressable>
           )}
         </View>
       </View>

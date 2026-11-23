@@ -44,6 +44,17 @@ module.exports = {
         'status-warning-light': 'var(--status-warning-light)',
         'status-warning-orange': 'var(--status-warning-orange)',
         'status-warning-orange-light': 'var(--status-warning-orange-light)',
+
+        ink: 'var(--ink)',
+        'ink-body': 'var(--ink-body)',
+        'ink-muted': 'var(--ink-muted)',
+        'ink-faint': 'var(--ink-faint)',
+        'ink-faint-2': 'var(--ink-faint-2)',
+        line: 'var(--line)',
+        wash: 'var(--wash)',
+        paper: 'var(--paper)',
+        'rec-red': 'var(--rec-red)',
+        'kb-canvas': 'var(--kb-canvas)',
       },
     },
     fontFamily: {

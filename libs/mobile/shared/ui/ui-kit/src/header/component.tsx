@@ -30,7 +30,7 @@ export function AppHeader({
   return (
     <View
       className={cn(
-        'flex-row items-center justify-between mt-safe android:mt-safe-offset-8 pb-8 bg-background-primary px-content-offset',
+        'flex-row items-center justify-between mt-safe android:mt-safe-offset-8 min-h-[48px] pb-0 bg-background-primary px-content-offset border-b border-line',
         className,
       )}
       {...restProps}>
@@ -39,7 +39,7 @@ export function AppHeader({
       </View>
       <View className='flex-1 items-center'>
         {typeof title === 'string' ? (
-          <AppText className={cn('font-medium', titleClassName)} numberOfLines={1}>
+          <AppText className={cn('text-[15px] font-medium', titleClassName)} numberOfLines={1}>
             {title}
           </AppText>
         ) : (

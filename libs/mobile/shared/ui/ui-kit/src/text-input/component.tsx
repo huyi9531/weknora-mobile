@@ -15,8 +15,8 @@ export type AppInputProps = {
 } & TextInputProps;
 
 const baseClasses = {
-  containerClasses: 'w-full bg-background-secondary justify-center p-12 min-h-[44px] rounded-xl',
-  textClasses: 'flex-1 text-sm-sm sm:text-sm text-text-primary p-[0px]',
+  containerClasses: 'w-full bg-wash justify-center p-12 min-h-[42px] rounded-xl',
+  textClasses: 'flex-1 text-[14px] text-ink p-[0px]',
 };
 
 export const AppTextInput = ({
@@ -43,7 +43,7 @@ export const AppTextInput = ({
         <TextInput
           ref={ref}
           className={cn(baseClasses.textClasses, isIos && '!leading-[0]', textClassName)}
-          placeholderTextColor={colors.textSecondary}
+          placeholderTextColor={colors.inkFaint}
           onFocus={onFocus}
           onBlur={onBlur}
           hitSlop={typeof hitSlop === 'number' ? hitSlop : { top: 12, bottom: 12, ...hitSlop }}
@@ -85,7 +85,7 @@ export const BottomSheetTextInput = ({
         <BottomSheetTextInputComponent
           ref={ref}
           className={cn(baseClasses.textClasses, isIos && '!leading-[0]', textClassName)}
-          placeholderTextColor={colors.textSecondary}
+          placeholderTextColor={colors.inkFaint}
           onFocus={onFocus}
           onBlur={onBlur}
           hitSlop={typeof hitSlop === 'number' ? hitSlop : { top: 12, bottom: 12, ...hitSlop }}

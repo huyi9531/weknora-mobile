@@ -28,7 +28,11 @@ export function IconButton({
       disabled={disabled || isLoading}
       className={cn('p-8 disabled:opacity-30 items-center justify-center', isInactive && 'opacity-30', className)}
       {...restProps}>
-      {isLoading ? <AppSpinner size='small' /> : <Icon name={iconName} {...iconProps} />}
+      {isLoading ? <AppSpinner size='small' /> : <Icon
+        name={iconName}
+        width={20}
+        height={20}
+        {...iconProps} />}
     </AppPressable>
   );
 }

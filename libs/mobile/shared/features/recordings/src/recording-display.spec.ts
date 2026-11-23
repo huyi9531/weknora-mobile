@@ -3,6 +3,7 @@ import {
   cardSyncDisplay,
   displayStatus,
   formatDuration,
+  formatClockTime,
   formatRelativeDate,
   isGeneratedRecordingTitle,
   recordingTitle,
@@ -42,10 +43,11 @@ describe('recording-display', () => {
     const sameYear = new Date(2026, 9, 1, 16, 43).toISOString();
     const previousYear = new Date(2025, 9, 1, 16, 43).toISOString();
 
-    expect(formatRelativeDate(sameDay, now)).toBe('09:42');
+    expect(formatRelativeDate(sameDay, now)).toBe('今天 09:42');
     expect(formatRelativeDate(yesterday, now)).toBe('昨天 16:43');
     expect(formatRelativeDate(sameYear, now)).toBe('10月1日');
     expect(formatRelativeDate(previousYear, now)).toBe('2025年10月1日');
+    expect(formatClockTime(sameDay)).toBe('09:42');
   });
 
   it('turns card file names into human labels', () => {

@@ -310,6 +310,14 @@ go build ./cmd/server
 - Tab 页 `ScreenWrapper` 不重复 top safe-area；键盘靠手动 `keyboardHeight` padding + `tabBarHideOnKeyboard`。**但** RN Android 上报的 `keyboardDidShow` 高度是 `imeInset - systemBars.bottom`（`ReactRootView.checkForKeyboardEvents`），Tab 页 `edges: []` 时没人补这截，底部输入框会被键盘压掉一个系统导航栏高度（本机手势导航 16dp）。凡是自己监听键盘的 Tab 页，键盘可见时用 `keyboardHeight + insets.bottom`，收起时仍为 0（底部 insets 归 Tab 栏，别重复加）。`chat.tsx` 已按这个写法。
 - 新会话的 KB 选择只在右上角数据库图标；不要放回输入框上方。
 
+### 声带 UI（录音阅读态）
+
+- 新增语义色 `ink / ink-body / ink-muted / ink-faint / line / wash / paper / rec-red`，必须同时改 `apps/mobile/global.css`（含 `.dark`）、`apps/mobile/tailwind.config.js`、`libs/mobile/shared/ui/styles/src/lib/variables.ts`。蓝色只做动作，录音黑/红只做仪器语言。
+- 录音详情是阅读态：章节带、要点、待办、决定/风险、逐字稿共用 `useRecordingTransport` 的同一个时钟；点时间锚点 = seek + 播放。组件在 `libs/mobile/shared/features/recordings/src/reader.tsx`、`transport.tsx`、`summary-editor.tsx`，不要放到 `apps/mobile/components/`（Tailwind content 不覆盖该目录）。
+- 待办勾选是本地 UI 状态：`LocalRecording.todoChecks` 用 task 文本作 key，由 `recordingEngine.setTodoChecked` 写入本地并 notify；**不写服务端**，`applyRemote` 必须保留该字段。
+- `AppText` 检测调用方是否显式给了字号（`text-[26px]`、`text-sm` 等）；显式字号会移除默认 `sm:text-md`，否则 media query 会盖掉任意字号。只把 `text-[数字...]` 视为字号，别把 `text-[#颜色]` 误判。
+- `AppBottomSheet` 的 grab bar 画在内容顶部（不依赖 `handleComponent`）；`onChange(-1)` 必须 `dismiss()` 且 backdrop 只在 `isSheetOpen` 时渲染，否则关闭后会留下透明遮罩拦截全屏触摸。
+
 ## 安全与配置说明
 
 - 环境变量只列名，不写值：`EXPO_PUBLIC_APP_ID`、`EXPO_PUBLIC_APP_NAME`、`EXPO_PUBLIC_APP_SLUG`、`EXPO_PUBLIC_APP_SCHEME`、`EXPO_PUBLIC_APP_ENV`、`SENTRY_DSN`；`EXPO_PUBLIC_WEKNORA_API_URL` 仅用于本地开发覆盖，release 构建忽略。旧 Supabase 变量仅为兼容保留。

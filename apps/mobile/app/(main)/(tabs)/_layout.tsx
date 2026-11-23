@@ -1,30 +1,35 @@
 import { pnoteSession } from '@open-webui-react-native/mobile/shared/features/pnote';
+import { colors } from '@open-webui-react-native/mobile/shared/ui/styles';
 import { Icon, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { Tabs } from 'expo-router';
 import { ReactElement, useEffect } from 'react';
 import { AppState } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface TabIconProps {
   name: 'message' | 'microphone' | 'database';
   color: string;
-  size: number;
   focused: boolean;
 }
 
-function TabIcon({ name, color, size, focused }: TabIconProps): ReactElement {
+function TabIcon({ name, color, focused }: TabIconProps): ReactElement {
   return (
     <View
-      className={`items-center justify-center rounded-xl px-10 py-4 ${focused ? 'bg-brand-primary-transparent-hover' : ''}`}>
+      className={`h-[25px] w-[46px] items-center justify-center rounded-[9px] ${
+        focused ? 'bg-brand-primary-transparent-hover' : ''
+      }`}>
       <Icon
         name={name}
-        width={size}
-        height={size}
+        width={21}
+        height={21}
         color={color} />
     </View>
   );
 }
 
 export default function TabsLayout(): ReactElement {
+  const insets = useSafeAreaInsets();
+
   useEffect(() => {
     const release = pnoteSession.acquire({ autoConnect: true });
     const subscription = AppState.addEventListener('change', (status) => {
@@ -51,23 +56,27 @@ export default function TabsLayout(): ReactElement {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: '#0C64D0',
-        tabBarInactiveTintColor: '#6B7177',
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '500' },
-        tabBarItemStyle: { paddingTop: 4 },
+        tabBarActiveTintColor: colors.brandPrimaryText,
+        tabBarInactiveTintColor: colors.inkMuted,
+        tabBarLabelStyle: { fontSize: 10.5, fontWeight: '500', marginTop: 1 },
+        tabBarItemStyle: { paddingTop: 5 },
+        tabBarStyle: {
+          backgroundColor: colors.backgroundPrimary,
+          borderTopColor: colors.line,
+          height: 58 + insets.bottom,
+          paddingTop: 4,
+          paddingBottom: insets.bottom + 4,
+        },
       }}>
       <Tabs.Screen
         name='chat'
         options={{
           title: '问答',
           tabBarButtonTestID: 'tab-chat',
-          tabBarIcon: ({ color, size, focused }) => (
-            <TabIcon
-              name='message'
-              color={color as string}
-              size={size}
-              focused={focused} />
-          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon
+            name='message'
+            color={color as string}
+            focused={focused} />,
         }}
       />
       <Tabs.Screen
@@ -75,13 +84,10 @@ export default function TabsLayout(): ReactElement {
         options={{
           title: '录音',
           tabBarButtonTestID: 'tab-recording',
-          tabBarIcon: ({ color, size, focused }) => (
-            <TabIcon
-              name='microphone'
-              color={color as string}
-              size={size}
-              focused={focused} />
-          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon
+            name='microphone'
+            color={color as string}
+            focused={focused} />,
         }}
       />
       <Tabs.Screen
@@ -89,13 +95,10 @@ export default function TabsLayout(): ReactElement {
         options={{
           title: '知识库',
           tabBarButtonTestID: 'tab-knowledge',
-          tabBarIcon: ({ color, size, focused }) => (
-            <TabIcon
-              name='database'
-              color={color as string}
-              size={size}
-              focused={focused} />
-          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon
+            name='database'
+            color={color as string}
+            focused={focused} />,
         }}
       />
     </Tabs>

@@ -110,7 +110,7 @@ export function DeviceChip({ session, onPress }: DeviceChipProps): ReactElement 
   return (
     <AppPressable
       testID='recording-device-chip'
-      className='flex-row items-center gap-6 rounded-full bg-background-secondary px-10 py-6 active:opacity-60'
+      className='flex-row items-center gap-6 rounded-full bg-wash px-10 py-6 active:opacity-60'
       onPress={onPress}>
       {busy ? (
         <AppSpinner size='small' />
@@ -131,19 +131,19 @@ export function DeviceChip({ session, onPress }: DeviceChipProps): ReactElement 
         className={
           session.device
             ? lowBattery
-              ? 'max-w-96 text-xs text-status-danger'
-              : 'max-w-96 text-xs text-text-primary'
+              ? 'max-w-96 text-[11.5px] text-status-danger'
+              : 'max-w-96 text-[11.5px] text-ink'
             : hasError
-              ? 'max-w-96 text-xs text-status-danger'
+              ? 'max-w-96 text-[11.5px] text-status-danger'
               : sleeping
-                ? 'max-w-96 text-xs text-text-secondary'
-                : 'max-w-96 text-xs text-brand-primary'
+                ? 'max-w-96 text-xs text-ink-muted'
+                : 'max-w-96 text-[11.5px] text-ink'
         }
         numberOfLines={1}>
         {label}
         {deviceBatterySuffix(session, battery)}
       </AppText>
-      <Icon name='chevronRight' className='size-12 color-text-tertiary' />
+      <Icon name='chevronRight' className='size-12 color-ink-faint' />
     </AppPressable>
   );
 }
@@ -188,12 +188,11 @@ export function DeviceSheet({
             <View className='flex-row items-center justify-between'>
               <View className='gap-2'>
                 <AppText className='text-sm font-medium'>{session.device.name}</AppText>
-                <AppText className='text-xs text-text-secondary'>{phaseLabel(session)}</AppText>
+                <AppText className='text-xs text-ink-muted'>{phaseLabel(session)}</AppText>
               </View>
               <View className='flex-row items-center gap-8'>
                 {session.battery !== null ? (
-                  <AppText
-                    className={session.battery <= 20 ? 'text-xs text-status-danger' : 'text-xs text-text-secondary'}>
+                  <AppText className={session.battery <= 20 ? 'text-xs text-status-danger' : 'text-xs text-ink-muted'}>
                     {formatBattery(session.battery)}
                   </AppText>
                 ) : null}
@@ -217,7 +216,7 @@ export function DeviceSheet({
         ) : session.phase === 'scanning' ? (
           <View className='items-center gap-8 py-8'>
             <AppSpinner />
-            <AppText className='text-sm text-text-secondary'>正在扫描附近的录音卡…</AppText>
+            <AppText className='text-sm text-ink-muted'>正在扫描附近的录音卡…</AppText>
             <AppButton
               text='停止扫描'
               size='sm'
@@ -227,7 +226,7 @@ export function DeviceSheet({
         ) : session.phase === 'connecting' ? (
           <View className='items-center gap-8 py-8'>
             <AppSpinner />
-            <AppText className='text-sm text-text-secondary'>正在连接录音卡…</AppText>
+            <AppText className='text-sm text-ink-muted'>正在连接录音卡…</AppText>
             <AppButton
               text='取消'
               size='sm'
@@ -236,21 +235,21 @@ export function DeviceSheet({
           </View>
         ) : (
           <View className='gap-8'>
-            <AppButton
-              text={session.phase === 'permission-required' ? '授予蓝牙权限' : '扫描录音卡'}
-              variant='outline'
-              onPress={onScan}
-            />
+            <AppPressable className='items-center rounded-xl bg-ink py-12 active:opacity-80' onPress={onScan}>
+              <AppText className='text-[14px] font-medium text-white'>
+                {session.phase === 'permission-required' ? '授予蓝牙权限' : '扫描录音卡'}
+              </AppText>
+            </AppPressable>
             {session.devices.length > 0 ? (
               <View className='gap-6'>
                 {session.devices.map((device) => (
                   <AppPressable
                     key={device.address}
-                    className='flex-row items-center justify-between rounded-xl bg-background-secondary px-12 py-10 active:opacity-60'
+                    className='flex-row items-center justify-between rounded-xl bg-wash px-12 py-10 active:opacity-60'
                     onPress={() => onConnect(device)}>
                     <View className='gap-2'>
                       <AppText className='text-sm font-medium'>{device.name}</AppText>
-                      <AppText className='text-xs text-text-secondary'>{device.address}</AppText>
+                      <AppText className='text-xs text-ink-muted'>{device.address}</AppText>
                     </View>
                     <AppText className='text-sm text-brand-primary'>连接</AppText>
                   </AppPressable>
@@ -261,7 +260,7 @@ export function DeviceSheet({
         )}
 
         {pendingFiles.length > 0 ? (
-          <View className='gap-8 border-t border-background-tertiary pt-12'>
+          <View className='gap-8 border-t border-line pt-12'>
             <AppText className='text-sm font-medium'>待同步 · {pendingFiles.length} 条</AppText>
             {pendingFiles.map((file) => {
               const status = fileStatuses[file.name];
@@ -269,14 +268,12 @@ export function DeviceSheet({
               const uploading = status?.state === 'uploading';
 
               return (
-                <View
-                  key={file.name}
-                  className='flex-row items-center gap-8 rounded-xl bg-background-secondary px-12 py-10'>
+                <View key={file.name} className='flex-row items-center gap-8 rounded-xl bg-wash px-12 py-10'>
                   <View className='flex-1 gap-2'>
                     <AppText className='text-sm font-medium' numberOfLines={1}>
                       {formatCardFileLabel(file.name)}
                     </AppText>
-                    <AppText className='text-xs text-text-secondary'>
+                    <AppText className='text-xs text-ink-muted'>
                       {formatFileSize(file.size)} · {formatDuration(file.time)}
                     </AppText>
                     {status?.state === 'error' && status.message ? (
@@ -321,24 +318,22 @@ export function DeviceSheet({
         ) : null}
 
         {session.device ? (
-          <View className='gap-8 border-t border-background-tertiary pt-12'>
+          <View className='gap-8 border-t border-line pt-12'>
             <AppText className='text-sm font-medium'>录音设置</AppText>
             <View className='flex-row items-center gap-8'>
-              <AppText className='flex-1 text-xs text-text-secondary'>收音灵敏度</AppText>
+              <AppText className='flex-1 text-xs text-ink-muted'>收音灵敏度</AppText>
               {GAIN_OPTIONS.map((option) => (
                 <AppPressable
                   key={option.value}
                   className={
                     session.gain === option.value
                       ? 'rounded-full bg-brand-primary px-10 py-4'
-                      : 'rounded-full bg-background-secondary px-10 py-4'
+                      : 'rounded-full bg-wash px-10 py-4'
                   }
                   disabled={isBusy || session.gainSaving}
                   onPress={() => onSetGain(option.value)}>
                   <AppText
-                    className={
-                      session.gain === option.value ? 'text-xs text-background-primary' : 'text-xs text-text-primary'
-                    }>
+                    className={session.gain === option.value ? 'text-xs text-background-primary' : 'text-xs text-ink'}>
                     {option.label}
                   </AppText>
                 </AppPressable>
@@ -349,7 +344,7 @@ export function DeviceSheet({
         ) : null}
 
         {activeEntry ? (
-          <View className='gap-8 border-t border-background-tertiary pt-12'>
+          <View className='gap-8 border-t border-line pt-12'>
             <PNoteAudioPlayer
               key={`${activeEntry.key}-${playerKey}`}
               entry={activeEntry}

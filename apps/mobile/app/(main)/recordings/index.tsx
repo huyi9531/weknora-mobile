@@ -58,27 +58,73 @@ export default function AllRecordingsScreen(): ReactElement {
     ]);
   };
 
+  const dayLabel = (value: string): string => {
+    const date = new Date(value);
+    const now = new Date();
+    const startOfDay = (input: Date): number =>
+      new Date(input.getFullYear(), input.getMonth(), input.getDate()).getTime();
+    const diff = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+
+    if (diff === 0) {
+      return '今天';
+    }
+
+    if (diff === 1) {
+      return '昨天';
+    }
+
+    if (date.getFullYear() === now.getFullYear()) {
+      return `${date.getMonth() + 1}月${date.getDate()}日`;
+    }
+
+    return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+  };
+
+  const groups = recordings.reduce<Array<{ label: string; items: typeof recordings }>>((result, item) => {
+    const label = dayLabel(item.createdAt);
+    const group = result.find((entry) => entry.label === label);
+
+    if (group) {
+      group.items.push(item);
+    } else {
+      result.push({ label, items: [item] });
+    }
+
+    return result;
+  }, []);
+
   return (
     <ScreenWrapper>
       <AppHeader
         title='全部录音'
         onGoBack={() => (router.canGoBack() ? router.back() : router.replace('/recording'))}
       />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
         {recordings.length === 0 ? (
-          <AppText className='py-8 text-sm text-text-secondary'>还没有录音</AppText>
+          <AppText className='py-8 text-sm text-ink-faint'>还没有录音</AppText>
         ) : (
           <View>
-            {recordings.map((item) => (
-              <RecentRecordingRow
-                key={item.id}
-                recording={item}
-                onPress={() => router.push({ pathname: '/recordings/[id]', params: { id: item.id } })}
-                onRetry={item.status === 'failed' ? () => void retry(item.id) : undefined}
-                onDelete={() => deleteRecording(item)}
-                retrying={retryingId === item.id}
-                deleting={deletingId === item.id}
-              />
+            {groups.map((group) => (
+              <View key={group.label}>
+                <View className='flex-row items-baseline gap-6 pt-16 pb-[2px]'>
+                  <AppText className='text-[10.5px] text-ink-faint-2' style={{ letterSpacing: 0.8 }}>
+                    {group.label}
+                  </AppText>
+                  <AppText className='text-[10.5px] text-ink-faint-2'>· {group.items.length} 条</AppText>
+                </View>
+                {group.items.map((item) => (
+                  <RecentRecordingRow
+                    key={item.id}
+                    recording={item}
+                    showDate={false}
+                    onPress={() => router.push({ pathname: '/recordings/[id]', params: { id: item.id } })}
+                    onRetry={item.status === 'failed' ? () => void retry(item.id) : undefined}
+                    onDelete={() => deleteRecording(item)}
+                    retrying={retryingId === item.id}
+                    deleting={deletingId === item.id}
+                  />
+                ))}
+              </View>
             ))}
           </View>
         )}

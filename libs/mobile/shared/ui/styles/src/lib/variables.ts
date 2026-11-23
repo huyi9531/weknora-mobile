@@ -36,6 +36,17 @@ export const colors = {
   statusWarning: '#FEB62B',
   statusWarningText: '#8C5300',
 
+  ink: '#16181B',
+  inkBody: '#3D4146',
+  inkMuted: '#6B6F76',
+  inkFaint: '#8A867E',
+  inkFaint2: '#B4B0A8',
+  line: '#EDEBE6',
+  wash: '#F6F4F0',
+  paper: '#FFFFFF',
+  recRed: '#FF5A46',
+  kbCanvas: '#F7F8FA',
+
   codeInline: '#eb5757',
 
   //Dark mode colors

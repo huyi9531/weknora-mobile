@@ -1,7 +1,6 @@
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import {
   AppBottomSheet,
-  AppButton,
   AppHeader,
   AppPressable,
   AppSpinner,
@@ -119,27 +118,25 @@ export default function CreateChatScreen(): ReactElement {
       <View className='flex-1 px-16' style={{ paddingBottom: keyboardHeight > 0 ? keyboardHeight + insets.bottom : 0 }}>
         <View className='flex-1'>
           <View className='pt-24'>
-            <AppText
-              className='font-medium text-text-primary'
-              style={{ fontSize: 26, lineHeight: 35, letterSpacing: 0.2 }}>
+            <AppText className='font-medium text-ink' style={{ fontSize: 26, lineHeight: 35, letterSpacing: 0.2 }}>
               问一句
             </AppText>
-            <AppText className='text-[13.5px] text-text-secondary-strong pt-2'>
+            <AppText className='pt-[2px] text-[13.5px] leading-[22px] text-ink-muted'>
               它会翻你存过的录音和文档，答完告诉你出处。
             </AppText>
-            <AppText className='text-xs text-text-secondary-strong pt-24 pb-2'>试试这样问</AppText>
+            <AppText className='pb-[2px] pt-24 text-[11px] text-ink-faint'>试试这样问</AppText>
             {['这个知识库里有什么？', '帮我总结最近的文档', '用三句话解释一个概念'].map((suggestion, index) => (
               <AppPressable
                 key={suggestion}
                 className={`flex-row items-center gap-10 py-12 active:opacity-60 ${
-                  index > 0 ? 'border-t border-background-tertiary' : ''
+                  index > 0 ? 'border-t border-line' : ''
                 }`}
                 onPress={() => setInput(suggestion)}>
-                <Icon name='search' className='size-16 color-text-tertiary' />
-                <AppText className='flex-1 text-[14px] text-text-primary' numberOfLines={1}>
+                <Icon name='search' className='size-16 color-ink-faint' />
+                <AppText className='flex-1 text-[14px] text-ink' numberOfLines={1}>
                   {suggestion}
                 </AppText>
-                <Icon name='chevronRight' className='size-14 color-text-tertiary' />
+                <Icon name='chevronRight' className='size-14 color-ink-faint-2' />
               </AppPressable>
             ))}
           </View>
@@ -147,7 +144,7 @@ export default function CreateChatScreen(): ReactElement {
 
         {error ? <AppText className='text-sm text-red-500 pb-8'>{error}</AppText> : null}
 
-        <View className='flex-row items-end gap-8 py-8'>
+        <View className='-mx-16 flex-row items-end gap-8 border-t border-line px-16 py-8'>
           <View className='flex-1'>
             <AppTextInput
               value={input}
@@ -159,13 +156,19 @@ export default function CreateChatScreen(): ReactElement {
               onSubmitEditing={() => void handleSend()}
             />
           </View>
-          <IconButton
-            iconName='arrowUp'
-            className='p-8 mb-4'
-            isInactive={!input.trim()}
+          <AppPressable
+            accessibilityLabel='发送'
+            className={`mb-[2px] h-[36px] w-[36px] items-center justify-center rounded-full ${
+              input.trim() ? 'bg-ink active:opacity-70' : 'bg-[#D9D5CD]'
+            }`}
             disabled={!input.trim() || isCreating}
-            onPress={() => void handleSend()}
-          />
+            onPress={() => void handleSend()}>
+            <Icon
+              name='arrowUp'
+              width={17}
+              height={17}
+              color={input.trim() ? '#FFFFFF' : '#8A867E'} />
+          </AppPressable>
         </View>
       </View>
 
@@ -174,16 +177,18 @@ export default function CreateChatScreen(): ReactElement {
         onBackdropPress={() => kbSheetRef.current?.close()}
         content={
           <View className='gap-8 pb-8'>
-            <AppText className='text-md-sm sm:text-md font-medium'>选择知识库</AppText>
+            <AppText className='text-[15px] font-semibold text-ink'>选择知识库</AppText>
 
             <AppPressable
-              className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
+              className={`mb-8 flex-row items-center justify-between rounded-xl bg-wash px-12 py-10 active:opacity-70 ${
+                selectedKbIds.length === 0 ? 'border-[1.5px] border-ink' : ''
+              }`}
               onPress={() => setSelectedKbIds([])}>
               <View>
-                <AppText className='text-sm font-medium'>全部知识库</AppText>
-                <AppText className='text-[10px] text-text-secondary'>不限制范围，由 Agent 决定检索哪些库</AppText>
+                <AppText className='text-[14px] text-ink'>全部知识库</AppText>
+                <AppText className='text-[10.5px] text-ink-muted'>不限制范围，由 Agent 决定检索哪些库</AppText>
               </View>
-              <AppText className='text-brand-primary'>{selectedKbIds.length === 0 ? '✓' : ''}</AppText>
+              <AppText className='text-[12px] text-ink'>{selectedKbIds.length === 0 ? '✓' : ''}</AppText>
             </AppPressable>
 
             {knowledgeBasesQuery.isLoading ? <AppSpinner /> : null}
@@ -194,17 +199,19 @@ export default function CreateChatScreen(): ReactElement {
               return (
                 <AppPressable
                   key={knowledgeBase.id}
-                  className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
+                  className={`mb-8 flex-row items-center justify-between rounded-xl bg-wash px-12 py-10 active:opacity-70 ${
+                    selected ? 'border-[1.5px] border-ink' : ''
+                  }`}
                   onPress={() => toggleKb(knowledgeBase.id)}>
                   <View className='flex-1'>
-                    <AppText className='text-sm font-medium'>{knowledgeBase.name}</AppText>
+                    <AppText className='text-[14px] text-ink'>{knowledgeBase.name}</AppText>
                     {knowledgeBase.description ? (
-                      <AppText numberOfLines={1} className='text-[10px] text-text-secondary'>
+                      <AppText numberOfLines={1} className='text-[10.5px] text-ink-muted'>
                         {knowledgeBase.description}
                       </AppText>
                     ) : null}
                   </View>
-                  <AppText className='text-brand-primary'>{selected ? '✓' : ''}</AppText>
+                  <AppText className='text-[12px] text-ink'>{selected ? '✓' : ''}</AppText>
                 </AppPressable>
               );
             })}
@@ -215,7 +222,11 @@ export default function CreateChatScreen(): ReactElement {
               </AppText>
             ) : null}
 
-            <AppButton text='应用' onPress={() => kbSheetRef.current?.close()} />
+            <AppPressable
+              className='mt-4 w-full items-center rounded-xl bg-ink py-12 active:opacity-80'
+              onPress={() => kbSheetRef.current?.close()}>
+              <AppText className='text-[14px] font-medium text-white'>应用</AppText>
+            </AppPressable>
           </View>
         }
       />

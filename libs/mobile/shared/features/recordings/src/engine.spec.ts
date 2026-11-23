@@ -278,4 +278,31 @@ describe('RecordingEngine', () => {
     expect(saved?.status).toBe('archived');
     expect(api.save).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps todo checks local and clears them when unchecked', () => {
+    const store = new RecordingStore(new MemoryBackend());
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn(),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api);
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 1 });
+    const listener = jest.fn();
+    const unsubscribe = engine.subscribe(listener);
+
+    engine.setTodoChecked(local.id, '下周五前发试点方案', true);
+
+    expect(store.get(local.id)?.todoChecks).toEqual({ 下周五前发试点方案: true });
+    expect(listener).toHaveBeenCalled();
+
+    engine.setTodoChecked(local.id, '下周五前发试点方案', false);
+
+    expect(store.get(local.id)?.todoChecks).toEqual({});
+
+    unsubscribe();
+  });
 });

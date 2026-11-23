@@ -10,8 +10,8 @@ import {
   AppPressable,
   AppSpinner,
   AppText,
-  AppTextInput,
   BottomSheetTextInput,
+  Icon,
   IconButton,
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
@@ -38,7 +38,7 @@ import { decode } from 'base64-arraybuffer';
 import * as DocumentPicker from 'expo-document-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { ReactElement, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, RefreshControl, ScrollView } from 'react-native';
+import { Alert, FlatList, RefreshControl, ScrollView, TextInput } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
@@ -72,7 +72,7 @@ const parseStatusLabel = (status: string): string => {
     case 'finalizing':
       return '收尾中';
     case 'completed':
-      return '已完成';
+      return '已解析';
     case 'failed':
       return '失败';
     case 'deleting':
@@ -566,50 +566,59 @@ export default function KnowledgeDetailScreen(): ReactElement {
     );
   };
 
-  const renderDocument = ({ item }: { item: WkKnowledgeDocument }): ReactElement => (
-    <AppPressable
-      className='px-16 py-14 rounded-2xl bg-background-primary active:opacity-70'
-      onPress={() => openPreview(item)}
-      onLongPress={() => showDocumentActions(item)}>
-      <View className='flex-row items-start justify-between gap-8'>
+  const renderDocument = ({ item }: { item: WkKnowledgeDocument }): ReactElement => {
+    const active = ACTIVE_STATUSES.has(item.parse_status);
+    const failed = item.parse_status === 'failed';
+    const tagClass = failed ? 'bg-status-danger-light' : active ? 'bg-wash' : 'bg-[#EAF5EE]';
+    const tagTextClass = failed ? 'text-status-danger' : active ? 'text-ink-muted' : 'text-status-success-text';
+
+    return (
+      <AppPressable
+        className='flex-row items-center gap-10 border-b border-line py-11 active:opacity-60'
+        onPress={() => openPreview(item)}
+        onLongPress={() => showDocumentActions(item)}>
+        <View className='h-[30px] w-[30px] items-center justify-center rounded-lg bg-wash'>
+          <Icon
+            name='file'
+            width={16}
+            height={16}
+            color='#6B6F76' />
+        </View>
         <View className='flex-1'>
-          <AppText className='text-[15px] font-medium text-text-primary' numberOfLines={1}>
+          <AppText className='text-[14px] text-ink' numberOfLines={1}>
             {item.title || item.file_name || '未命名文档'}
           </AppText>
-          <AppText numberOfLines={1} className='text-xs text-text-secondary-strong mt-4'>
-            {item.file_name || item.type || '文档'}
-            {item.file_size ? ` · ${(item.file_size / 1024 / 1024).toFixed(1)}MB` : ''}
+          <AppText numberOfLines={1} className='mt-[2px] text-[11px] text-ink-faint'>
+            {[
+              item.file_name && item.file_name !== (item.title || '') ? item.file_name : '',
+              item.file_size ? `${(item.file_size / 1024 / 1024).toFixed(1)} MB` : '',
+              !item.file_name && !item.file_size ? item.type || '文档' : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </AppText>
         </View>
-        <View
-          className={`rounded-md px-6 py-2 ${item.parse_status === 'failed' ? 'bg-status-danger-light' : 'bg-background-secondary'}`}>
-          <AppText
-            className={
-              item.parse_status === 'failed'
-                ? 'text-[11px] text-status-danger'
-                : 'text-[11px] text-text-secondary-strong'
-            }>
-            {parseStatusLabel(item.parse_status)}
-          </AppText>
+        <View className={`rounded-[5px] px-6 py-[2px] ${tagClass}`}>
+          <AppText className={`text-[10px] ${tagTextClass}`}>{parseStatusLabel(item.parse_status)}</AppText>
         </View>
-      </View>
 
-      {item.error_message ? (
-        <AppText numberOfLines={2} className='text-xs text-red-500 mt-6'>
-          {item.error_message}
-        </AppText>
-      ) : null}
+        {item.error_message ? (
+          <AppText numberOfLines={2} className='mt-6 text-xs text-status-danger'>
+            {item.error_message}
+          </AppText>
+        ) : null}
 
-      {ACTIVE_STATUSES.has(item.parse_status) ? (
-        <AppPressable className='self-start mt-6' onPress={() => void cancelParse(item)}>
-          <AppText className='text-[12px] text-brand-primary-text'>取消解析</AppText>
-        </AppPressable>
-      ) : null}
-    </AppPressable>
-  );
+        {active ? (
+          <AppPressable className='mt-6 self-start' onPress={() => void cancelParse(item)}>
+            <AppText className='text-[12px] text-ink-muted'>取消</AppText>
+          </AppPressable>
+        ) : null}
+      </AppPressable>
+    );
+  };
 
   const renderSearchResult = ({ item }: { item: WkSearchResult }): ReactElement => (
-    <View className='px-16 py-14 rounded-2xl bg-background-secondary gap-6'>
+    <View className='gap-6 rounded-xl bg-wash px-16 py-14'>
       <View className='flex-row items-start justify-between gap-8'>
         <AppText className='text-md-sm sm:text-md font-medium flex-1' numberOfLines={1}>
           {item.knowledge_title || '文档'}
@@ -624,6 +633,10 @@ export default function KnowledgeDetailScreen(): ReactElement {
       </AppText>
     </View>
   );
+
+  const documentItems = documentsQuery.data?.items ?? [];
+  const readyCount = documentItems.filter((item) => item.parse_status === 'completed').length;
+  const activeCount = documentItems.filter((item) => ACTIVE_STATUSES.has(item.parse_status)).length;
 
   return (
     <ScreenWrapper safeAreaProps={{ edges: ['bottom'] }} screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
@@ -645,27 +658,41 @@ export default function KnowledgeDetailScreen(): ReactElement {
           }
         />
 
-        <View className='px-16 pb-8 flex-row gap-8'>
-          <View className='flex-1'>
-            <AppTextInput
+        <View className='px-20 pb-6 pt-4'>
+          <AppText className='text-[12px] text-ink-muted' style={{ fontVariant: ['tabular-nums'] }}>
+            {documentsQuery.data?.total ?? 0} 篇{readyCount > 0 ? ` · 已解析 ${readyCount} 篇` : ''}
+            {activeCount > 0 ? ` · 解析中 ${activeCount} 篇` : ''}
+          </AppText>
+          <View className='mt-12 flex-row items-center gap-8 rounded-[10px] bg-wash px-10 py-6'>
+            <Icon
+              name='search'
+              width={15}
+              height={15}
+              color='#8A867E' />
+            <TextInput
               value={searchText}
               onChangeText={setSearchText}
-              placeholder='在知识库内搜索'
+              placeholder='在文档里搜…'
+              placeholderTextColor='#B4B0A8'
               returnKeyType='search'
+              className='flex-1 p-0 text-[13.5px] text-ink'
               onSubmitEditing={() => setSearchQuery(searchText.trim())}
             />
+            {searchQuery ? (
+              <AppPressable
+                className='p-4 active:opacity-60'
+                onPress={() => {
+                  setSearchText('');
+                  setSearchQuery('');
+                }}>
+                <Icon
+                  name='close'
+                  width={14}
+                  height={14}
+                  color='#8A867E' />
+              </AppPressable>
+            ) : null}
           </View>
-          {searchQuery ? (
-            <AppButton
-              text='清除'
-              variant='ghost'
-              size='sm'
-              onPress={() => {
-                setSearchText('');
-                setSearchQuery('');
-              }}
-            />
-          ) : null}
         </View>
 
         {searchQuery ? (
@@ -674,7 +701,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
             data={searchResultsQuery.data ?? []}
             keyExtractor={(item) => item.id}
             renderItem={renderSearchResult}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 8 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}
             refreshControl={
               <RefreshControl refreshing={searchResultsQuery.isRefetching} onRefresh={searchResultsQuery.refetch} />
             }
@@ -682,9 +709,9 @@ export default function KnowledgeDetailScreen(): ReactElement {
               searchResultsQuery.isLoading ? (
                 <AppSpinner className='pt-40' />
               ) : (
-                <View className='items-center pt-40 gap-8'>
-                  <AppText className='text-md-sm sm:text-md text-text-secondary'>没有匹配结果</AppText>
-                  <AppText className='text-sm text-text-secondary'>换个关键词试试</AppText>
+                <View className='items-center gap-8 pt-40'>
+                  <AppText className='text-[15px] text-ink-muted'>没有匹配结果</AppText>
+                  <AppText className='text-[12px] text-ink-faint'>换个关键词试试</AppText>
                 </View>
               )
             }
@@ -697,14 +724,14 @@ export default function KnowledgeDetailScreen(): ReactElement {
             data={documentsQuery.data?.items ?? []}
             keyExtractor={(item) => item.id}
             renderItem={renderDocument}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 8 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}
             refreshControl={
               <RefreshControl refreshing={documentsQuery.isRefetching} onRefresh={documentsQuery.refetch} />
             }
             ListEmptyComponent={
-              <View className='items-center pt-40 gap-8'>
-                <AppText className='text-md-sm sm:text-md text-text-secondary'>还没有文档</AppText>
-                <AppText className='text-sm text-text-secondary'>点右上角 + 上传文件或添加文本</AppText>
+              <View className='items-center gap-8 pt-40'>
+                <AppText className='text-[15px] text-ink-muted'>还没有文档</AppText>
+                <AppText className='text-[12px] text-ink-faint'>点右上角 + 上传文件或添加文本</AppText>
               </View>
             }
           />

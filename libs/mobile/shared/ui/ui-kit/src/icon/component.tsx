@@ -17,8 +17,14 @@ function IconComponent({ name, className, ...props }: IconProps): ReactNode {
 
 withClassNameInterop(IconComponent, ['color', 'opacity']);
 
-function Icon({ className, ...props }: IconProps): ReactNode {
-  return <IconComponent className={cn('color-text-primary', className)} {...props} />;
+function Icon({ className, color, ...props }: IconProps): ReactNode {
+  // An explicit color must win over the default class color: the class is
+  // compiled to a `color` style and would otherwise paint every tab icon and
+  // white-on-ink icon with text-primary.
+  return <IconComponent
+    className={cn(color ? undefined : 'color-text-primary', className)}
+    color={color}
+    {...props} />;
 }
 
 export { Icon };

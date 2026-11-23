@@ -69,7 +69,7 @@ export function formatRelativeDate(value: string, now: Date = new Date()): strin
   const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 
   if (dayDifference === 0) {
-    return time;
+    return `今天 ${time}`;
   }
 
   if (dayDifference === 1) {
@@ -81,6 +81,17 @@ export function formatRelativeDate(value: string, now: Date = new Date()): strin
   }
 
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
+/** Clock-only label for lists that already group rows by day. */
+export function formatClockTime(value: string): string {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 export function cardFileLabel(fileName: string): string {

@@ -112,29 +112,39 @@ export function AppBottomSheet({
 
   const renderBackdrop = useCallback(
     () =>
-      isBackdropDisabled ? null : (
+      isBackdropDisabled || !isSheetOpen ? null : (
         <TouchableWithoutFeedback onPress={handleBackdropPress}>
           <Animated.View style={[StyleSheet.absoluteFill, animatedStyle, { backgroundColor: 'black' }]} />
         </TouchableWithoutFeedback>
       ),
-    [isBackdropDisabled, animatedStyle],
+    [isBackdropDisabled, animatedStyle, isSheetOpen],
   );
 
   const renderBackground = useCallback(
     ({ style }: BottomSheetBackgroundProps) => (
       <View
         style={style}
-        className={cn('bg-background-primary rounded-5xl overflow-hidden', withoutBackground && 'bg-transparent')}
+        className={cn('bg-background-primary rounded-t-[22px] overflow-hidden', withoutBackground && 'bg-transparent')}
       />
     ),
     [withoutBackground],
   );
 
+  const grabBar = (
+    <View className='items-center pb-2 pt-8'>
+      <View className='h-[4px] w-[36px] rounded-full bg-line' />
+    </View>
+  );
+
   const renderedContent = isScrollable ? (
-    <View className='flex-1 px-content-offset pt-content-offset'>{content}</View>
+    <View className='flex-1'>
+      {grabBar}
+      <View className='flex-1 px-content-offset'>{content}</View>
+    </View>
   ) : (
     <BottomSheetView>
-      <View className='px-content-offset pt-content-offset' style={{ paddingBottom: bottomInset }}>
+      {grabBar}
+      <View className='px-content-offset' style={{ paddingBottom: bottomInset }}>
         {content}
       </View>
     </BottomSheetView>
@@ -146,12 +156,20 @@ export function AppBottomSheet({
   );
 
   const handleChange = (index: number): void => {
+    // Snap-point sheets close from a tall position, where onAnimate's
+    // "reached the top" check never fires; drive the backdrop from the index
+    // so a closed sheet can never leave a dim layer behind.
+    opacity.value = withTiming(index === -1 ? 0 : 0.34, { duration: 220 });
+
     if (index !== -1) {
       onOpen?.();
 
       return setIsSheetOpen(true);
     }
     setIsSheetOpen(false);
+    // `close()` slides the sheet away but can leave the modal window mounted
+    // with a transparent, touch-blocking backdrop. Dismiss it for real.
+    elementRef.current?.dismiss();
     delay(() => uiState$.isBottomSheetInputFocused.set(false), 500);
   };
 
@@ -189,9 +207,9 @@ export function AppBottomSheet({
       <Component
         topInset={top || 50}
         backgroundComponent={renderBackground}
-        backgroundClassName='rounded-5xl'
+        backgroundClassName='rounded-t-[22px]'
         onChange={handleChange}
-        className={cn('rounded-5xl overflow-hidden', className)}
+        className={cn('rounded-t-[22px] overflow-hidden', className)}
         enableDynamicSizing={!isScrollable}
         onAnimate={handleAnimate}
         snapPoints={snapPoints}

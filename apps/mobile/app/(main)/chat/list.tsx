@@ -27,19 +27,29 @@ import { ReactElement, useDeferredValue, useRef, useState } from 'react';
 import { Alert, FlatList, RefreshControl } from 'react-native';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
-const formatDate = (value: string): string => {
+const formatSessionDate = (value: string): string => {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return '';
+    return value;
   }
 
-  return date.toLocaleString('zh-CN', {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const now = new Date();
+  const start = (input: Date): number => new Date(input.getFullYear(), input.getMonth(), input.getDate()).getTime();
+  const diff = Math.round((start(now) - start(date)) / 86_400_000);
+  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+
+  if (diff === 0) {
+    return `今天 ${time}`;
+  }
+
+  if (diff === 1) {
+    return `昨天 ${time}`;
+  }
+
+  return date.getFullYear() === now.getFullYear()
+    ? `${date.getMonth() + 1}月${date.getDate()}日`
+    : `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
 };
 
 export default function ChatListScreen(): ReactElement {
@@ -158,14 +168,16 @@ export default function ChatListScreen(): ReactElement {
 
   const renderItem = ({ item }: { item: WkSession }): ReactElement => (
     <AppPressable
-      className='px-16 py-14 rounded-2xl bg-background-secondary active:opacity-70'
+      className='border-b border-line py-14 active:opacity-60'
       onPress={() => openSession(item)}
       onLongPress={() => openActions(item)}>
-      <AppText numberOfLines={1} className='text-md-sm sm:text-md font-medium'>
+      <AppText numberOfLines={1} className='text-[15px] text-ink'>
         {item.is_pinned ? '[置顶] ' : ''}
         {item.title || '新会话'}
       </AppText>
-      <AppText className='text-xs text-text-secondary mt-4'>{formatDate(item.updated_at || item.created_at)}</AppText>
+      <AppText className='mt-4 text-[11.5px] text-ink-faint'>
+        {formatSessionDate(item.updated_at || item.created_at)}
+      </AppText>
     </AppPressable>
   );
 
@@ -173,7 +185,7 @@ export default function ChatListScreen(): ReactElement {
     <ScreenWrapper safeAreaProps={{ edges: ['bottom'] }} screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
       <View className='flex-1'>
         <AppHeader
-          title='会话'
+          title='历史会话'
           accessoryLeft={
             <View className='flex-row gap-8'>
               <IconButton
@@ -201,7 +213,7 @@ export default function ChatListScreen(): ReactElement {
           }
         />
 
-        <View className='px-16 pb-8'>
+        <View className='px-20 pb-6 pt-4'>
           <AppTextInput
             value={keyword}
             onChangeText={setKeyword}
@@ -211,7 +223,7 @@ export default function ChatListScreen(): ReactElement {
           />
         </View>
 
-        {error ? <AppText className='px-16 text-sm text-red-500 mb-8'>{error}</AppText> : null}
+        {error ? <AppText className='px-20 mb-8 text-sm text-status-danger'>{error}</AppText> : null}
 
         {isLoading ? (
           <AppSpinner isFullScreen />
@@ -220,7 +232,7 @@ export default function ChatListScreen(): ReactElement {
             data={sessions}
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 8 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}
             refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
             onEndReached={() => {
               if (hasNextPage && !isFetchingNextPage) {
@@ -230,11 +242,11 @@ export default function ChatListScreen(): ReactElement {
             onEndReachedThreshold={0.4}
             ListFooterComponent={isFetchingNextPage ? <AppSpinner className='py-12' /> : null}
             ListEmptyComponent={
-              <View className='items-center pt-40 gap-8'>
-                <AppText className='text-md-sm sm:text-md text-text-secondary'>
+              <View className='items-center gap-8 pt-40'>
+                <AppText className='text-[15px] text-ink-muted'>
                   {deferredKeyword ? '没有匹配的会话' : '还没有会话'}
                 </AppText>
-                <AppText className='text-sm text-text-secondary'>
+                <AppText className='text-[12px] text-ink-faint'>
                   {deferredKeyword ? '换个关键词试试' : '点右上角 + 开始'}
                 </AppText>
               </View>

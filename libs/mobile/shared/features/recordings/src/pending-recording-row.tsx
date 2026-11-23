@@ -16,12 +16,12 @@ export function PendingRecordingRow({ phase, progress }: PendingRecordingRowProp
   const { title, meta } = cardSyncDisplay(phase, progress);
 
   return (
-    <View testID='recording-pending' className='flex-row items-center gap-8 border-b border-background-tertiary py-12'>
+    <View testID='recording-pending' className='flex-row items-center gap-8 border-b border-line py-12'>
       <View className='flex-1 gap-2'>
         <AppText className='text-sm font-medium' numberOfLines={1}>
           {title}
         </AppText>
-        <AppText className='text-xs text-text-secondary' numberOfLines={1}>
+        <AppText className='text-xs text-ink-muted' numberOfLines={1}>
           {meta}
         </AppText>
       </View>

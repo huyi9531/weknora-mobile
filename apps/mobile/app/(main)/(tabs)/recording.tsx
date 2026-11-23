@@ -32,8 +32,6 @@ import { ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, RefreshControl, ScrollView } from 'react-native';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
-const deviceAddressOf = (session: ReturnType<typeof usePNoteSession>): string | undefined => session.device?.address;
-
 export default function RecordingScreen(): ReactElement {
   const session = usePNoteSession();
   const localRecordings = useRecordings();
@@ -448,20 +446,19 @@ export default function RecordingScreen(): ReactElement {
   const deviceAddress = session.device?.address;
   const pendingFiles = session.files.filter((file) => !recordingStore.findByCardFile(deviceAddress, file.name));
   const now = new Date();
-  const weekday = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
-  const todayLabel = `${now.getMonth() + 1}月${now.getDate()}日 周${weekday}`;
+  const todayLabel = `${now.getMonth() + 1}月${now.getDate()}日`;
 
   return (
     <ScreenWrapper safeAreaProps={{ edges: [] }} screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
       <View className='flex-1'>
-        <View className='mt-safe flex-row items-center justify-between px-16 pb-10 pt-10'>
-          <AppText className='text-[13px] text-text-secondary-strong'>{todayLabel}</AppText>
+        <View className='mt-safe flex-row items-center justify-between px-20 pb-6 pt-8'>
+          <AppText className='text-[13px] text-ink-muted'>{todayLabel}</AppText>
           <DeviceChip session={session} onPress={openDeviceSheet} />
         </View>
 
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 128 }}
+          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 128 }}
           refreshControl={
             <RefreshControl refreshing={session.phase === 'listing'} onRefresh={() => pnoteSession.refreshFiles()} />
           }>
@@ -469,17 +466,17 @@ export default function RecordingScreen(): ReactElement {
             <AppText className='py-8 text-sm text-status-danger'>此版本不支持录音卡，请更新 App。</AppText>
           ) : null}
 
-          <View className='flex-row items-baseline justify-between pt-4 pb-4'>
-            <AppText className='text-[13px] font-medium text-text-primary'>最近录音</AppText>
+          <View className='flex-row items-baseline justify-between pt-4 pb-[2px]'>
+            <AppText className='text-[13px] font-medium text-ink'>最近录音</AppText>
             {localRecordings.length > 5 ? (
               <AppPressable className='px-4 py-4 active:opacity-60' onPress={() => router.push('/recordings')}>
-                <AppText className='text-xs text-brand-primary-text'>全部 ›</AppText>
+                <AppText className='text-[11.5px] text-brand-primary-text'>全部 ›</AppText>
               </AppPressable>
             ) : null}
           </View>
 
           {localRecordings.length === 0 && !cardSync ? (
-            <AppText className='py-8 text-sm text-text-secondary-strong'>还没有录音</AppText>
+            <AppText className='py-8 text-sm text-ink-faint'>还没有录音</AppText>
           ) : null}
 
           {cardSync ? <PendingRecordingRow phase={cardSync.phase} progress={cardSync.progress} /> : null}
