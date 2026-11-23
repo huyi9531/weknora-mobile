@@ -101,7 +101,8 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
           imageWidth: 180,
           dark: {
             image: './assets/splash-dark.png',
-            backgroundColor: '#F4F5F0',
+            // 深色底，与 ui-kit 的 darkBackgroundPrimary 一致；浅底 + 浅色墨迹会发灰
+            backgroundColor: '#222526',
           },
         },
       ],

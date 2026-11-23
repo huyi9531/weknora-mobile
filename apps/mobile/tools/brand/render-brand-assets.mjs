@@ -48,7 +48,7 @@ const TARGETS = [
     out: path.join(appRoot, 'assets/splash-dark.png'),
     source: 'dark',
     ink: 0.75,
-    note: '深色启动图（浅色墨迹，需深色背景）',
+    note: '深色启动图（亮蓝墨迹，配 #222526 深底）',
   },
   {
     out: path.join(uiKitImages, 'ai-logo.png'),

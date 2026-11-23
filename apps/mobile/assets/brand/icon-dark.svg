@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- 深色底反白版：透明底 + 浅蓝五柱音波（沿用原深色版强调色，用于深色背景 / 深色主题） -->
+  <!-- 深色底反白版：透明底 + 亮蓝五柱音波，专给深色底 #222526 用：色值取品牌色板 brandPrimaryHover（4.87:1）；浅蓝在深底上发虚 -->
   <svg x="144" y="144" width="736" height="736" viewBox="211 212 602 600" preserveAspectRatio="xMidYMid meet">
-    <rect x="211" y="425" width="62" height="174" rx="31" fill="#7FB6FF"/>
-    <rect x="346" y="348" width="62" height="328" rx="31" fill="#7FB6FF"/>
-    <rect x="481" y="212" width="62" height="600" rx="31" fill="#7FB6FF"/>
-    <rect x="616" y="348" width="62" height="328" rx="31" fill="#7FB6FF"/>
-    <rect x="751" y="425" width="62" height="174" rx="31" fill="#7FB6FF"/>
+    <rect x="211" y="425" width="62" height="174" rx="31" fill="#3391FE"/>
+    <rect x="346" y="348" width="62" height="328" rx="31" fill="#3391FE"/>
+    <rect x="481" y="212" width="62" height="600" rx="31" fill="#3391FE"/>
+    <rect x="616" y="348" width="62" height="328" rx="31" fill="#3391FE"/>
+    <rect x="751" y="425" width="62" height="174" rx="31" fill="#3391FE"/>
   </svg>
 </svg>
