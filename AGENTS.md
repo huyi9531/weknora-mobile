@@ -265,7 +265,7 @@ go build ./cmd/server
 - 主入口是底部中间 **录音 Tab**（`apps/mobile/app/(main)/(tabs)/recording.tsx`）；知识库详情 → 添加文档 → **录音卡导入** 保留为指定 KB 快捷入口。两个入口必须共用 `pnoteSession`，不要各自 `subscribePNote`/`connectDevice`。
 - AI 整理完成后，若录音标题仍是自动生成的“录音 YYYY-MM-DD HH:mm”，用 `summary.title` 覆盖列表标题；用户手改过的标题不覆盖。
 
-- 录音 Tab 通过 `(tabs)/_layout.tsx` 在整个 Tab 容器内持有 `pnoteSession`，切 Tab 不重新连接；优先上次设备地址（5 秒），失败后扫描（15 秒）。停止录音后的传输/上传由 `RecordingSyncService` 前台服务保持，其他情况下后台不保证传输。录音中可保留连接。连接空闲时按 5 分钟（前台）/60 秒（后台）/停止录音后 60 秒自动休眠断开；录音、传输、上传或灵敏度写入中不断开。休眠后 Chip 显示“已休眠”，点按重新连接。
+- 录音 Tab 通过 `(tabs)/_layout.tsx` 在整个 Tab 容器内持有 `pnoteSession`，切 Tab 不重新连接；优先上次设备地址（5 秒），失败后扫描（15 秒）。停止录音后的传输/上传由 `RecordingSyncService` 前台服务保持，其他情况下后台不保证传输。录音中可保留连接。连接空闲时按 5 分钟（前台）/60 秒（后台）休眠；**停止录音后同样按前后台判定**（不要写死 60 秒，前台会一分钟掉线），录音、传输、上传或灵敏度写入中不断开。休眠后 Chip 显示“已休眠”，点按重新连接。
 - 录音 Tab 不再要求先选知识库。录完自动进入本地“最近录音”并上传整理；只有详情页“存知识库”才选择目标 KB，默认记住上次选择。知识库详情入口的录音卡导入保留为旧版兼容路径。主页面只保留最近录音和底部录音条；设备参数、待同步文件、收音灵敏度收进右上角设备 Sheet，缓存/SN/固件/地址不上主页面。详情页只保留“分享纪要 + 更多”，复制、含逐字稿分享、删除在“更多”里，逐字稿是折叠行。
 - 录音 Tab 最近录音和全部录音列表支持逐条删除（确认后清理本地/服务端草稿，知识库已保存文档不动）；设备 Sheet 的待同步文件也支持逐条删除，传输/上传中禁用，调用 `pnoteSession.deleteFiles`。
 - `pnoteSession.acquire()` 使用引用计数；录音 Tab 和导入面板同时打开时只创建一个 native 订阅。最后一个使用者释放后才停止扫描/关闭连接（录音中除外）。
@@ -274,6 +274,12 @@ go build ./cmd/server
 - 本地 `recording:*` 行要等整段音频从卡传到手机后才写入（`ingestFromCard` 需要真实 `audioUri`），所以录音 Tab 在停止后立刻显示「正在等待录音卡文件…/正在从录音卡同步 N%」占位行，底部录音条保持保存态；占位行由页面态 `cardSync` 驱动，不进 store（避免半条记录污染 hydrate/重试）。传输按「60 秒无进度」判超时（`TRANSFER_STALL_TIMEOUT_MS`），不要改回总时长上限——旧 180 秒会把超过约 30 分钟的录音判死。找新文件用 `waitForCardFile`（订阅文件列表 + 2 秒兜底刷新，预算 30 秒），不要回收 polling 5 秒就放弃的写法。
 - 扫描/连接需要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位权限）；连接后调用 `syncTime`/`sendAppShowState(1)`。
 - **录音卡出问题先查文档，别猜**：`docs/android SDK开发文档(最新版本)-*.md`（另有 iOS 版）是唯一事实源，`docs/pnote-android-sdk/` 放 AAR。传输相关：`startGetFile(name, offset)`、状态回调 `cmd:5 record_file_state`（0 传输完成 / 1 文件不存在 / 2 offset 过大 / 3 其他停止 / 4 传输中）、**录音中取文件名用 `getFileNameOnlyRecording()` → `cmd:11 data.recordName`**；文件列表是 `cmd:4`（含 size/time/name，`finish` 0 传输中 1 完成）。遇到「同步 0% / transfer cancelled / 名字为 null」先按这几条对照日志，再改代码。
+
+- **停止后取文件：只认卡报的名字，别猜顺序**。`getFileNameOnlyRecording()`（`cmd:11 data.recordName`）**只在录音进行中应答**——App 内停止在 `stopRecording()` 前问一次，物理键停止在检测到 `recordingState === 'recording'` 时问；两者都落到 `session.recordingFileName`，入库时用它精确匹配。按「文件名最大 / 未入库的最新一条」挑选会命中卡上的僵尸条目，表现为 `start` 成功、`bytes=0`、60 秒后超时。
+- **传输是单通道**：`startTransfer` 第一件事是 `cancelTransfer("previous transfer replaced")`。同时发起两个入库会互相取消，界面上就是 `transfer cancelled` + 两条「同步中」。入库入口只能有一个（`ingestStoppedRecording`），停止路径和文件列表监听不要各自触发。
+- **等待期间不要刷文件列表**：`refreshFiles()` 会把 BLE 会话重建，胶囊名称闪烁一次，随后的传输必然 0 字节。等卡上报时只等事件。
+- **Tailwind 的 `size-*` 有洞**：`tailwind.config.js` 的 spacing 只有 0/4/6/8/10/12/14/16/18/20/24/32/40/44/48/64，写 `size-38`、`size-52` 这类不存在的档位会让元素宽高为 0（按钮会「消失」）。自定义尺寸用 `h-[52px] w-[52px]` 或选最近的已有档位。
+- **新增颜色要三处一起加**：`apps/mobile/global.css`（含 `.dark` 覆盖）、`apps/mobile/tailwind.config.js` 的 `colors`、`libs/mobile/shared/ui/styles/src/lib/variables.ts`。本次新增 `text-secondary-strong` / `brand-primary-text` / `status-success-text` / `status-warning-text`：品牌蓝 `#167BF1` 作小字只有 3.6:1，正文级蓝字用 `#0C64D0`。
 - 固件连接成功事件可能是 `connect_state:"true"`，不一定是 `"1"`；文件列表会先发真实文件、再发一条空 `finish:1`，空包不能覆盖已有列表。传输终态用 `onTransferComplete`/`onTransferError`，不要轮询 `getLastTransfer`。
 - 自动重连时固件可能把 `name/address` 发成字符串 `"null"`；解析层必须过滤，设备名保存损坏时用“录音卡”兜底。本机若扫描不到 CB08，先检查/停止系统 `com.milink.service` 是否抢连。
 - 物理录音键 `cmd:8` 需要 App 回应 `startBtnBackRecord`/`stopBtnBackRecord`；后台不保证响应，当前只支持前台导入。
