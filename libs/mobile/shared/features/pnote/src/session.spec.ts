@@ -204,7 +204,7 @@ describe('PNoteSession', () => {
     release();
   });
 
-  it('schedules a one minute sleep after recording stops', () => {
+  it('keeps the card awake for five minutes after recording stops in the foreground', () => {
     const session = new PNoteSession();
     const release = session.acquire();
     const handlers = subscriptionHandlers();
@@ -214,6 +214,31 @@ describe('PNoteSession', () => {
       state: '0',
       data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
     });
+    handlers.onEvent({ cmd: '3', state: '0', data: { record_state: '1' } });
+    handlers.onEvent({ cmd: '3', state: '0', data: { record_state: '0' } });
+    jest.advanceTimersByTime(800);
+
+    // Foreground: a user who stops a recording is likely to start another one.
+    jest.advanceTimersByTime(60 * 1000);
+    expect(pnote.closeConnect).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(4 * 60 * 1000);
+    expect(pnote.closeConnect).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().sleeping).toBe(true);
+    release();
+  });
+
+  it('sleeps one minute after recording stops while backgrounded', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+
+    handlers.onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    session.setForeground(false);
     handlers.onEvent({ cmd: '3', state: '0', data: { record_state: '1' } });
     handlers.onEvent({ cmd: '3', state: '0', data: { record_state: '0' } });
     jest.advanceTimersByTime(800);

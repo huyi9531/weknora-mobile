@@ -145,7 +145,6 @@ const isRecordingActive = (state: PNoteRecordingState): boolean =>
 
 const IDLE_FOREGROUND_MS = 5 * 60 * 1000;
 const IDLE_BACKGROUND_MS = 60 * 1000;
-const IDLE_AFTER_STOP_MS = 60 * 1000;
 
 // A card recording transfers roughly ten times faster than real time, so a total
 // transfer budget would cap the usable recording length (the old 180 s ceiling
@@ -617,7 +616,7 @@ export class PNoteSession {
     this.pendingTransfer = null;
     this.clearTransferWatchdog(pending);
     this.setState({ transfer: null });
-    this.scheduleIdleDisconnect(IDLE_AFTER_STOP_MS);
+    this.scheduleIdleDisconnect();
     pending.resolve(result);
   };
 
@@ -637,7 +636,7 @@ export class PNoteSession {
       error: message,
       phase: this.state.device ? 'connected' : this.state.phase,
     });
-    this.scheduleIdleDisconnect(IDLE_AFTER_STOP_MS);
+    this.scheduleIdleDisconnect();
   };
 
   private handleRecordState = (state: number, fileName?: string): void => {
@@ -665,7 +664,7 @@ export class PNoteSession {
           }
 
           this.closeIfUnused();
-          this.scheduleIdleDisconnect(IDLE_AFTER_STOP_MS);
+          this.scheduleIdleDisconnect();
         }, 800);
       }
     }
