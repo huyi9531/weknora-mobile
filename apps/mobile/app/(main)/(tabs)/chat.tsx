@@ -119,8 +119,12 @@ export default function CreateChatScreen(): ReactElement {
       <View className='flex-1 px-16' style={{ paddingBottom: keyboardHeight > 0 ? keyboardHeight + insets.bottom : 0 }}>
         <View className='flex-1'>
           <View className='pt-24'>
-            <AppText className='text-[34px] font-medium leading-[1.3] text-text-primary'>问一句</AppText>
-            <AppText className='text-[13px] text-text-secondary-strong pt-6'>
+            <AppText
+              className='font-medium text-text-primary'
+              style={{ fontSize: 26, lineHeight: 35, letterSpacing: 0.2 }}>
+              问一句
+            </AppText>
+            <AppText className='text-[13.5px] text-text-secondary-strong pt-2'>
               它会翻你存过的录音和文档，答完告诉你出处。
             </AppText>
             <AppText className='text-xs text-text-secondary-strong pt-24 pb-2'>试试这样问</AppText>
