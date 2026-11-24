@@ -46,12 +46,20 @@ export interface IngestRecordingInput {
   createdAt?: string;
 }
 
+export interface ServerRecordingPage {
+  items: Array<{ id: string }>;
+  nextCursor: string | null;
+}
+
+export type ListServerRecordings = (cursor?: string, limit?: number) => Promise<ServerRecordingPage>;
+
 export interface RecordingEngineOptions {
   pollIntervalMs?: number;
   maxPollAttempts?: number;
   sleep?: (ms: number) => Promise<void>;
   onTerminalStatus?: (recording: LocalRecording) => void;
   deleteAudio?: (uri: string) => Promise<void> | void;
+  listServerRecordings?: ListServerRecordings;
 }
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -71,6 +79,8 @@ export class RecordingEngine {
 
   private readonly deleteAudio: (uri: string) => Promise<void> | void;
 
+  private readonly listServerRecordings?: ListServerRecordings;
+
   constructor(
     private readonly store: RecordingStore,
     private readonly api: RecordingApi = recordingApi,
@@ -81,6 +91,7 @@ export class RecordingEngine {
     this.sleep = options.sleep ?? defaultSleep;
     this.onTerminalStatus = options.onTerminalStatus;
     this.deleteAudio = options.deleteAudio ?? deleteFile;
+    this.listServerRecordings = options.listServerRecordings;
   }
 
   public subscribe = (listener: () => void): (() => void) => {
@@ -93,6 +104,10 @@ export class RecordingEngine {
     for (const listener of this.listeners) {
       listener();
     }
+  }
+
+  public refresh(): void {
+    this.notify();
   }
 
   public ingestFromCard(input: IngestRecordingInput): LocalRecording {
@@ -266,6 +281,18 @@ export class RecordingEngine {
   }
 
   public async resume(): Promise<void> {
+    const scope = this.store.getScope();
+
+    if (!scope) {
+      return;
+    }
+
+    await this.adoptLegacy(scope);
+
+    if (!this.store.isScope(scope)) {
+      return;
+    }
+
     for (const item of this.store.hydrate()) {
       if (item.status === 'uploading') {
         void this.startProcessing(item.id);
@@ -282,7 +309,44 @@ export class RecordingEngine {
     }
   }
 
+  private async adoptLegacy(scope: string): Promise<void> {
+    if (this.store.isLegacyAdopted() || !this.listServerRecordings) {
+      return;
+    }
+
+    try {
+      const ids = new Set<string>();
+      let cursor: string | undefined;
+
+      for (let page = 0; page < 50; page += 1) {
+        const { items, nextCursor } = await this.listServerRecordings(cursor, 50);
+
+        for (const item of items) {
+          ids.add(item.id);
+        }
+
+        if (!nextCursor) {
+          if (!this.store.isScope(scope)) {
+            return;
+          }
+
+          this.store.adoptLegacy(ids);
+          this.store.markLegacyAdopted();
+          this.notify();
+
+          return;
+        }
+
+        cursor = nextCursor;
+      }
+    } catch {
+      // Offline or transient failure: leave legacy rows hidden and retry on
+      // the next resume. Never claim a row without server confirmation.
+    }
+  }
+
   private async process(id: string): Promise<LocalRecording> {
+    const scope = this.store.getScope();
     let local = this.require(id);
 
     if (local.status === 'ready' || local.status === 'archived') {
@@ -304,8 +368,16 @@ export class RecordingEngine {
         },
       );
     } catch (error) {
+      if (!this.store.isScope(scope)) {
+        return local;
+      }
+
       this.fail(local, 'upload', 'upload_failed', error);
       throw error;
+    }
+
+    if (!this.store.isScope(scope)) {
+      return local;
     }
 
     this.applyRemote(id, remote);
@@ -314,19 +386,38 @@ export class RecordingEngine {
       return this.require(id);
     }
 
-    return this.poll(id);
+    return this.poll(id, scope);
   }
 
-  private async poll(id: string): Promise<LocalRecording> {
+  private async poll(id: string, scope: string | null = this.store.getScope()): Promise<LocalRecording> {
+    let last = this.require(id);
+
+    if (!scope) {
+      return last;
+    }
+
     for (let attempt = 0; attempt < this.maxPollAttempts; attempt += 1) {
+      if (!this.store.isScope(scope)) {
+        return last;
+      }
+
       try {
         const remote = await this.api.get(id);
-        this.applyRemote(id, remote);
+
+        if (!this.store.isScope(scope)) {
+          return last;
+        }
+
+        last = this.applyRemote(id, remote);
 
         if (remote.status === 'ready' || remote.status === 'archived' || remote.status === 'failed') {
-          return this.require(id);
+          return last;
         }
       } catch (error) {
+        if (!this.store.isScope(scope)) {
+          return last;
+        }
+
         // A 404 means the server draft was deleted or expired. Retrying the
         // same id forever would leave the UI on "正在整理"; surface the
         // terminal failure immediately while keeping the local audio.
@@ -345,7 +436,7 @@ export class RecordingEngine {
       await this.sleep(this.pollIntervalMs);
     }
 
-    return this.require(id);
+    return last;
   }
 
   private applyRemote(id: string, remote: WkRecording): LocalRecording {

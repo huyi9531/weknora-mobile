@@ -274,6 +274,7 @@ go build ./cmd/server
 - 录音控制：`startRecord`/`pauseRecord`/`continueRecord`/`stopRecord`；`cmd:3 record_state=0/1/2` 同步停止/录音/暂停。`cmd:8` 物理键仍由 native 即时 ack；正式 UI 只保留物理键和录音 Tab。
 - 只做文件同步，不做 BLE 实时音频流。SDK 文件数据是 40 字节裸 Opus 帧；native 在传输完成后用 Ogg Opus 封装，JS 只上传最终 `.ogg`，不在 App 里转写。
 - 本地 `recording:*` 行要等整段音频从卡传到手机后才写入（`ingestFromCard` 需要真实 `audioUri`），所以录音 Tab 在停止后立刻显示「正在等待录音卡文件…/正在从录音卡同步 N%」占位行，底部录音条保持保存态；占位行由页面态 `cardSync` 驱动，不进 store（避免半条记录污染 hydrate/重试）。传输按「60 秒无进度」判超时（`TRANSFER_STALL_TIMEOUT_MS`），不要改回总时长上限——旧 180 秒会把超过约 30 分钟的录音判死。找新文件用 `waitForCardFile`（订阅文件列表 + 2 秒兜底刷新，预算 30 秒），不要回收 polling 5 秒就放弃的写法。
+- 本地录音按 `tenantId:userId` 作用域隔离：`RecordingStore.ownerKey` 只允许当前账号读写，`recordingEngine` 由 `weknoraAuth$` 同步作用域。旧版无 `ownerKey` 的记录默认隐藏，只有服务端 `/recordings` 返回同 ID 时才由 `adoptLegacy` 认领。不要改回读取全部 `recording:*` 的全局列表，否则新注册账号会看到上一账号的录音。
 - 扫描/连接需要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位权限）；连接后调用 `syncTime`/`sendAppShowState(1)`。
 - **录音卡出问题先查文档，别猜**：`docs/android SDK开发文档(最新版本)-*.md`（另有 iOS 版）是唯一事实源，`docs/pnote-android-sdk/` 放 AAR。传输相关：`startGetFile(name, offset)`、状态回调 `cmd:5 record_file_state`（0 传输完成 / 1 文件不存在 / 2 offset 过大 / 3 其他停止 / 4 传输中）、**录音中取文件名用 `getFileNameOnlyRecording()` → `cmd:11 data.recordName`**；文件列表是 `cmd:4`（含 size/time/name，`finish` 0 传输中 1 完成）。遇到「同步 0% / transfer cancelled / 名字为 null」先按这几条对照日志，再改代码。
 

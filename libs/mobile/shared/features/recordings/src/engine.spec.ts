@@ -305,4 +305,95 @@ describe('RecordingEngine', () => {
 
     unsubscribe();
   });
+  it('does not write a stale processing result into a different account', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    let release: (value: WkRecording) => void = () => undefined;
+    const createPromise = new Promise<WkRecording>((resolve) => {
+      release = resolve;
+    });
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockReturnValue(createPromise),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 1 });
+
+    const processing = engine.startProcessing(local.id);
+    store.setScope('tenant-1:user-b');
+    release(remoteRecording('ready'));
+    await processing;
+
+    expect(store.list()).toEqual([]);
+    expect(store.get(local.id)).toBeNull();
+
+    store.setScope('tenant-1:user-a');
+    expect(store.get(local.id)?.status).toBe('uploading');
+  });
+
+  it('adopts legacy rows only after the server list confirms ownership', async () => {
+    const backend = new MemoryBackend();
+    const legacy = {
+      ...remoteRecording('ready'),
+      id: 'legacy-recording',
+      created_at: '2026-11-20T10:00:00Z',
+      updated_at: '2026-11-20T10:00:00Z',
+    };
+    backend.set(
+      'recording:doc:legacy-recording',
+      JSON.stringify({
+        id: 'legacy-recording',
+        title: '旧录音',
+        createdAt: '2026-11-20T10:00:00Z',
+        durationSeconds: 30,
+        audioUri: 'file:///audio/legacy.ogg',
+        source: 'card',
+        status: 'ready',
+        exports: [],
+        updatedAt: 1,
+      }),
+    );
+    backend.set(
+      'recording:index',
+      JSON.stringify([
+        {
+          id: 'legacy-recording',
+          title: '旧录音',
+          createdAt: '2026-11-20T10:00:00Z',
+          durationSeconds: 30,
+          status: 'ready',
+          updatedAt: 1,
+        },
+      ]),
+    );
+    const store = new RecordingStore(backend);
+    store.setScope('tenant-1:user-a');
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn(),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const listServerRecordings = jest.fn().mockResolvedValue({
+      items: [{ id: 'legacy-recording' }],
+      nextCursor: null,
+    });
+    const engine = new RecordingEngine(store, api, {
+      sleep: async () => undefined,
+      listServerRecordings,
+    });
+
+    await engine.resume();
+
+    expect(listServerRecordings).toHaveBeenCalled();
+    expect(store.list().map((item) => item.id)).toEqual(['legacy-recording']);
+    expect(store.isLegacyAdopted()).toBe(true);
+    expect(legacy.id).toBe('legacy-recording');
+  });
 });
