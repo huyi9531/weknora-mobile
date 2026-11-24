@@ -9,7 +9,11 @@ export function AppSplashScreen(): ReactElement {
 
   return (
     <AppScreen scrollDisabled className='justify-center items-center'>
-      <AppImage source={isDarkColorScheme ? Images.aiLogoDark : Images.aiLogo} className='w-[100px] h-[100px]' />
+      <AppImage
+        source={isDarkColorScheme ? Images.aiLogoDark : Images.aiLogo}
+        cachePolicy='none'
+        className='w-[100px] h-[100px]'
+      />
     </AppScreen>
   );
 }

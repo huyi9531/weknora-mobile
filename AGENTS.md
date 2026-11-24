@@ -131,7 +131,7 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的�
 - **新增 SSE 事件**：改 `sse/parser.ts`（如需）与 `sse/reducer.ts`，补 `reducer.spec.ts`；不要在 UI 里解析帧。
 - **录音卡相关**：UI 日常用 `npm run android:mock`，不要连真机卡；涉及 BLE、真实传输、音频质量才上真机。
 - **录音 AI 纪要**：录音停止后自动写入本地 `recording:*` 并上传 `/api/v1/recordings`，不要回到“先选 KB 再导入”的旧流程；保存 KB 在详情页一键完成。分享默认只带纪要，逐字稿需显式选择。
-- **改品牌图标**：logo 只有五柱音波，没有外环。三个源在 `apps/mobile/assets/brand/`：`icon.svg`（白底 + 图形 72%）、`icon-foreground.svg`（自适应前景，图形 47%）、`icon-dark.svg`（深色底专用，透明 + 亮蓝 `#3391FE`，配 `#222526` 深底）；改完跑 `cd apps/mobile && npm run brand:assets` 重生成 `icon.png`、`adaptive-icon.png`、`splash*.png`、`ai-logo*.png`（脚本用系统 Chrome 无头渲染，无 npm 依赖，`CHROME_BIN` 可覆盖）。所有派生图保持等比，禁止把非方形主体直接 `resize` 成正方形；自适应前景墨迹不要超过画布 50%，因为系统只露出中间的 66%。
+- **改品牌图标**：logo 只有五柱音波，没有外环。三个源在 `apps/mobile/assets/brand/`：`icon.svg`（白底 + 图形 72%）、`icon-foreground.svg`（自适应前景，图形 47%）、`icon-dark.svg`（深色底专用，透明 + 亮蓝 `#3391FE`，配 `#222526` 深底）；改完跑 `cd apps/mobile && npm run brand:assets` 重生成 `icon.png`、`adaptive-icon.png`、`splash*.png`、`ai-logo*.png`（脚本用系统 Chrome 无头渲染，无 npm 依赖，`CHROME_BIN` 可覆盖）。所有派生图保持等比，禁止把非方形主体直接 `resize` 成正方形；自适应前景墨迹不要超过画布 50%，因为系统只露出中间的 66%。换完 PNG 后，登录/注册/启动页的 `AppImage` 必须保留 `cachePolicy='none'`；否则 expo-image 会按稳定的资源 URI 命中旧磁盘缓存，真机仍显示旧 Logo（2026-11-24 已踩）。
 - **文件上传**：必须用 `expo-file-system` 的 `File`，`form.append('file', new File(uri), name)`；不要用 RN 的 `{uri,name,type}`（Expo 全局 fetch 会报 `Unsupported FormDataPart implementation`）。
 - **新建 KB 的模型**：`listModels('Embedding')` 会在客户端再过滤 `type === 'Embedding'`；服务端 `?type=` 不可靠，别删这个过滤。
 - **快速问答**：已从移动端 UI 砍掉。Agent 列表过滤 `builtin-quick-answer` 和 `agent_mode === 'quick-answer'`；默认/回退 `builtin-smart-reasoning`。不要重新加回新建会话页。

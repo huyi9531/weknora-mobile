@@ -88,6 +88,7 @@ export default function SignUpScreen(): ReactElement {
         <View className='items-center gap-6 mb-28'>
           <AppImage
             source={Images.aiLogo}
+            cachePolicy='none'
             style={{ width: 64, height: 64 }}
             contentFit='contain'
             accessibilityLabel='果核'

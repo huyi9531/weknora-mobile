@@ -78,6 +78,7 @@ export default function SignInScreen(): ReactElement {
         <View className='items-center gap-8 mb-40'>
           <AppImage
             source={Images.aiLogo}
+            cachePolicy='none'
             style={{ width: 76, height: 76 }}
             contentFit='contain'
             accessibilityLabel='果核'
