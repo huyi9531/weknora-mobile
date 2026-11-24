@@ -112,7 +112,6 @@ export default function KnowledgeDetailScreen(): ReactElement {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
-  const [editAsrModelId, setEditAsrModelId] = useState<string | null | undefined>(undefined);
   const [isSaving, setIsSaving] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -132,6 +131,15 @@ export default function KnowledgeDetailScreen(): ReactElement {
     enabled: Boolean(knowledgeBaseId),
   });
 
+  const asrModels = asrModelsQuery.data ?? [];
+  const defaultAsrModel =
+    asrModels.find((model) => model.is_builtin && model.is_default) ??
+    asrModels.find((model) => model.is_builtin) ??
+    asrModels.find((model) => model.is_default) ??
+    asrModels[0];
+  const defaultAsrModelId = defaultAsrModel?.id ?? '';
+  const asrEnsuredRef = useRef<string | null>(null);
+
   const documentsQuery = useQuery({
     queryKey: ['weknora', 'documents', knowledgeBaseId],
     queryFn: () => listDocuments(knowledgeBaseId, 1, 50),
@@ -148,6 +156,61 @@ export default function KnowledgeDetailScreen(): ReactElement {
       queryKey: ['weknora', 'documents', knowledgeBaseId],
     });
   }, [knowledgeBaseId, queryClient]);
+
+  const ensureKbAsr = useCallback(async (): Promise<boolean> => {
+    const knowledgeBase = knowledgeBaseQuery.data;
+
+    if (!knowledgeBase) {
+      return false;
+    }
+
+    if (knowledgeBase.asr_config?.enabled && knowledgeBase.asr_config.model_id) {
+      return true;
+    }
+
+    if (!defaultAsrModelId) {
+      return false;
+    }
+
+    try {
+      await updateKnowledgeBase(knowledgeBase.id, {
+        name: knowledgeBase.name,
+        description: knowledgeBase.description,
+        asrModelId: defaultAsrModelId,
+        asrLanguage: 'zh',
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['weknora', 'knowledge-base', knowledgeBaseId],
+      });
+
+      return true;
+    } catch {
+      return false;
+    }
+  }, [defaultAsrModelId, knowledgeBaseId, knowledgeBaseQuery.data, queryClient]);
+
+  useEffect(() => {
+    const knowledgeBase = knowledgeBaseQuery.data;
+
+    if (!knowledgeBase || !defaultAsrModelId) {
+      return;
+    }
+
+    if (knowledgeBase.asr_config?.enabled && knowledgeBase.asr_config.model_id) {
+      return;
+    }
+
+    if (asrEnsuredRef.current === knowledgeBase.id) {
+      return;
+    }
+
+    asrEnsuredRef.current = knowledgeBase.id;
+    void ensureKbAsr().then((ok) => {
+      if (!ok) {
+        asrEnsuredRef.current = null;
+      }
+    });
+  }, [defaultAsrModelId, ensureKbAsr, knowledgeBaseQuery.data]);
 
   const searchResultsQuery = useQuery({
     queryKey: ['weknora', 'kb-search', knowledgeBaseId, searchQuery],
@@ -198,7 +261,6 @@ export default function KnowledgeDetailScreen(): ReactElement {
   };
 
   const openEdit = (): void => {
-    setEditAsrModelId(undefined);
     actionsSheetRef.current?.close();
     requestAnimationFrame(() => editSheetRef.current?.present());
   };
@@ -231,7 +293,6 @@ export default function KnowledgeDetailScreen(): ReactElement {
       await updateKnowledgeBase(knowledgeBaseId, {
         name,
         description: editDescription.trim(),
-        asrModelId: editAsrModelId,
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-base', knowledgeBaseId] }),
@@ -268,10 +329,8 @@ export default function KnowledgeDetailScreen(): ReactElement {
   };
 
   const openRecording = async (): Promise<void> => {
-    const knowledgeBase = knowledgeBaseQuery.data;
-
-    if (!knowledgeBase?.asr_config?.enabled || !knowledgeBase.asr_config.model_id) {
-      Alert.alert('未开启语音识别', '请先在知识库设置里选择 ASR 模型，录音才能转写并入库。');
+    if (!(await ensureKbAsr())) {
+      Alert.alert('语音识别未就绪', '平台语音识别模型未就绪，请联系管理员。');
 
       return;
     }
@@ -345,18 +404,10 @@ export default function KnowledgeDetailScreen(): ReactElement {
     }, 300);
   };
 
-  const openPNoteImport = (): void => {
-    const knowledgeBase = knowledgeBaseQuery.data;
-
-    if (!knowledgeBase?.asr_config?.enabled || !knowledgeBase.asr_config.model_id) {
+  const openPNoteImport = async (): Promise<void> => {
+    if (!(await ensureKbAsr())) {
       addSheetRef.current?.close();
-      Alert.alert('未开启语音识别', '请先在知识库设置里选择 ASR 模型，才能把录音卡文件转写入库。', [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '去设置',
-          onPress: () => setTimeout(openEdit, 250),
-        },
-      ]);
+      Alert.alert('语音识别未就绪', '平台语音识别模型未就绪，请联系管理员。');
 
       return;
     }
@@ -752,7 +803,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
               <ActionSheetItem
                 title='录音卡导入'
                 iconName='headphones'
-                onPress={openPNoteImport} />
+                onPress={() => void openPNoteImport()} />
               <ActionSheetItem
                 title='上传文件'
                 iconName='uploadFile'
@@ -928,41 +979,6 @@ export default function KnowledgeDetailScreen(): ReactElement {
               onChangeText={setEditDescription}
               placeholder='知识库描述' />
 
-            <AppText className='text-xs text-text-secondary'>语音识别（录音入库用）</AppText>
-            {asrModelsQuery.isLoading ? (
-              <AppSpinner />
-            ) : (asrModelsQuery.data ?? []).length === 0 ? (
-              <AppText className='text-sm text-text-secondary'>工作区还没有 ASR 模型，请先到 Web 控制台配置。</AppText>
-            ) : (
-              <React.Fragment>
-                <AppPressable
-                  className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
-                  onPress={() => setEditAsrModelId(null)}>
-                  <AppText className='text-sm'>不启用</AppText>
-                  <AppText className='text-brand-primary'>
-                    {(editAsrModelId === undefined ? knowledgeBaseQuery.data?.asr_config?.model_id : editAsrModelId)
-                      ? ''
-                      : '✓'}
-                  </AppText>
-                </AppPressable>
-                {(asrModelsQuery.data ?? []).map((model) => {
-                  const selected =
-                    editAsrModelId === undefined
-                      ? knowledgeBaseQuery.data?.asr_config?.model_id === model.id
-                      : editAsrModelId === model.id;
-
-                  return (
-                    <AppPressable
-                      key={model.id}
-                      className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
-                      onPress={() => setEditAsrModelId(model.id)}>
-                      <AppText className='text-sm'>{model.name}</AppText>
-                      <AppText className='text-brand-primary'>{selected ? '✓' : ''}</AppText>
-                    </AppPressable>
-                  );
-                })}
-              </React.Fragment>
-            )}
             <AppButton
               text='保存'
               isLoading={isSaving}

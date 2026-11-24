@@ -231,6 +231,14 @@ go build ./cmd/server
 - 「我的」页：问答 Tab 右上角头像进入 `/settings`（标题「我的」），只放登录账号、关于果核（Sheet）、退出登录（二次确认）；不要把知识库管理加回去，知识库管理在知识库 Tab。
 - 自助注册：`(auth)/sign-up.tsx` + `register()`/`getAuthConfig()`；登录页只在 `/auth/config` 的 `registration_mode === 'self_serve'` 时显示注册链接。服务端必须把 `auth.registration_mode` 设为 `self_serve`（生产环境需确认；`invite_only` 时 `/auth/register` 会 403）。新用户默认 `create_personal`，是独立空空间。密码 8–32 位、字母+数字；`complex_password_enabled` 时再加大小写+特殊字符。注册成功自动登录，登录失败回登录页。
 
+### 平台统一模型（百炼）
+
+- 生产统一使用四个**平台内置**百炼模型，所有租户共用，费用由平台承担：`qwen3.8-flash`（KnowledgeQA/Utility）、`text-embedding-v4`（Embedding）、`qwen3-rerank`（Rerank）、`paraformer-v2`（ASR）。`models.is_builtin=1`、`is_default=1`，只有 SystemAdmin 能改；不要再让租户自己配模型。
+- App 端不再提供模型选择：新建知识库只填名称/描述，Embedding 与 ASR 自动取平台默认；知识库详情的 ASR 选择已移除，缺 ASR 时自动用平台默认开启。不要再加回“去 Web 控制台配置模型”的提示。
+- 内置 Agent 的模型由 App 自动绑定：`libs/shared/data-access/weknora/src/agents.ts` 的 `ensurePlatformAgentModels()` 会把所有可选的 built-in Agent（smart-reasoning / wiki-researcher / data-analyst 等）绑定到平台 chat + rerank 模型；聊天详情挂载和 `startChatStream` 前都会调用。不要删除这段自动绑定，也不要恢复“未绑定模型”的红色拦截。
+- 新注册租户不需要任何模型配置：内置模型对所有租户可见，App 首次聊天自动绑 Agent，新建 KB 自动用默认 Embedding/ASR；服务端 `PickDefaultModel` 会选 built-in 默认。
+- 本次生产库改动：把 tenant 1 的四个模型标记 `is_builtin=1,is_default=1`，并给已有租户写入同一组 `default_settings`；SQLite 备份在 `/opt/weknora-lite/data/weknora.db.bak-20261124-models`。不要再把模型改回租户私有。
+
 ### 聊天 SSE
 
 - `startChatStream`：`POST /api/v1/agent-chat/:session_id`（智能推理/自定义 Agent）或 `/knowledge-chat/:session_id`（普通 RAG）；体含 `agent_enabled`、`agent_id`、`knowledge_base_ids`、`disable_title`。

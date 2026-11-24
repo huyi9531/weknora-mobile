@@ -1,4 +1,5 @@
 import { fetch as expoFetch } from 'expo/fetch';
+import { ensurePlatformAgentModels } from './agents';
 import { getBaseUrl } from './config';
 import { refreshAccessToken, WkApiError } from './http';
 import { getAccessToken } from './secure-store';
@@ -205,6 +206,12 @@ export function startChatStream({
     };
 
     try {
+      if (agentEnabled) {
+        // The platform owns the models; bind every user-selectable built-in
+        // agent automatically instead of making a new tenant configure them.
+        await ensurePlatformAgentModels();
+      }
+
       const path = agentEnabled ? `/agent-chat/${sessionId}` : `/knowledge-chat/${sessionId}`;
       const body = {
         query,

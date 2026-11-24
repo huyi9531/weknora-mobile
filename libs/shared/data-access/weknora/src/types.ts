@@ -80,6 +80,12 @@ export interface WkModel {
   name: string;
   type: string;
   source?: string;
+  /** Platform-wide model; tenant users can use it but cannot edit it. */
+  is_builtin?: boolean;
+  /** Workspace or deployment default for its type. */
+  is_default?: boolean;
+  /** Purposes this model is the default for (model types or "Utility"). */
+  default_for?: Array<string>;
 }
 
 export interface WkSearchResult {

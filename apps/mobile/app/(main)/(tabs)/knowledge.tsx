@@ -20,7 +20,7 @@ import {
 } from '@open-webui-react-native/shared/data-access/weknora';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import React, { ReactElement, useRef, useState } from 'react';
+import { ReactElement, useRef, useState } from 'react';
 import { Alert, FlatList, RefreshControl } from 'react-native';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
@@ -30,8 +30,6 @@ export default function KnowledgeListScreen(): ReactElement {
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [embeddingModelId, setEmbeddingModelId] = useState('');
-  const [asrModelId, setAsrModelId] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState('');
 
@@ -53,15 +51,23 @@ export default function KnowledgeListScreen(): ReactElement {
   });
 
   const models = modelsQuery.data ?? [];
-  const selectedModelId = embeddingModelId || models[0]?.id || '';
   const asrModels = asrModelsQuery.data ?? [];
-  const selectedAsrModelId = asrModelId === 'none' ? '' : asrModelId || asrModels[0]?.id || '';
+  const platformEmbedding =
+    models.find((model) => model.is_builtin && model.is_default) ??
+    models.find((model) => model.is_builtin) ??
+    models.find((model) => model.is_default) ??
+    models[0];
+  const platformAsr =
+    asrModels.find((model) => model.is_builtin && model.is_default) ??
+    asrModels.find((model) => model.is_builtin) ??
+    asrModels.find((model) => model.is_default) ??
+    asrModels[0];
+  const selectedModelId = platformEmbedding?.id ?? '';
+  const selectedAsrModelId = platformAsr?.id ?? '';
 
   const openCreate = (): void => {
     setName('');
     setDescription('');
-    setEmbeddingModelId('');
-    setAsrModelId('');
     setError('');
     setIsSheetOpen(true);
     requestAnimationFrame(() => createSheetRef.current?.present());
@@ -75,8 +81,20 @@ export default function KnowledgeListScreen(): ReactElement {
   const handleCreate = async (): Promise<void> => {
     const trimmedName = name.trim();
 
-    if (!trimmedName || !selectedModelId) {
-      setError(!trimmedName ? '请填写知识库名称' : '工作区没有 embedding 模型，请先去 Web 控制台配置');
+    if (!trimmedName) {
+      setError('请填写知识库名称');
+
+      return;
+    }
+
+    if (!selectedModelId) {
+      setError('平台 Embedding 模型未就绪，请联系管理员');
+
+      return;
+    }
+
+    if (!selectedAsrModelId) {
+      setError('平台语音识别模型未就绪，请联系管理员');
 
       return;
     }
@@ -89,7 +107,7 @@ export default function KnowledgeListScreen(): ReactElement {
         name: trimmedName,
         description: description.trim(),
         embeddingModelId: selectedModelId,
-        asrModelId: selectedAsrModelId || undefined,
+        asrModelId: selectedAsrModelId,
       });
       await queryClient.invalidateQueries({ queryKey: ['weknora', 'knowledge-bases'] });
       closeCreate();
@@ -212,51 +230,9 @@ export default function KnowledgeListScreen(): ReactElement {
               onChangeText={setDescription}
               placeholder='这个知识库放什么' />
 
-            <AppText className='text-xs text-text-secondary'>Embedding 模型</AppText>
-            {modelsQuery.isLoading ? (
-              <AppSpinner />
-            ) : models.length === 0 ? (
-              <AppText className='text-sm text-red-500'>工作区没有 embedding 模型，请先去 管理后台配置。</AppText>
-            ) : (
-              models.map((model) => (
-                <AppPressable
-                  key={model.id}
-                  className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
-                  onPress={() => setEmbeddingModelId(model.id)}>
-                  <AppText className='text-sm'>{model.name}</AppText>
-                  <AppText className='text-brand-primary'>{selectedModelId === model.id ? '✓' : ''}</AppText>
-                </AppPressable>
-              ))
-            )}
-
-            <AppText className='text-xs text-text-secondary'>语音识别（录音入库用，可选）</AppText>
-            {asrModelsQuery.isLoading ? (
-              <AppSpinner />
-            ) : asrModels.length === 0 ? (
-              <AppText className='text-sm text-text-secondary'>
-                还没有 ASR 模型；录音入库前需要先在 管理后台配置。
-              </AppText>
-            ) : (
-              <React.Fragment>
-                <AppPressable
-                  className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
-                  onPress={() => setAsrModelId('none')}>
-                  <AppText className='text-sm'>不启用（只做文字知识库）</AppText>
-                  <AppText className='text-brand-primary'>{asrModelId === 'none' ? '✓' : ''}</AppText>
-                </AppPressable>
-                {asrModels.map((model) => (
-                  <AppPressable
-                    key={model.id}
-                    className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
-                    onPress={() => setAsrModelId(model.id)}>
-                    <AppText className='text-sm'>{model.name}</AppText>
-                    <AppText className='text-brand-primary'>
-                      {asrModelId !== 'none' && selectedAsrModelId === model.id ? '✓' : ''}
-                    </AppText>
-                  </AppPressable>
-                ))}
-              </React.Fragment>
-            )}
+            <AppText className='text-[11px] leading-[18px] text-ink-faint'>
+              模型由平台统一配置，无需选择；Embedding 与语音识别会自动使用百炼默认模型。
+            </AppText>
 
             {error ? <AppText className='text-sm text-red-500'>{error}</AppText> : null}
 

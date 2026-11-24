@@ -92,6 +92,22 @@ qwen3-rerank       Rerank
 paraformer-v2      ASR
 ```
 
+## 平台统一模型（2026-11-24）
+
+四个模型已标记为**平台内置**（`models.is_builtin=1, is_default=1`），所有租户共用、平台承担费用，租户不再配置：
+
+```text
+qwen3.8-flash      KnowledgeQA / Utility
+text-embedding-v4  Embedding
+qwen3-rerank       Rerank
+paraformer-v2      ASR
+```
+
+- App 新建知识库自动使用内置 Embedding + ASR；知识库详情不再提供 ASR 模型选择。
+- App 首次聊天会把所有可选的内置 Agent（smart-reasoning / wiki-researcher / data-analyst）自动绑定到平台 chat + rerank 模型，不再需要手动 PATCH。
+- 新注册租户自动看到内置模型；不需要给新租户复制模型或写 `default_settings`。
+- 改动前的 SQLite 备份：`/opt/weknora-lite/data/weknora.db.bak-20261124-models`。
+
 内置 Agent 的模型不会自动继承租户默认，必须单独绑定，否则问答会报
 `chat model is not configured: please set model_id on agent builtin-smart-reasoning`：
 

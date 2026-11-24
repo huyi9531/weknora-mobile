@@ -19,6 +19,7 @@ import {
   formatAnswerWithCitations,
   getSession,
   listAgents,
+  ensurePlatformAgentModels,
   listKnowledgeBases,
   loadMessages,
   mergeReferences,
@@ -162,6 +163,24 @@ export default function ChatScreen(): ReactElement {
   const effectiveAgentId = selectedAgent?.id || 'builtin-smart-reasoning';
   const isAgentUnbound = Boolean(selectedAgent && !selectedAgent.config.model_id);
   const agentLabel = selectedAgent?.name || '智能推理';
+  const [isBindingAgent, setIsBindingAgent] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setIsBindingAgent(true);
+    void ensurePlatformAgentModels()
+      .then(() => queryClient.invalidateQueries({ queryKey: ['weknora', 'agents'] }))
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) {
+          setIsBindingAgent(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [queryClient]);
 
   useEffect(() => {
     const sessionAgentId = sessionQuery.data?.last_request_state?.agent_id;
@@ -292,7 +311,7 @@ export default function ChatScreen(): ReactElement {
     async (override?: string): Promise<void> => {
       const query = (override ?? input).trim();
 
-      if (!query || streamingRef.current || !sessionId || isAgentUnbound) {
+      if (!query || streamingRef.current || !sessionId) {
         return;
       }
 
@@ -366,7 +385,7 @@ export default function ChatScreen(): ReactElement {
         await queryClient.invalidateQueries({ queryKey: ['weknora', 'session', sessionId] });
       }
     },
-    [effectiveAgentId, input, isAgentUnbound, queryClient, scrollToEnd, selectedKbIds, sessionId],
+    [effectiveAgentId, input, queryClient, scrollToEnd, selectedKbIds, sessionId],
   );
 
   const handleStop = useCallback(async (): Promise<void> => {
@@ -579,8 +598,8 @@ export default function ChatScreen(): ReactElement {
         )}
 
         {isAgentUnbound ? (
-          <AppText className='px-16 py-8 text-sm text-status-danger'>
-            默认 Agent 未绑定模型，请先在 管理后台配置 builtin-smart-reasoning 的 model_id。
+          <AppText className={`px-16 py-8 text-sm ${isBindingAgent ? 'text-ink-muted' : 'text-status-danger'}`}>
+            {isBindingAgent ? '正在准备平台模型…' : '平台模型暂未就绪，请稍后重试。'}
           </AppText>
         ) : null}
 
@@ -609,7 +628,7 @@ export default function ChatScreen(): ReactElement {
               className={`mb-[2px] h-[36px] w-[36px] items-center justify-center rounded-full ${
                 input.trim() ? 'bg-ink active:opacity-70' : 'bg-[#D9D5CD]'
               }`}
-              disabled={!input.trim() || isAgentUnbound}
+              disabled={!input.trim() || isStreaming}
               onPress={() => void handleSend()}>
               <Icon
                 name='arrowUp'
