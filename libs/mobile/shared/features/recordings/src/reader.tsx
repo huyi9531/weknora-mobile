@@ -34,13 +34,15 @@ const buildChapters = (summary: WkRecordingSummary, durationSeconds: number): Ar
     }
   });
 
-  // The closing block needs a real span; a boundary exactly at the end would
-  // render as a zero-width sliver and the previous block would swallow it.
-  const closingMs = Math.max(1, totalMs - Math.max(60_000, totalMs * 0.08));
-  const lastAnchorMs = anchors[anchors.length - 1]?.ms ?? 0;
+  // Only long recordings get a closing block. For a 15-second clip the
+  // heuristic would put 收尾 at 1ms and swallow the whole ribbon.
+  if (totalMs >= 600_000) {
+    const closingMs = totalMs - Math.max(60_000, totalMs * 0.08);
+    const lastAnchorMs = anchors[anchors.length - 1]?.ms ?? 0;
 
-  if (closingMs > lastAnchorMs) {
-    anchors.push({ ms: closingMs, label: '收尾' });
+    if (closingMs > lastAnchorMs + 30_000) {
+      anchors.push({ ms: closingMs, label: '收尾' });
+    }
   }
 
   return anchors.sort((a, b) => a.ms - b.ms);
@@ -98,19 +100,28 @@ export function RecordingReader({
 
   const points = summary.key_points ?? [];
   const activePoint = lastIndexWhere(points, (point) => (point.start_ms ?? Number.POSITIVE_INFINITY) <= currentMs);
+  const showRibbon = chapters.length > 1;
+
+  let sectionCursor = 0;
+  const nextSection = (present: boolean): string => (present ? String(++sectionCursor).padStart(2, '0') : '');
+
+  const pointsNo = nextSection(points.length > 0);
+  const todosNo = nextSection((summary.todos?.length ?? 0) > 0);
+  const decisionsNo = nextSection((summary.decisions?.length ?? 0) + (summary.risks?.length ?? 0) > 0);
+  const questionsNo = nextSection((summary.open_questions?.length ?? 0) > 0);
+  const transcriptNo = nextSection(Boolean(transcript));
 
   const segments = transcript?.segments ?? [];
-  const activeSegment = Math.max(
-    0,
-    lastIndexWhere(segments, (segment) => segment.start_ms <= currentMs),
-  );
+  // -1 means the playhead is before the first segment; do not highlight line 0
+  // early (real ASR often starts a few seconds into the file).
+  const activeSegment = lastIndexWhere(segments, (segment) => segment.start_ms <= currentMs);
 
   const paneRef = useRef<ScrollView>(null);
   const offsets = useRef<Array<number>>([]);
   const [follow, setFollow] = useState(true);
 
   useEffect(() => {
-    if (!follow) {
+    if (!follow || activeSegment < 0) {
       return;
     }
 
@@ -123,6 +134,11 @@ export function RecordingReader({
 
   const scrollToActive = (): void => {
     setFollow(true);
+
+    if (activeSegment < 0) {
+      return;
+    }
+
     const y = offsets.current[activeSegment];
 
     if (typeof y === 'number') {
@@ -140,7 +156,7 @@ export function RecordingReader({
 
   return (
     <View>
-      {points.length > 0 ? (
+      {showRibbon ? (
         <View className='mt-6'>
           <View className='flex-row items-baseline gap-8'>
             <AppText className='text-[11.5px] text-ink-muted' style={{ fontVariant: ['tabular-nums'] }}>
@@ -184,9 +200,10 @@ export function RecordingReader({
 
       {points.length > 0 ? (
         <View className='mt-10'>
-          <SectionLabel index='01' title='要点' />
+          <SectionLabel index={pointsNo} title='要点' />
           {points.map((point, index) => {
-            const active = index === activePoint;
+            const active = Boolean(point.start_ms) && index === activePoint;
+            const seekable = Boolean(point.start_ms);
 
             return (
               <AppPressable
@@ -194,14 +211,17 @@ export function RecordingReader({
                 className={`flex-row rounded-lg py-[9px] active:opacity-60 ${
                   active ? '-ml-8 bg-wash pl-8 pr-8' : index > 0 ? 'border-t border-line' : ''
                 }`}
+                disabled={!seekable}
                 onPress={() => point.start_ms && onSeek(point.start_ms)}>
-                <AppText
-                  className={`w-[46px] shrink-0 pt-[1px] text-[11.5px] leading-[25px] ${
-                    active ? 'text-ink' : 'text-ink-faint'
-                  }`}
-                  style={{ fontVariant: ['tabular-nums'] }}>
-                  {clock(point.start_ms)}
-                </AppText>
+                {seekable ? (
+                  <AppText
+                    className={`w-[46px] shrink-0 pt-[1px] text-[11.5px] leading-[25px] ${
+                      active ? 'text-ink' : 'text-ink-faint'
+                    }`}
+                    style={{ fontVariant: ['tabular-nums'] }}>
+                    {clock(point.start_ms)}
+                  </AppText>
+                ) : null}
                 <AppText className={`flex-1 text-[15.5px] leading-[26px] ${active ? 'text-ink' : 'text-ink-body'}`}>
                   {point.text}
                 </AppText>
@@ -213,7 +233,7 @@ export function RecordingReader({
 
       {summary.todos?.length ? (
         <View className='mt-10'>
-          <SectionLabel index='02' title='待办' />
+          <SectionLabel index={todosNo} title='待办' />
           {summary.todos.map((todo, index) => {
             const key = todo.task;
             const checked = Boolean(todoChecks?.[key]);
@@ -264,7 +284,7 @@ export function RecordingReader({
 
       {summary.decisions?.length || summary.risks?.length ? (
         <View className='mt-10'>
-          <SectionLabel index='03' title='决定 / 风险' />
+          <SectionLabel index={decisionsNo} title='决定 / 风险' />
           {[
             ...(summary.decisions ?? []).map((item) => ({ ...item, kind: '决定' })),
             ...(summary.risks ?? []).map((item) => ({ ...item, kind: '风险' })),
@@ -291,7 +311,7 @@ export function RecordingReader({
 
       {summary.open_questions?.length ? (
         <View className='mt-10'>
-          <SectionLabel index='04' title='开放问题' />
+          <SectionLabel index={questionsNo} title='开放问题' />
           {summary.open_questions.map((question, index) => (
             <AppText key={`question-${index}`} className='py-[4px] text-[15px] leading-[25px] text-ink-body'>
               · {question}
@@ -303,7 +323,7 @@ export function RecordingReader({
       {transcript ? (
         <View className='mt-10'>
           <SectionLabel
-            index={summary.open_questions?.length ? '05' : '04'}
+            index={transcriptNo}
             title='逐字稿'
             aside={
               <View className='flex-row items-center gap-8'>

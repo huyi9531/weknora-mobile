@@ -70,6 +70,7 @@ export default function RecordingDetailScreen(): ReactElement {
   const moreSheetRef = useRef<BottomSheetModal>(null);
   const editSheetRef = useRef<BottomSheetModal>(null);
   const [draft, setDraft] = useState<WkRecordingSummary | null>(recording?.summary ?? null);
+  const [kbChoice, setKbChoice] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -168,6 +169,11 @@ export default function RecordingDetailScreen(): ReactElement {
     }
   };
 
+  const openKbSheet = (): void => {
+    setKbChoice(defaultKbId ?? knowledgeBases[0]?.id ?? null);
+    kbSheetRef.current?.present();
+  };
+
   const seekTo = (ms?: number): void => {
     if (ms === undefined || !recording) {
       return;
@@ -227,7 +233,7 @@ export default function RecordingDetailScreen(): ReactElement {
           onGoBack={goBack}
           accessoryRight={
             summary ? (
-              <AppPressable className='px-8 py-4 active:opacity-60' onPress={() => kbSheetRef.current?.present()}>
+              <AppPressable className='px-8 py-4 active:opacity-60' onPress={openKbSheet}>
                 <AppText className='text-[13px] text-brand-primary-text'>存知识库</AppText>
               </AppPressable>
             ) : undefined
@@ -327,22 +333,40 @@ export default function RecordingDetailScreen(): ReactElement {
               <AppText className='text-[11.5px] text-ink-muted'>
                 {defaultKb ? `默认：${defaultKb.name}` : '保存后可被问答检索'}
               </AppText>
-              {knowledgeBases.map((kb) => (
-                <AppPressable
-                  key={kb.id}
-                  className={`mb-8 flex-row items-center justify-between rounded-xl bg-wash px-12 py-12 active:opacity-70 ${
-                    kb.id === defaultKbId ? 'border-[1.5px] border-ink' : ''
-                  }`}
-                  onPress={() => void saveToKb(kb)}>
-                  <View className='flex-1'>
-                    <AppText className='text-[14px] text-ink'>{kb.name}</AppText>
-                    <AppText className='mt-[2px] text-[10.5px] text-ink-muted'>
-                      {kb.knowledge_count ?? 0} 篇{kb.description ? ` · ${kb.description}` : ''}
-                    </AppText>
-                  </View>
-                  {kb.id === defaultKbId ? <AppText className='text-[12px] text-ink'>✓</AppText> : null}
-                </AppPressable>
-              ))}
+              {knowledgeBases.map((kb) => {
+                const selected = kb.id === kbChoice;
+
+                return (
+                  <AppPressable
+                    key={kb.id}
+                    className={`mb-8 flex-row items-center justify-between rounded-xl bg-wash px-12 py-12 active:opacity-70 ${
+                      selected ? 'border-[1.5px] border-ink' : ''
+                    }`}
+                    onPress={() => setKbChoice(kb.id)}>
+                    <View className='flex-1'>
+                      <AppText className='text-[14px] text-ink'>{kb.name}</AppText>
+                      <AppText className='mt-[2px] text-[10.5px] text-ink-muted'>
+                        {kb.knowledge_count ?? 0} 篇{kb.description ? ` · ${kb.description}` : ''}
+                      </AppText>
+                    </View>
+                    {selected ? <AppText className='text-[12px] text-ink'>✓</AppText> : null}
+                  </AppPressable>
+                );
+              })}
+              <AppPressable
+                className={`mb-8 mt-4 w-full items-center rounded-xl py-12 ${
+                  kbChoice ? 'bg-ink active:opacity-80' : 'bg-[#D9D5CD]'
+                }`}
+                disabled={!kbChoice}
+                onPress={() => {
+                  const kb = knowledgeBases.find((item) => item.id === kbChoice);
+
+                  if (kb) {
+                    void saveToKb(kb);
+                  }
+                }}>
+                <AppText className='text-[14px] font-medium text-white'>保存</AppText>
+              </AppPressable>
               <AppPressable
                 className='w-full items-center rounded-xl border border-line py-[11px] active:opacity-60'
                 onPress={() => kbSheetRef.current?.close()}>
