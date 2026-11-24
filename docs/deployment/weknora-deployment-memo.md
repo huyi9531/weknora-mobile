@@ -108,6 +108,12 @@ paraformer-v2      ASR
 - 新注册租户自动看到内置模型；不需要给新租户复制模型或写 `default_settings`。
 - 改动前的 SQLite 备份：`/opt/weknora-lite/data/weknora.db.bak-20261124-models`。
 
+### AI 品牌
+
+- AI 自称**小果**，由**果核**开发；`config/prompt_templates/{agent_system_prompt,fallback,intent_prompts,system_prompt}.yaml` 的身份文案已统一改为小果/果核。
+- 服务端 prompt 模板改前备份：`/opt/weknora-lite/config/prompt_templates.bak-20261124-brand.tar.gz`；改完必须重启 `weknora-lite`。
+- 用户身份提问已验证返回「我是小果（Xiaoguo），由果核开发的 AI 助手…」。
+
 内置 Agent 的模型不会自动继承租户默认，必须单独绑定，否则问答会报
 `chat model is not configured: please set model_id on agent builtin-smart-reasoning`：
 

@@ -238,6 +238,7 @@ go build ./cmd/server
 - 内置 Agent 的模型由 App 自动绑定：`libs/shared/data-access/weknora/src/agents.ts` 的 `ensurePlatformAgentModels()` 会把所有可选的 built-in Agent（smart-reasoning / wiki-researcher / data-analyst 等）绑定到平台 chat + rerank 模型；聊天详情挂载和 `startChatStream` 前都会调用。不要删除这段自动绑定，也不要恢复“未绑定模型”的红色拦截。
 - 新注册租户不需要任何模型配置：内置模型对所有租户可见，App 首次聊天自动绑 Agent，新建 KB 自动用默认 Embedding/ASR；服务端 `PickDefaultModel` 会选 built-in 默认。
 - 本次生产库改动：把 tenant 1 的四个模型标记 `is_builtin=1,is_default=1`，并给已有租户写入同一组 `default_settings`；SQLite 备份在 `/opt/weknora-lite/data/weknora.db.bak-20261124-models`。不要再把模型改回租户私有。
+- AI 对用户自称**小果**，由**果核**开发；`config/prompt_templates/` 的 `agent_system_prompt.yaml`、`fallback.yaml`、`intent_prompts.yaml`、`system_prompt.yaml` 已把 WeKnora/Tencent 身份文案改为小果/果核。改品牌或提示词时要四个文件一起改并重启服务，不要恢复 WeKnora/腾讯自称。服务器改前备份：`/opt/weknora-lite/config/prompt_templates.bak-20261124-brand.tar.gz`。
 
 ### 聊天 SSE
 
