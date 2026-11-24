@@ -164,6 +164,18 @@ export interface WkAgent {
   updated_at?: string;
 }
 
+export interface WkAuthConfig {
+  success: boolean;
+  registration_mode: string;
+  complex_password_enabled: boolean;
+}
+
+export interface WkRegisterResponse {
+  success: boolean;
+  message?: string;
+  user: WkUser;
+}
+
 export interface WkLoginResponse {
   success: boolean;
   message?: string;

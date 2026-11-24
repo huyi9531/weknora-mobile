@@ -187,7 +187,19 @@ export function AppBottomSheet({
     }
   };
 
-  useImperativeHandle(ref, () => elementRef.current as BottomSheetModal);
+  useImperativeHandle(
+    ref,
+    () =>
+      ({
+        // Forward at call time: the underlying modal ref is not available
+        // when the imperative handle is first attached, so returning it
+        // directly leaves the parent's ref null forever.
+        present: (...args: Parameters<BottomSheetModal['present']>) => elementRef.current?.present(...args),
+        close: (...args: Parameters<BottomSheetModal['close']>) => elementRef.current?.close(...args),
+        dismiss: (...args: Parameters<BottomSheetModal['dismiss']>) => elementRef.current?.dismiss(...args),
+      }) as unknown as BottomSheetModal,
+    [],
+  );
 
   useBackHandler(() => {
     if (isSheetOpen && elementRef.current) {

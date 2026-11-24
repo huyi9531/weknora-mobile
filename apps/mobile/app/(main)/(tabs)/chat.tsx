@@ -1,3 +1,4 @@
+import { useSelector } from '@legendapp/state/react';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import {
   AppBottomSheet,
@@ -12,7 +13,7 @@ import {
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { navigationConfig } from '@open-webui-react-native/mobile/shared/utils/navigation';
 import { appStorageService } from '@open-webui-react-native/shared/data-access/storage';
-import { createSession, listKnowledgeBases } from '@open-webui-react-native/shared/data-access/weknora';
+import { createSession, listKnowledgeBases, weknoraAuth$ } from '@open-webui-react-native/shared/data-access/weknora';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ReactElement, useEffect, useRef, useState } from 'react';
@@ -22,6 +23,8 @@ import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
 export default function CreateChatScreen(): ReactElement {
   const kbSheetRef = useRef<BottomSheetModal>(null);
+  const user = useSelector(weknoraAuth$.user);
+  const avatarLetter = (user?.username?.trim() || user?.email?.trim() || '我').slice(0, 1).toUpperCase();
   const [input, setInput] = useState('');
   const [selectedKbIds, setSelectedKbIds] = useState<Array<string>>([]);
   const [isCreating, setIsCreating] = useState(false);
@@ -105,10 +108,21 @@ export default function CreateChatScreen(): ReactElement {
               iconName='history'
               className='p-0'
               onPress={() => router.push('/chat/list')} />}
-            accessoryRight={<IconButton
-              iconName='database'
-              className='p-0'
-              onPress={openKbSheet} />}
+            accessoryRight={
+              <View className='flex-row items-center gap-8'>
+                <IconButton
+                  iconName='database'
+                  className='p-0'
+                  onPress={openKbSheet} />
+                <AppPressable
+                  accessibilityLabel='我的'
+                  hitSlop={8}
+                  className='h-[28px] w-[28px] items-center justify-center rounded-full bg-ink active:opacity-70'
+                  onPress={() => router.push(navigationConfig.main.settings)}>
+                  <AppText className='text-[12px] font-medium text-white'>{avatarLetter}</AppText>
+                </AppPressable>
+              </View>
+            }
           />
         ),
       }}>

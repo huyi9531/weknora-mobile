@@ -85,10 +85,6 @@ export default function ChatListScreen(): ReactElement {
     router.push(navigationConfig.main.chat.view({ id: session.id }));
   };
 
-  const handleCreate = (): void => {
-    router.replace('/chat');
-  };
-
   const openActions = (session: WkSession): void => {
     setSelected(session);
     setRenameValue(session.title || '');
@@ -186,31 +182,10 @@ export default function ChatListScreen(): ReactElement {
       <View className='flex-1'>
         <AppHeader
           title='历史会话'
-          accessoryLeft={
-            <View className='flex-row gap-8'>
-              <IconButton
-                iconName='strokeLeft'
-                className='p-0'
-                onPress={() => router.replace('/chat')} />
-              <IconButton
-                className='p-0'
-                iconName='settings'
-                onPress={() => router.push(navigationConfig.main.settings)}
-              />
-            </View>
-          }
-          accessoryRight={
-            <View className='flex-row gap-8'>
-              <IconButton
-                iconName='database'
-                className='p-0'
-                onPress={() => router.push('/knowledge')} />
-              <IconButton
-                iconName='plusInCircle'
-                className='p-0'
-                onPress={handleCreate} />
-            </View>
-          }
+          accessoryLeft={<IconButton
+            iconName='strokeLeft'
+            className='p-0'
+            onPress={() => router.replace('/chat')} />}
         />
 
         <View className='px-20 pb-6 pt-4'>

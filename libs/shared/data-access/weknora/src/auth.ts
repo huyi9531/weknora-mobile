@@ -3,7 +3,7 @@ import { rawRequest, request } from './http';
 import { clearTokens, hydrateTokens, getAccessToken, getRefreshToken, saveTokens } from './secure-store';
 import { clearAuthSession, getCachedAuthSession, setAuthSession, weknoraAuth$ } from './state';
 import type { WkAuthSession } from './auth-session';
-import type { WkLoginResponse, WkMeResponse } from './types';
+import type { WkAuthConfig, WkLoginResponse, WkMeResponse, WkRegisterResponse } from './types';
 
 const HYDRATE_TIMEOUT_MS = 6_000;
 
@@ -26,6 +26,30 @@ const withTimeout = <T>(promise: Promise<T>, timeoutMs: number): Promise<T> =>
 export interface LoginInput {
   email: string;
   password: string;
+}
+
+export interface RegisterInput {
+  username: string;
+  email: string;
+  password: string;
+}
+
+export async function getAuthConfig(): Promise<WkAuthConfig> {
+  return rawRequest<WkAuthConfig>('/auth/config');
+}
+
+export async function register({ username, email, password }: RegisterInput): Promise<WkRegisterResponse> {
+  const response = await rawRequest<WkRegisterResponse>('/auth/register', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username, email, password }),
+  });
+
+  if (!response?.success) {
+    throw new Error(response?.message || '注册失败');
+  }
+
+  return response;
 }
 
 export async function login({ email, password }: LoginInput): Promise<WkLoginResponse> {

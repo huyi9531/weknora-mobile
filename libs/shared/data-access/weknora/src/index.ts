@@ -1,5 +1,6 @@
 export * from './agents';
 export * from './auth';
+export * from './registration';
 export * from './chat';
 export * from './citations';
 export * from './config';

@@ -228,6 +228,8 @@ go build ./cmd/server
 - 登录态快照存在 MMKV 的 `weknoraAuthSession`（只含 user/tenant/memberships，不含 token）；token 仍只走 `expo-secure-store`。
 - `hydrateAuth` 冷启动先用快照进入首页，再在后台校验 `/auth/me`（6 秒上限）；有快照时网络失败/超时保留首页，无快照才落到登录页。只有 401/403 或 refresh 明确失败才清 token；网络错误、超时、5xx 不清，避免弱网每次重登。
 - `request` 默认 15 秒超时；401 自动刷新并重试一次。旧 `authState$`/MMKV token 仍存在但新根导航不再使用。
+- 「我的」页：问答 Tab 右上角头像进入 `/settings`（标题「我的」），只放登录账号、关于果核（Sheet）、退出登录（二次确认）；不要把知识库管理加回去，知识库管理在知识库 Tab。
+- 自助注册：`(auth)/sign-up.tsx` + `register()`/`getAuthConfig()`；登录页只在 `/auth/config` 的 `registration_mode === 'self_serve'` 时显示注册链接。服务端必须把 `auth.registration_mode` 设为 `self_serve`（生产环境需确认；`invite_only` 时 `/auth/register` 会 403）。新用户默认 `create_personal`，是独立空空间。密码 8–32 位、字母+数字；`complex_password_enabled` 时再加大小写+特殊字符。注册成功自动登录，登录失败回登录页。
 
 ### 聊天 SSE
 
@@ -306,6 +308,7 @@ go build ./cmd/server
 
 - 首页 reset 到 `(tabs)/chat`（新会话）；发送才 `createSession`，用 `initialQuery` 自动发一次，避免空会话。
 - 历史列表 header 必须有返回：`router.replace('/chat')`；否则 Tab 外 Stack 会死胡同。
+- 历史会话页只保留返回 + 标题 + 搜索；设置走问答头像，知识库/新会话走底部 Tab。不要再加回设置/知识库/新建会话三个快捷图标。
 - 新会话发送后用 `replace` 进聊天详情，栈内没有上一页；详情返回按钮必须 `router.canGoBack() ? back() : replace('/chat')`，不能直接 `router.back()`。
 - Tab 页 `ScreenWrapper` 不重复 top safe-area；键盘靠手动 `keyboardHeight` padding + `tabBarHideOnKeyboard`。**但** RN Android 上报的 `keyboardDidShow` 高度是 `imeInset - systemBars.bottom`（`ReactRootView.checkForKeyboardEvents`），Tab 页 `edges: []` 时没人补这截，底部输入框会被键盘压掉一个系统导航栏高度（本机手势导航 16dp）。凡是自己监听键盘的 Tab 页，键盘可见时用 `keyboardHeight + insets.bottom`，收起时仍为 0（底部 insets 归 Tab 栏，别重复加）。`chat.tsx` 已按这个写法。
 - 新会话的 KB 选择只在右上角数据库图标；不要放回输入框上方。
@@ -317,6 +320,7 @@ go build ./cmd/server
 - 待办勾选是本地 UI 状态：`LocalRecording.todoChecks` 用 task 文本作 key，由 `recordingEngine.setTodoChecked` 写入本地并 notify；**不写服务端**，`applyRemote` 必须保留该字段。
 - `AppText` 检测调用方是否显式给了字号（`text-[26px]`、`text-sm` 等）；显式字号会移除默认 `sm:text-md`，否则 media query 会盖掉任意字号。只把 `text-[数字...]` 视为字号，别把 `text-[#颜色]` 误判。
 - `AppBottomSheet` 的 grab bar 画在内容顶部（不依赖 `handleComponent`）；`onChange(-1)` 必须 `dismiss()` 且 backdrop 只在 `isSheetOpen` 时渲染，否则关闭后会留下透明遮罩拦截全屏触摸。
+- `AppBottomSheet` 的 `useImperativeHandle` 必须把 `present/close/dismiss` 转发到内部 `elementRef.current`；不要直接返回 `elementRef.current`（挂载时为空，父 ref 会一直是 null，sheet 打不开）。
 
 ## 安全与配置说明
 

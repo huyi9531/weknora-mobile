@@ -17,6 +17,7 @@ export const navigationConfig = {
   auth: {
     root: groups.auth,
     signIn: 'sign-in',
+    signUp: 'sign-up',
     mfa: {
       verification: 'mfa-verification',
       authenticatorSetup: 'mfa-authenticator-setup',

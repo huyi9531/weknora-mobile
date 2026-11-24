@@ -1,0 +1,200 @@
+import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
+import {
+  AppButton,
+  AppImage,
+  AppPressable,
+  AppText,
+  AppTextInput,
+  Images,
+  View,
+} from '@open-webui-react-native/mobile/shared/ui/ui-kit';
+import { useInitialNavigation, navigationConfig } from '@open-webui-react-native/mobile/shared/utils/navigation';
+import {
+  getAuthConfig,
+  login,
+  register,
+  registrationErrorMessage,
+  registrationPasswordHint,
+  validateRegistration,
+} from '@open-webui-react-native/shared/data-access/weknora';
+import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import { ReactElement, useState } from 'react';
+
+export default function SignUpScreen(): ReactElement {
+  const { resetToCreateChatScreen } = useInitialNavigation();
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const authConfigQuery = useQuery({
+    queryKey: ['weknora', 'auth-config'],
+    queryFn: getAuthConfig,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const isRegistrationOpen = authConfigQuery.data?.registration_mode === 'self_serve';
+  const complexPasswordEnabled = authConfigQuery.data?.complex_password_enabled ?? false;
+  const canSubmit =
+    username.trim().length > 0 && email.trim().length > 0 && password.length > 0 && confirmPassword.length > 0;
+
+  const handleSubmit = async (): Promise<void> => {
+    if (isLoading || !canSubmit) {
+      return;
+    }
+
+    if (!isRegistrationOpen) {
+      setError('当前服务未开放自助注册，请联系管理员。');
+
+      return;
+    }
+
+    const validation = validateRegistration({ username, email, password, confirmPassword }, complexPasswordEnabled);
+
+    if (validation) {
+      setError(validation);
+
+      return;
+    }
+
+    setError('');
+    setIsLoading(true);
+
+    try {
+      await register({ username: username.trim(), email: email.trim(), password });
+
+      try {
+        await login({ email: email.trim(), password });
+        resetToCreateChatScreen();
+      } catch {
+        // The account exists at this point; retrying the form would only
+        // produce a duplicate-email error, so send the user to sign in.
+        router.replace(`/${navigationConfig.auth.signIn}`);
+      }
+    } catch (registerError) {
+      setError(registrationErrorMessage(registerError));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <ScreenWrapper safeAreaProps={{ edges: ['top', 'bottom'] }}>
+      <View className='flex-1 w-full max-w-[420px] self-center px-24 pt-36 pb-24'>
+        <View className='items-center gap-6 mb-28'>
+          <AppImage
+            source={Images.aiLogo}
+            style={{ width: 64, height: 64 }}
+            contentFit='contain'
+            accessibilityLabel='果核'
+          />
+          <AppText className='text-h2-sm sm:text-h2 font-medium'>创建账号</AppText>
+          <AppText className='text-sm-sm sm:text-sm text-text-secondary'>注册后开始记录和整理</AppText>
+        </View>
+
+        {!authConfigQuery.isLoading && !isRegistrationOpen ? (
+          <View className='mb-16 rounded-xl border border-line bg-wash px-12 py-10'>
+            <AppText className='text-[12px] leading-[19px] text-ink-body'>
+              {authConfigQuery.isError
+                ? '无法确认注册状态，请检查网络后重试。'
+                : '当前服务未开放自助注册，请联系管理员。'}
+            </AppText>
+          </View>
+        ) : null}
+
+        <View className='gap-16'>
+          <View className='gap-8'>
+            <AppText className='text-xs text-text-secondary'>用户名</AppText>
+            <AppTextInput
+              value={username}
+              onChangeText={setUsername}
+              placeholder='你的名字'
+              accessibilityLabel='用户名'
+              autoCapitalize='none'
+              autoCorrect={false}
+              autoComplete='username'
+              textContentType='username'
+              returnKeyType='next'
+            />
+          </View>
+
+          <View className='gap-8'>
+            <AppText className='text-xs text-text-secondary'>邮箱</AppText>
+            <AppTextInput
+              value={email}
+              onChangeText={setEmail}
+              placeholder='you@example.com'
+              accessibilityLabel='邮箱'
+              autoCapitalize='none'
+              autoCorrect={false}
+              autoComplete='email'
+              textContentType='emailAddress'
+              keyboardType='email-address'
+              returnKeyType='next'
+            />
+          </View>
+
+          <View className='gap-8'>
+            <AppText className='text-xs text-text-secondary'>密码</AppText>
+            <AppTextInput
+              value={password}
+              onChangeText={setPassword}
+              placeholder='设置密码'
+              accessibilityLabel='密码'
+              autoCapitalize='none'
+              autoCorrect={false}
+              autoComplete='new-password'
+              textContentType='newPassword'
+              secureTextEntry
+              returnKeyType='next'
+            />
+            <AppText className='text-[10.5px] leading-[17px] text-ink-faint'>
+              {registrationPasswordHint(complexPasswordEnabled)}
+            </AppText>
+          </View>
+
+          <View className='gap-8'>
+            <AppText className='text-xs text-text-secondary'>确认密码</AppText>
+            <AppTextInput
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              placeholder='再输入一次密码'
+              accessibilityLabel='确认密码'
+              autoCapitalize='none'
+              autoCorrect={false}
+              autoComplete='new-password'
+              textContentType='newPassword'
+              secureTextEntry
+              returnKeyType='go'
+              onSubmitEditing={() => void handleSubmit()}
+            />
+          </View>
+        </View>
+
+        {error ? <AppText className='mt-16 text-sm-sm sm:text-sm text-status-danger'>{error}</AppText> : null}
+
+        <AppButton
+          text={isLoading ? '注册中…' : '注册'}
+          className='mt-24'
+          disabled={!isRegistrationOpen || !canSubmit}
+          isLoading={isLoading}
+          onPress={() => void handleSubmit()}
+        />
+
+        <View className='mt-18 flex-row items-center justify-center gap-4'>
+          <AppText className='text-[12.5px] text-ink-muted'>已有账号？</AppText>
+          <AppPressable
+            hitSlop={8}
+            className='active:opacity-60'
+            onPress={() => router.replace(`/${navigationConfig.auth.signIn}`)}>
+            <AppText className='text-[12.5px] font-medium text-brand-primary-text'>去登录</AppText>
+          </AppPressable>
+        </View>
+      </View>
+    </ScreenWrapper>
+  );
+}

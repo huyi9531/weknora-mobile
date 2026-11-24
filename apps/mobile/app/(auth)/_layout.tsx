@@ -13,6 +13,7 @@ export default function AuthLayout(): ReactElement {
     <Stack screenOptions={{ headerShown: false }}>
       {/*NOTE: Any way back to sign in (button, swipe, Android back) drops the MFA step. */}
       <Stack.Screen name={navigationConfig.auth.signIn} listeners={{ focus: () => mfaState$.set({}) }} />
+      <Stack.Screen name={navigationConfig.auth.signUp} />
       {/* Recovery codes are shown once: leave only through the screen buttons. */}
       <Stack.Screen name={navigationConfig.auth.mfa.recoveryCodes} options={{ gestureEnabled: false }} />
     </Stack>

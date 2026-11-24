@@ -2,13 +2,16 @@ import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-
 import {
   AppButton,
   AppImage,
+  AppPressable,
   AppText,
   AppTextInput,
   Images,
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
-import { useInitialNavigation } from '@open-webui-react-native/mobile/shared/utils/navigation';
-import { login, WkApiError } from '@open-webui-react-native/shared/data-access/weknora';
+import { navigationConfig, useInitialNavigation } from '@open-webui-react-native/mobile/shared/utils/navigation';
+import { getAuthConfig, login, WkApiError } from '@open-webui-react-native/shared/data-access/weknora';
+import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { ReactElement, useRef, useState } from 'react';
 import { TextInput } from 'react-native';
 
@@ -41,6 +44,13 @@ export default function SignInScreen(): ReactElement {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const authConfigQuery = useQuery({
+    queryKey: ['weknora', 'auth-config'],
+    queryFn: getAuthConfig,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const canRegister = authConfigQuery.data?.registration_mode === 'self_serve';
 
   const canSubmit = email.trim().length > 0 && password.length > 0;
 
@@ -120,6 +130,18 @@ export default function SignInScreen(): ReactElement {
           disabled={!canSubmit}
           isLoading={isLoading}
           onPress={handleSubmit} />
+
+        {canRegister ? (
+          <View className='mt-18 flex-row items-center justify-center gap-4'>
+            <AppText className='text-[12.5px] text-ink-muted'>还没有账号？</AppText>
+            <AppPressable
+              hitSlop={8}
+              className='active:opacity-60'
+              onPress={() => router.push(`/${navigationConfig.auth.signUp}`)}>
+              <AppText className='text-[12.5px] font-medium text-brand-primary-text'>注册</AppText>
+            </AppPressable>
+          </View>
+        ) : null}
       </View>
     </ScreenWrapper>
   );

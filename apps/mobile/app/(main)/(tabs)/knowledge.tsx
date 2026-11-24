@@ -167,10 +167,6 @@ export default function KnowledgeListScreen(): ReactElement {
         <AppHeader
           title='知识库'
           className='bg-kb-canvas'
-          accessoryLeft={<IconButton
-            iconName='settings'
-            className='p-0'
-            onPress={() => router.push('/settings')} />}
           accessoryRight={<IconButton
             iconName='plusInCircle'
             className='p-0'
