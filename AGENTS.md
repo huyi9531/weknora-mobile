@@ -13,7 +13,7 @@
 
 ```
 apps/mobile/app/                     Expo Router 路由
-  (auth)/                            登录（邮箱密码）
+  (auth)/                            登录 / 注册（邮箱密码）
   (main)/(tabs)/chat.tsx             问答 Tab：新会话页
   (main)/(tabs)/recording.tsx        录音 Tab：录音卡连接/录音/最近录音
   (main)/recordings/index.tsx        全部录音列表
@@ -22,9 +22,9 @@ apps/mobile/app/                     Expo Router 路由
   (main)/chat/[id].tsx               聊天详情（Tab 外，全屏）
   (main)/chat/list.tsx               历史会话（Tab 外，从问答 header 进入）
   (main)/knowledge/[id].tsx          KB 详情：文档/上传/预览/搜索
-  (main)/settings.tsx                账号/知识库管理/退出
+  (main)/settings.tsx                我的：登录账号 / 关于果核 / 退出登录
 libs/shared/data-access/weknora/     新 WeKnora 数据层（本文档重点）
-  src/auth.ts sessions.ts messages.ts chat.ts references.ts
+  src/auth.ts registration.ts agents.ts sessions.ts messages.ts chat.ts references.ts
   src/sse/parser.ts reducer.ts       SSE 解析与纯状态机
   src/documents.ts kb.ts search.ts   KB/文档/搜索
   src/secure-store.ts http.ts state.ts auth-session.ts auth-policy.ts
@@ -49,9 +49,9 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | 命令                                                                                          | 用途                                                         |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
-| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 32 条单测                       |
-| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存 32 条单测                         |
-| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 20 条单测                             |
+| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 45 条单测                       |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存 39 条单测                         |
+| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 28 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
@@ -107,6 +107,7 @@ SENTRY_DISABLE_AUTO_UPLOAD=true "$GRADLE_BIN" assembleRelease \
 - **必须设置 `SENTRY_DISABLE_AUTO_UPLOAD=true`**，否则没有 Sentry token 时 `SentryUpload` 任务会让构建失败。
 - 当前 release 使用 **debug keystore**（`app/build.gradle` 的 `signingConfigs.debug`），仅用于真机联调，不能当正式发布包。
 - 不要在没有确认的情况下改 release keystore / 上架配置。
+- **不要在 `.worktrees/` 里硬跑完整 native release**：本机实测 arm64 的 CMake 任务会报 `ninja: manifest 'build.ninja' still dirty after 100 tries`（`react-native-compressor` / `nitro-*`），用 `subst` 缩短路径也会触发 codegen “different roots”。JS 验收改走主仓 universal APK，替换 `assets/index.android.bundle` 后重签再装；正式 native 包在主仓或 CI 构建。
 - `prebuild --clean` 会删 `android/`，所以 Maven 镜像脚本放 `apps/mobile/tools/gradle/`（受版本控制），不要只放 `android/`。
 
 ### 真机联调
@@ -133,7 +134,7 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的�
 - **录音 AI 纪要**：录音停止后自动写入本地 `recording:*` 并上传 `/api/v1/recordings`，不要回到“先选 KB 再导入”的旧流程；保存 KB 在详情页一键完成。分享默认只带纪要，逐字稿需显式选择。
 - **改品牌图标**：logo 只有五柱音波，没有外环。三个源在 `apps/mobile/assets/brand/`：`icon.svg`（白底 + 图形 72%）、`icon-foreground.svg`（自适应前景，图形 47%）、`icon-dark.svg`（深色底专用，透明 + 亮蓝 `#3391FE`，配 `#222526` 深底）；改完跑 `cd apps/mobile && npm run brand:assets` 重生成 `icon.png`、`adaptive-icon.png`、`splash*.png`、`ai-logo*.png`（脚本用系统 Chrome 无头渲染，无 npm 依赖，`CHROME_BIN` 可覆盖）。所有派生图保持等比，禁止把非方形主体直接 `resize` 成正方形；自适应前景墨迹不要超过画布 50%，因为系统只露出中间的 66%。换完 PNG 后，登录/注册/启动页的 `AppImage` 必须保留 `cachePolicy='none'`；否则 expo-image 会按稳定的资源 URI 命中旧磁盘缓存，真机仍显示旧 Logo（2026-11-24 已踩）。
 - **文件上传**：必须用 `expo-file-system` 的 `File`，`form.append('file', new File(uri), name)`；不要用 RN 的 `{uri,name,type}`（Expo 全局 fetch 会报 `Unsupported FormDataPart implementation`）。
-- **新建 KB 的模型**：`listModels('Embedding')` 会在客户端再过滤 `type === 'Embedding'`；服务端 `?type=` 不可靠，别删这个过滤。
+- **新建 KB 的模型**：App 不再让用户选模型，自动取平台内置 Embedding/ASR；`listModels(type)` 仍会在客户端再过滤，服务端 `?type=` 不可靠，别删这个过滤，也不要重新加模型选择 UI。
 - **快速问答**：已从移动端 UI 砍掉。Agent 列表过滤 `builtin-quick-answer` 和 `agent_mode === 'quick-answer'`；默认/回退 `builtin-smart-reasoning`。不要重新加回新建会话页。
 
 ## 禁区
@@ -168,7 +169,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 7 个 suite / 32 条测试 + 录音卡 mock/事件/会话/缓存 3 个 suite / 32 条测试 + 录音记录 4 个 suite / 20 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 8 个 suite / 45 条测试 + 录音卡 mock/事件/会话/缓存 4 个 suite / 39 条测试 + 录音记录 4 个 suite / 28 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -192,17 +193,13 @@ go build ./cmd/server
 
 ## 任务执行与报告约定
 
-- 复杂任务先定位根因/明确方案再拆分；≤3 文件局部改动直接改并验证。步骤 ≥3 用 todo 跟踪，一次一个 in_progress，完成立即标 completed。
-- 交付报告按“改了什么 → 验证命令与结果 → 已知限制”写；不得用“应该/大概/看起来”代替证据。
 - 真机问题优先看 `adb logcat`、`uiautomator dump`、截图；定位不到就停手质疑假设，不要连续试错。
 - 临时验证数据（测试会话/KB/文档）在 ledger 记录；未经用户说“入库”不要写素材库。
 
 ## 编码风格与命名约定
 
-- TypeScript strict；单引号、分号、2 空格；ESLint + Prettier（`npm run format` 会 `prettier --write` + `eslint --fix`）。
-- 路由文件用 kebab-case；React 组件 PascalCase；数据层函数 camelCase。
+- 路由文件用 kebab-case；库内用 named export，`app/**` 页面用 default export（Expo Router 要求）。
 - WeKnora wire payload 是 snake_case（`knowledge_base_id`、`response_type`），类型定义处已用 `eslint-disable @typescript-eslint/naming-convention`；不要为了命名规则改 wire 字段。
-- 库内用 named export；`app/**` 页面用 default export（Expo Router 要求）。
 
 ## 测试指南
 
@@ -229,7 +226,7 @@ go build ./cmd/server
 - `hydrateAuth` 冷启动先用快照进入首页，再在后台校验 `/auth/me`（6 秒上限）；有快照时网络失败/超时保留首页，无快照才落到登录页。只有 401/403 或 refresh 明确失败才清 token；网络错误、超时、5xx 不清，避免弱网每次重登。
 - `request` 默认 15 秒超时；401 自动刷新并重试一次。旧 `authState$`/MMKV token 仍存在但新根导航不再使用。
 - 「我的」页：问答 Tab 右上角头像进入 `/settings`（标题「我的」），只放登录账号、关于果核（Sheet）、退出登录（二次确认）；不要把知识库管理加回去，知识库管理在知识库 Tab。
-- 自助注册：`(auth)/sign-up.tsx` + `register()`/`getAuthConfig()`；登录页只在 `/auth/config` 的 `registration_mode === 'self_serve'` 时显示注册链接。服务端必须把 `auth.registration_mode` 设为 `self_serve`（生产环境需确认；`invite_only` 时 `/auth/register` 会 403）。新用户默认 `create_personal`，是独立空空间。密码 8–32 位、字母+数字；`complex_password_enabled` 时再加大小写+特殊字符。注册成功自动登录，登录失败回登录页。
+- 自助注册：`(auth)/sign-up.tsx` + `register()`/`getAuthConfig()`；登录页只在 `/auth/config` 的 `registration_mode === 'self_serve'` 时显示注册链接。生产已于 2026-11-24 改为 `self_serve`；若改回 `invite_only`，登录页隐藏注册链接且 `/auth/register` 返回 403。新用户默认 `create_personal`，是独立空空间。密码 8–32 位、字母+数字；`complex_password_enabled` 时再加大小写+特殊字符。注册成功自动登录，登录失败回登录页。
 
 ### 平台统一模型（百炼）
 
@@ -265,7 +262,7 @@ go build ./cmd/server
 - 前端：页面在 `frontend/src/views/`，路由在 `frontend/src/router/`；文案进 `frontend/src/i18n/locales/*.ts`，改完跑 `npm run check-i18n`；构建用 `cd frontend && npm ci && npm run build`。
 - 测试：后端单测用 `./scripts/test-go.sh`；完整 `go test ./...` 需要 Linux/CI 和数据库依赖，不要拿本机 `go build` 冒充测试通过。
 - 本机环境：`.env` 从 `.env.example` 生成且不入库；`JWT_SECRET`、`SYSTEM_AES_KEY`、模型 Key 只在服务端。cgo 构建用 `CGO_ENABLED=1 CGO_LDFLAGS=-lsqlite3`（SQLite 头/库在 mingw 默认路径）；启动加 `DUCKDB_SKIP_EXTENSION_LOAD=1`，避免 DuckDB 扩展联网挂起。
-- `builtin-smart-reasoning` 必须同时绑定 KnowledgeQA chat 模型和 Rerank 模型；缺 chat 报 `chat model is not configured`，缺 rerank 报 `rerank model is not configured`。这是服务端配置，不是 App 能修的。
+- `builtin-smart-reasoning` 必须同时绑定 KnowledgeQA chat 模型和 Rerank 模型；缺 chat 报 `chat model is not configured`，缺 rerank 报 `rerank model is not configured`。App 的 `ensurePlatformAgentModels()` 会自动绑定所有可选内置 Agent；Web/手工调用仍需遵守这条。
 - App 不保存模型 API Key；模型由服务端 `/api/v1/models` 配置，客户端只读模型列表。
 - 后端本地开发服务默认 `http://localhost:8080`，API 前缀 `/api/v1`；dev 测试数据（M0 测试库/测试会话）不属于产品初始化，清理前确认引用验证是否还需要。
 
