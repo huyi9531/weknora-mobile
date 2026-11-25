@@ -34,8 +34,8 @@ const SettingRow = ({
       width={17}
       height={17}
       color='#6B6F76' />
-    <AppText className='text-[14.5px] text-ink'>{label}</AppText>
-    {value ? <AppText className='ml-auto text-[12.5px] text-ink-faint'>{value}</AppText> : null}
+    <AppText className='text-[15px] text-ink'>{label}</AppText>
+    {value ? <AppText className='ml-auto text-[13px] text-ink-faint'>{value}</AppText> : null}
     {onPress ? <Icon
       name='chevronRight'
       width={14}
@@ -109,10 +109,10 @@ export default function SettingsScreen(): ReactElement {
         </View>
 
         <AppPressable
-          className='mt-[26px] items-center rounded-xl border border-[#F3C9C9] py-12 active:opacity-60'
+          className='mt-[26px] items-center rounded-xl border border-status-danger-light py-12 active:opacity-60'
           disabled={isLoggingOut}
           onPress={confirmLogout}>
-          <AppText className='text-[14px] text-[#C01724]'>{isLoggingOut ? '正在退出…' : '退出登录'}</AppText>
+          <AppText className='text-[15px] text-status-danger'>{isLoggingOut ? '正在退出…' : '退出登录'}</AppText>
         </AppPressable>
       </View>
 
@@ -122,7 +122,7 @@ export default function SettingsScreen(): ReactElement {
         content={
           <View className='items-center gap-6 pb-12'>
             <AppText className='text-[17px] font-semibold text-ink'>果核</AppText>
-            <AppText className='text-[11.5px] text-ink-muted'>v{appVersion}</AppText>
+            <AppText className='text-[11px] text-ink-muted'>v{appVersion}</AppText>
             <AppText className='mt-6 text-center text-[13px] leading-[21px] text-ink-body'>
               面向录音卡与 AI 纪要的 Android App。录完自动转写、整理，也能按时间点回到原音。
             </AppText>

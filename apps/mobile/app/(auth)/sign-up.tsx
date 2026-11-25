@@ -5,6 +5,7 @@ import {
   AppPressable,
   AppText,
   AppTextInput,
+  Icon,
   Images,
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
@@ -29,6 +30,8 @@ export default function SignUpScreen(): ReactElement {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [confirmVisible, setConfirmVisible] = useState(false);
 
   const authConfigQuery = useQuery({
     queryKey: ['weknora', 'auth-config'],
@@ -112,7 +115,10 @@ export default function SignUpScreen(): ReactElement {
             <AppText className='text-xs text-text-secondary'>用户名</AppText>
             <AppTextInput
               value={username}
-              onChangeText={setUsername}
+              onChangeText={(value) => {
+                setUsername(value);
+                setError('');
+              }}
               placeholder='你的名字'
               accessibilityLabel='用户名'
               autoCapitalize='none'
@@ -127,7 +133,10 @@ export default function SignUpScreen(): ReactElement {
             <AppText className='text-xs text-text-secondary'>邮箱</AppText>
             <AppTextInput
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(value) => {
+                setEmail(value);
+                setError('');
+              }}
               placeholder='you@example.com'
               accessibilityLabel='邮箱'
               autoCapitalize='none'
@@ -143,17 +152,33 @@ export default function SignUpScreen(): ReactElement {
             <AppText className='text-xs text-text-secondary'>密码</AppText>
             <AppTextInput
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(value) => {
+                setPassword(value);
+                setError('');
+              }}
               placeholder='设置密码'
               accessibilityLabel='密码'
               autoCapitalize='none'
               autoCorrect={false}
               autoComplete='new-password'
               textContentType='newPassword'
-              secureTextEntry
+              secureTextEntry={!passwordVisible}
               returnKeyType='next'
+              accessoryRight={
+                <AppPressable
+                  accessibilityLabel={passwordVisible ? '隐藏密码' : '显示密码'}
+                  hitSlop={8}
+                  className='p-4 active:opacity-60'
+                  onPress={() => setPasswordVisible((visible) => !visible)}>
+                  <Icon
+                    name={passwordVisible ? 'eyeClosed' : 'eye'}
+                    width={18}
+                    height={18}
+                    color='#8A867E' />
+                </AppPressable>
+              }
             />
-            <AppText className='text-[10.5px] leading-[17px] text-ink-faint'>
+            <AppText className='text-[11px] leading-[17px] text-ink-faint'>
               {registrationPasswordHint(complexPasswordEnabled)}
             </AppText>
           </View>
@@ -162,21 +187,37 @@ export default function SignUpScreen(): ReactElement {
             <AppText className='text-xs text-text-secondary'>确认密码</AppText>
             <AppTextInput
               value={confirmPassword}
-              onChangeText={setConfirmPassword}
+              onChangeText={(value) => {
+                setConfirmPassword(value);
+                setError('');
+              }}
               placeholder='再输入一次密码'
               accessibilityLabel='确认密码'
               autoCapitalize='none'
               autoCorrect={false}
               autoComplete='new-password'
               textContentType='newPassword'
-              secureTextEntry
+              secureTextEntry={!confirmVisible}
               returnKeyType='go'
               onSubmitEditing={() => void handleSubmit()}
+              accessoryRight={
+                <AppPressable
+                  accessibilityLabel={confirmVisible ? '隐藏密码' : '显示密码'}
+                  hitSlop={8}
+                  className='p-4 active:opacity-60'
+                  onPress={() => setConfirmVisible((visible) => !visible)}>
+                  <Icon
+                    name={confirmVisible ? 'eyeClosed' : 'eye'}
+                    width={18}
+                    height={18}
+                    color='#8A867E' />
+                </AppPressable>
+              }
             />
           </View>
         </View>
 
-        {error ? <AppText className='mt-16 text-sm-sm sm:text-sm text-status-danger'>{error}</AppText> : null}
+        {error ? <AppText className='mt-16 text-[13px] text-status-danger'>{error}</AppText> : null}
 
         <AppButton
           text={isLoading ? '注册中…' : '注册'}
@@ -187,12 +228,12 @@ export default function SignUpScreen(): ReactElement {
         />
 
         <View className='mt-18 flex-row items-center justify-center gap-4'>
-          <AppText className='text-[12.5px] text-ink-muted'>已有账号？</AppText>
+          <AppText className='text-[13px] text-ink-muted'>已有账号？</AppText>
           <AppPressable
             hitSlop={8}
             className='active:opacity-60'
             onPress={() => router.replace(`/${navigationConfig.auth.signIn}`)}>
-            <AppText className='text-[12.5px] font-medium text-brand-primary-text'>去登录</AppText>
+            <AppText className='text-[13px] font-medium text-brand-primary-text'>去登录</AppText>
           </AppPressable>
         </View>
       </View>

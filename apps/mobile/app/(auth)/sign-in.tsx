@@ -5,6 +5,7 @@ import {
   AppPressable,
   AppText,
   AppTextInput,
+  Icon,
   Images,
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
@@ -44,6 +45,7 @@ export default function SignInScreen(): ReactElement {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const authConfigQuery = useQuery({
     queryKey: ['weknora', 'auth-config'],
     queryFn: getAuthConfig,
@@ -91,7 +93,10 @@ export default function SignInScreen(): ReactElement {
           <AppText className='text-xs text-text-secondary'>邮箱</AppText>
           <AppTextInput
             value={email}
-            onChangeText={setEmail}
+            onChangeText={(value) => {
+              setEmail(value);
+              setError('');
+            }}
             placeholder='you@example.com'
             accessibilityLabel='邮箱'
             autoCapitalize='none'
@@ -110,20 +115,36 @@ export default function SignInScreen(): ReactElement {
           <AppTextInput
             ref={passwordRef}
             value={password}
-            onChangeText={setPassword}
+            onChangeText={(value) => {
+              setPassword(value);
+              setError('');
+            }}
             placeholder='输入密码'
             accessibilityLabel='密码'
             autoCapitalize='none'
             autoCorrect={false}
             autoComplete='current-password'
             textContentType='password'
-            secureTextEntry
+            secureTextEntry={!passwordVisible}
             returnKeyType='go'
             onSubmitEditing={handleSubmit}
+            accessoryRight={
+              <AppPressable
+                accessibilityLabel={passwordVisible ? '隐藏密码' : '显示密码'}
+                hitSlop={8}
+                className='p-4 active:opacity-60'
+                onPress={() => setPasswordVisible((visible) => !visible)}>
+                <Icon
+                  name={passwordVisible ? 'eyeClosed' : 'eye'}
+                  width={18}
+                  height={18}
+                  color='#8A867E' />
+              </AppPressable>
+            }
           />
         </View>
 
-        {error ? <AppText className='text-sm-sm sm:text-sm text-status-danger mt-16'>{error}</AppText> : null}
+        {error ? <AppText className='mt-16 text-[13px] text-status-danger'>{error}</AppText> : null}
 
         <AppButton
           text='登录'
@@ -134,12 +155,12 @@ export default function SignInScreen(): ReactElement {
 
         {canRegister ? (
           <View className='mt-18 flex-row items-center justify-center gap-4'>
-            <AppText className='text-[12.5px] text-ink-muted'>还没有账号？</AppText>
+            <AppText className='text-[13px] text-ink-muted'>还没有账号？</AppText>
             <AppPressable
               hitSlop={8}
               className='active:opacity-60'
               onPress={() => router.push(`/${navigationConfig.auth.signUp}`)}>
-              <AppText className='text-[12.5px] font-medium text-brand-primary-text'>注册</AppText>
+              <AppText className='text-[13px] font-medium text-brand-primary-text'>注册</AppText>
             </AppPressable>
           </View>
         ) : null}
