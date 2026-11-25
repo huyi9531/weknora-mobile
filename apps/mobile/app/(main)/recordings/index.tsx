@@ -101,16 +101,16 @@ export default function AllRecordingsScreen(): ReactElement {
       />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
         {recordings.length === 0 ? (
-          <AppText className='py-8 text-sm text-ink-faint'>还没有录音</AppText>
+          <AppText className='py-8 text-[13px] text-ink-faint'>还没有录音</AppText>
         ) : (
           <View>
             {groups.map((group) => (
               <View key={group.label}>
                 <View className='flex-row items-baseline gap-6 pt-16 pb-[2px]'>
-                  <AppText className='text-[10.5px] text-ink-faint-2' style={{ letterSpacing: 0.8 }}>
+                  <AppText className='text-[11px] text-ink-faint-2' style={{ letterSpacing: 0.8 }}>
                     {group.label}
                   </AppText>
-                  <AppText className='text-[10.5px] text-ink-faint-2'>· {group.items.length} 条</AppText>
+                  <AppText className='text-[11px] text-ink-faint-2'>· {group.items.length} 条</AppText>
                 </View>
                 {group.items.map((item) => (
                   <RecentRecordingRow

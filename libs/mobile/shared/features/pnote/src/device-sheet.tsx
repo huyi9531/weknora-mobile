@@ -131,13 +131,13 @@ export function DeviceChip({ session, onPress }: DeviceChipProps): ReactElement 
         className={
           session.device
             ? lowBattery
-              ? 'max-w-96 text-[11.5px] text-status-danger'
-              : 'max-w-96 text-[11.5px] text-ink'
+              ? 'max-w-96 text-[11px] text-status-danger'
+              : 'max-w-96 text-[11px] text-ink'
             : hasError
-              ? 'max-w-96 text-[11.5px] text-status-danger'
+              ? 'max-w-96 text-[11px] text-status-danger'
               : sleeping
                 ? 'max-w-96 text-xs text-ink-muted'
-                : 'max-w-96 text-[11.5px] text-ink'
+                : 'max-w-96 text-[11px] text-ink'
         }
         numberOfLines={1}>
         {label}

@@ -1,4 +1,5 @@
 import { pnoteSession } from '@open-webui-react-native/mobile/shared/features/pnote';
+import { recordingEngine } from '@open-webui-react-native/mobile/shared/features/recordings';
 import { colors } from '@open-webui-react-native/mobile/shared/ui/styles';
 import { Icon, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { Tabs } from 'expo-router';
@@ -14,10 +15,7 @@ interface TabIconProps {
 
 function TabIcon({ name, color, focused }: TabIconProps): ReactElement {
   return (
-    <View
-      className={`h-[25px] w-[46px] items-center justify-center rounded-[9px] ${
-        focused ? 'bg-brand-primary-transparent-hover' : ''
-      }`}>
+    <View className={`h-[25px] w-[46px] items-center justify-center rounded-[9px] ${focused ? 'bg-wash' : ''}`}>
       <Icon
         name={name}
         width={21}
@@ -32,6 +30,10 @@ export default function TabsLayout(): ReactElement {
 
   useEffect(() => {
     const release = pnoteSession.acquire({ autoConnect: true });
+    // Resume the recording store for every tab, not just the recording tab:
+    // the chat home surfaces the latest recording and would otherwise mount
+    // with an empty list on a cold start.
+    void recordingEngine.resume();
     const subscription = AppState.addEventListener('change', (status) => {
       const active = status === 'active';
       pnoteSession.setForeground(active);
@@ -56,9 +58,9 @@ export default function TabsLayout(): ReactElement {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: colors.brandPrimaryText,
+        tabBarActiveTintColor: colors.ink,
         tabBarInactiveTintColor: colors.inkMuted,
-        tabBarLabelStyle: { fontSize: 10.5, fontWeight: '500', marginTop: 1 },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '500', marginTop: 1 },
         tabBarItemStyle: { paddingTop: 5 },
         tabBarStyle: {
           backgroundColor: colors.backgroundPrimary,

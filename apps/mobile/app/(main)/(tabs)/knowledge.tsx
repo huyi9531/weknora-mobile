@@ -7,6 +7,7 @@ import {
   AppSpinner,
   AppText,
   BottomSheetTextInput,
+  Icon,
   IconButton,
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
@@ -153,38 +154,37 @@ export default function KnowledgeListScreen(): ReactElement {
 
   const renderItem = ({ item }: { item: WkKnowledgeBase }): ReactElement => (
     <AppPressable
-      className='rounded-2xl bg-paper px-16 py-14 active:opacity-75'
+      className='rounded-xl border border-line bg-wash px-16 py-14 active:opacity-75'
       onPress={() => router.push(`/knowledge/${item.id}`)}
       onLongPress={() => showActions(item)}>
-      <View className='flex-row items-baseline gap-8'>
-        <AppText className='flex-1 text-[16px] font-medium text-ink' numberOfLines={1}>
-          {item.is_pinned ? '[置顶] ' : ''}
+      <View className='flex-row items-center gap-8'>
+        {item.is_pinned ? <Icon name='pin' className='size-12 color-ink-faint' /> : null}
+        <AppText className='flex-1 text-[15px] font-medium text-ink' numberOfLines={1}>
           {item.name}
         </AppText>
-        <AppText className='text-[12px] text-ink-muted'>{item.knowledge_count ?? 0} 篇</AppText>
+        <AppText className='text-[11px] text-ink-muted'>{item.knowledge_count ?? 0} 篇</AppText>
       </View>
       {item.description ? (
         <AppText numberOfLines={2} className='mt-6 text-[13px] leading-[20px] text-ink-muted'>
           {item.description}
         </AppText>
       ) : null}
-      <View className='mt-8 flex-row items-center gap-6'>
-        <View className={`h-6 w-6 rounded-full ${item.is_processing ? 'bg-status-warning' : 'bg-status-success'}`} />
-        <AppText className={`text-[11px] ${item.is_processing ? 'text-status-warning-text' : 'text-ink-muted'}`}>
-          {item.is_processing ? '解析中' : '已解析'}
-        </AppText>
-      </View>
+      {item.is_processing ? (
+        <View className='mt-8 flex-row items-center gap-6'>
+          <View className='h-6 w-6 rounded-full bg-status-warning' />
+          <AppText className='text-[11px] text-status-warning-text'>解析中</AppText>
+        </View>
+      ) : null}
     </AppPressable>
   );
 
   return (
     <ScreenWrapper
-      safeAreaProps={{ edges: [], className: 'flex-1 bg-kb-canvas' }}
+      safeAreaProps={{ edges: [], className: 'flex-1 bg-background-primary' }}
       screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
-      <View className='flex-1 bg-kb-canvas'>
+      <View className='flex-1 bg-background-primary'>
         <AppHeader
           title='知识库'
-          className='bg-kb-canvas'
           accessoryRight={<IconButton
             iconName='plusInCircle'
             className='p-0'
@@ -198,14 +198,17 @@ export default function KnowledgeListScreen(): ReactElement {
             data={knowledgeBasesQuery.data ?? []}
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 10 }}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 24, gap: 10 }}
             refreshControl={
               <RefreshControl refreshing={knowledgeBasesQuery.isRefetching} onRefresh={knowledgeBasesQuery.refetch} />
             }
             ListEmptyComponent={
-              <View className='items-center gap-8 pt-40'>
+              <View className='items-center gap-14 pt-36'>
                 <AppText className='text-[15px] text-ink-muted'>还没有知识库</AppText>
-                <AppText className='text-[12px] text-ink-faint'>点右上角 + 创建</AppText>
+                <AppButton
+                  text='创建知识库'
+                  size='sm'
+                  onPress={openCreate} />
               </View>
             }
           />

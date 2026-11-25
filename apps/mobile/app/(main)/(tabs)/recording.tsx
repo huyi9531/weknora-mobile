@@ -59,10 +59,6 @@ export default function RecordingScreen(): ReactElement {
   const sawRecording = useRef(false);
 
   useEffect(() => {
-    void recordingEngine.resume();
-  }, []);
-
-  useEffect(() => {
     pnoteAudioCache.prune();
   }, [session.device?.address]);
 
@@ -451,8 +447,8 @@ export default function RecordingScreen(): ReactElement {
   return (
     <ScreenWrapper safeAreaProps={{ edges: [] }} screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
       <View className='flex-1'>
-        <View className='mt-safe flex-row items-center justify-between px-20 pb-6 pt-8'>
-          <AppText className='text-[13px] text-ink-muted'>{todayLabel}</AppText>
+        <View className='mt-safe flex-row items-center justify-between px-20 pb-2 pt-8'>
+          <AppText className='text-[20px] font-medium text-ink'>录音</AppText>
           <DeviceChip session={session} onPress={openDeviceSheet} />
         </View>
 
@@ -466,17 +462,21 @@ export default function RecordingScreen(): ReactElement {
             <AppText className='py-8 text-sm text-status-danger'>此版本不支持录音卡，请更新 App。</AppText>
           ) : null}
 
-          <View className='flex-row items-baseline justify-between pt-4 pb-[2px]'>
+          <AppText className='pt-8 text-[11px] text-ink-faint'>{todayLabel}</AppText>
+
+          <View className='flex-row items-baseline justify-between pb-[2px] pt-6'>
             <AppText className='text-[13px] font-medium text-ink'>最近录音</AppText>
             {localRecordings.length > 5 ? (
               <AppPressable className='px-4 py-4 active:opacity-60' onPress={() => router.push('/recordings')}>
-                <AppText className='text-[11.5px] text-brand-primary-text'>全部 ›</AppText>
+                <AppText className='text-[11px] text-brand-primary-text'>全部 ›</AppText>
               </AppPressable>
             ) : null}
           </View>
 
           {localRecordings.length === 0 && !cardSync ? (
-            <AppText className='py-8 text-sm text-ink-faint'>还没有录音</AppText>
+            <AppText className='py-8 text-[13px] leading-[20px] text-ink-faint'>
+              还没有录音。停止录音后会在这里自动同步。
+            </AppText>
           ) : null}
 
           {cardSync ? <PendingRecordingRow phase={cardSync.phase} progress={cardSync.progress} /> : null}
@@ -498,17 +498,11 @@ export default function RecordingScreen(): ReactElement {
           <RecordDock
             state={dockState}
             seconds={isRecording || isPaused ? session.recordingSeconds : 0}
-            disabled={!canRecord && !session.sleeping}
+            disabled={false}
             savingLabel={savingLabel}
-            startLabel={session.sleeping ? '连接录音卡' : '开始录音'}
-            caption={
-              session.sleeping
-                ? '录音卡已休眠，点按连接'
-                : canRecord
-                  ? '也可以按录音卡上的录音键'
-                  : '连接录音卡后可录音'
-            }
-            onStart={session.sleeping ? openDeviceSheet : startRecording}
+            startLabel={canRecord ? '开始录音' : '连接录音卡'}
+            caption={canRecord ? '也可以按录音卡上的录音键' : '连接后可录音，停止后自动同步'}
+            onStart={canRecord ? startRecording : openDeviceSheet}
             onPause={() => pnoteSession.pauseRecording()}
             onResume={() => pnoteSession.continueRecording()}
             onStop={() => void stopAndIngest()}

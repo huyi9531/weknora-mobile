@@ -1,4 +1,10 @@
 import { useSelector } from '@legendapp/state/react';
+import {
+  formatDuration,
+  formatRelativeDate,
+  recordingTitle,
+  useRecordings,
+} from '@open-webui-react-native/mobile/shared/features/recordings';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
 import {
   AppBottomSheet,
@@ -39,6 +45,7 @@ export default function CreateChatScreen(): ReactElement {
   });
 
   const knowledgeBases = knowledgeBasesQuery.data ?? [];
+  const recentRecording = useRecordings()[0];
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', (event) => setKeyboardHeight(event.endCoordinates.height));
@@ -117,9 +124,9 @@ export default function CreateChatScreen(): ReactElement {
                 <AppPressable
                   accessibilityLabel='我的'
                   hitSlop={8}
-                  className='h-[28px] w-[28px] items-center justify-center rounded-full bg-ink active:opacity-70'
+                  className='h-[30px] w-[30px] items-center justify-center rounded-full border border-line bg-wash active:opacity-70'
                   onPress={() => router.push(navigationConfig.main.settings)}>
-                  <AppText className='text-[12px] font-medium text-white'>{avatarLetter}</AppText>
+                  <AppText className='text-[12px] font-medium text-ink'>{avatarLetter}</AppText>
                 </AppPressable>
               </View>
             }
@@ -130,35 +137,54 @@ export default function CreateChatScreen(): ReactElement {
           so the bottom safe-area inset must be added back; the tab bar that normally covers it is hidden while
           typing. Keyboard closed: the tab bar already owns the bottom inset, so keep 0. */}
       <View className='flex-1 px-16' style={{ paddingBottom: keyboardHeight > 0 ? keyboardHeight + insets.bottom : 0 }}>
-        <View className='flex-1'>
-          <View className='pt-24'>
+        <View className='flex-1 justify-center pb-24'>
+          <View>
             <AppText className='font-medium text-ink' style={{ fontSize: 26, lineHeight: 35, letterSpacing: 0.2 }}>
               问一句
             </AppText>
-            <AppText className='pt-[2px] text-[13.5px] leading-[22px] text-ink-muted'>
+            <AppText className='pt-6 text-[13px] leading-[21px] text-ink-muted'>
               它会翻你存过的录音和文档，答完告诉你出处。
             </AppText>
-            <AppText className='pb-[2px] pt-24 text-[11px] text-ink-faint'>试试这样问</AppText>
-            {['这个知识库里有什么？', '帮我总结最近的文档', '用三句话解释一个概念'].map((suggestion, index) => (
-              <AppPressable
-                key={suggestion}
-                className={`flex-row items-center gap-10 py-12 active:opacity-60 ${
-                  index > 0 ? 'border-t border-line' : ''
-                }`}
-                onPress={() => setInput(suggestion)}>
-                <Icon name='search' className='size-16 color-ink-faint' />
-                <AppText className='flex-1 text-[14px] text-ink' numberOfLines={1}>
-                  {suggestion}
-                </AppText>
-                <Icon name='chevronRight' className='size-14 color-ink-faint-2' />
-              </AppPressable>
-            ))}
+            <AppText className='pb-8 pt-24 text-[11px] text-ink-faint'>试试这样问</AppText>
+            <View className='overflow-hidden rounded-xl bg-wash px-14'>
+              {['这个知识库里有什么？', '帮我总结最近的文档', '用三句话解释一个概念'].map((suggestion, index) => (
+                <AppPressable
+                  key={suggestion}
+                  className={`flex-row items-center gap-8 py-14 active:opacity-60 ${
+                    index > 0 ? 'border-t border-line' : ''
+                  }`}
+                  onPress={() => setInput(suggestion)}>
+                  <AppText className='flex-1 text-[15px] text-ink' numberOfLines={1}>
+                    {suggestion}
+                  </AppText>
+                  <Icon name='chevronRight' className='size-14 color-ink-faint-2' />
+                </AppPressable>
+              ))}
+            </View>
           </View>
+
+          {recentRecording ? (
+            <AppPressable
+              testID='chat-recent-recording'
+              className='mt-24 flex-row items-center gap-12 rounded-xl bg-wash px-14 py-12 active:opacity-70'
+              onPress={() => router.push({ pathname: '/recordings/[id]', params: { id: recentRecording.id } })}>
+              <View className='flex-1 gap-2'>
+                <AppText className='text-[11px] text-ink-faint'>继续上次</AppText>
+                <AppText className='text-[15px] text-ink' numberOfLines={1}>
+                  {recordingTitle(recentRecording.title)}
+                </AppText>
+                <AppText className='text-[11px] text-ink-muted' numberOfLines={1}>
+                  {formatRelativeDate(recentRecording.createdAt)} · {formatDuration(recentRecording.durationSeconds)}
+                </AppText>
+              </View>
+              <Icon name='chevronRight' className='size-16 color-ink-faint-2' />
+            </AppPressable>
+          ) : null}
         </View>
 
-        {error ? <AppText className='text-sm text-red-500 pb-8'>{error}</AppText> : null}
+        {error ? <AppText className='pb-8 text-[13px] text-status-danger'>{error}</AppText> : null}
 
-        <View className='-mx-16 flex-row items-end gap-8 border-t border-line px-16 py-8'>
+        <View className='-mx-16 flex-row items-end gap-10 px-16 pb-10 pt-8'>
           <View className='flex-1'>
             <AppTextInput
               value={input}
@@ -172,8 +198,8 @@ export default function CreateChatScreen(): ReactElement {
           </View>
           <AppPressable
             accessibilityLabel='发送'
-            className={`mb-[2px] h-[36px] w-[36px] items-center justify-center rounded-full ${
-              input.trim() ? 'bg-ink active:opacity-70' : 'bg-[#D9D5CD]'
+            className={`mb-[1px] h-[40px] w-[40px] items-center justify-center rounded-full ${
+              input.trim() ? 'bg-ink active:opacity-70' : 'bg-line'
             }`}
             disabled={!input.trim() || isCreating}
             onPress={() => void handleSend()}>
@@ -181,7 +207,7 @@ export default function CreateChatScreen(): ReactElement {
               name='arrowUp'
               width={17}
               height={17}
-              color={input.trim() ? '#FFFFFF' : '#8A867E'} />
+              color={input.trim() ? '#FFFFFF' : '#B4B0A8'} />
           </AppPressable>
         </View>
       </View>
@@ -200,7 +226,7 @@ export default function CreateChatScreen(): ReactElement {
               onPress={() => setSelectedKbIds([])}>
               <View>
                 <AppText className='text-[14px] text-ink'>全部知识库</AppText>
-                <AppText className='text-[10.5px] text-ink-muted'>不限制范围，由 Agent 决定检索哪些库</AppText>
+                <AppText className='text-[11px] text-ink-muted'>不限制范围，由 Agent 决定检索哪些库</AppText>
               </View>
               <AppText className='text-[12px] text-ink'>{selectedKbIds.length === 0 ? '✓' : ''}</AppText>
             </AppPressable>
@@ -220,7 +246,7 @@ export default function CreateChatScreen(): ReactElement {
                   <View className='flex-1'>
                     <AppText className='text-[14px] text-ink'>{knowledgeBase.name}</AppText>
                     {knowledgeBase.description ? (
-                      <AppText numberOfLines={1} className='text-[10.5px] text-ink-muted'>
+                      <AppText numberOfLines={1} className='text-[11px] text-ink-muted'>
                         {knowledgeBase.description}
                       </AppText>
                     ) : null}
