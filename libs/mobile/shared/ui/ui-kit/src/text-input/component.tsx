@@ -6,6 +6,7 @@ import { cn, colors } from '@open-webui-react-native/mobile/shared/ui/styles';
 export type AppInputProps = {
   label?: string;
   accessoryLeft?: ReactElement;
+  accessoryRight?: ReactElement;
   accessoryBottom?: ReactElement;
   accessoryTop?: ReactElement;
   maxHeight?: number;
@@ -24,6 +25,7 @@ export const AppTextInput = ({
   onBlur,
   label,
   accessoryLeft,
+  accessoryRight,
   accessoryBottom,
   accessoryTop,
   maxHeight = 0,
@@ -49,6 +51,7 @@ export const AppTextInput = ({
           hitSlop={typeof hitSlop === 'number' ? hitSlop : { top: 12, bottom: 12, ...hitSlop }}
           {...inputProps}
         />
+        {accessoryRight}
       </View>
       {accessoryBottom}
     </View>
@@ -66,6 +69,7 @@ export const BottomSheetTextInput = ({
   onBlur,
   label,
   accessoryLeft,
+  accessoryRight,
   accessoryBottom,
   accessoryTop,
   maxHeight = 0,
@@ -91,6 +95,7 @@ export const BottomSheetTextInput = ({
           hitSlop={typeof hitSlop === 'number' ? hitSlop : { top: 12, bottom: 12, ...hitSlop }}
           {...inputProps}
         />
+        {accessoryRight}
       </View>
       {accessoryBottom}
     </View>

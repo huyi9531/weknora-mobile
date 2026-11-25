@@ -65,9 +65,9 @@ export function RecordDock({
             className={`flex-row items-center gap-10 rounded-full bg-[#16181B] pl-16 pr-8 py-8 active:opacity-80 ${disabled ? 'opacity-55' : ''}`}
             disabled={disabled}
             onPress={onStart}>
-            <View className='h-6 w-6 rounded-full bg-[#FF5A46]' />
+            <View className={`h-6 w-6 rounded-full ${disabled ? 'bg-[#8A9096]' : 'bg-[#FF5A46]'}`} />
             <AppText className='flex-1 text-[15px] font-medium text-white'>{startLabel}</AppText>
-            <View className='h-48 w-48 items-center justify-center rounded-full bg-white'>
+            <View className='h-44 w-44 items-center justify-center rounded-full bg-white'>
               <Icon
                 name='microphone'
                 width={22}
