@@ -73,3 +73,8 @@
 - 2026-11-23 传输超时改为「60 秒无进度」看门狗（每来一次 progress 续期），替掉原 180 秒总时长上限 — 原来超过约 30 分钟的录音必然被判超时（P0 允许 2 小时）— 代价是极端慢速但持续有进度的传输不会被中断。
 - 2026-11-23 找新文件从「20×250ms polling」改为 `waitForCardFile`（订阅文件列表 + 2 秒兜底刷新、预算 30 秒）— 卡写文件慢时旧逻辑 5 秒后 toast 放弃且不再自动重试 — 代价是失败前用户要多等 30 秒（期间有占位行提示）。
 - 2026-11-23 问答 Tab「首次输入框被键盘挡住一点」：根因是 RN 0.86 Android 上报的 keyboardDidShow 高度 = imeInset − systemBars.bottom（ReactRootView.checkForKeyboardEvents），Tab 页 ScreenWrapper 用的是 `edges: []`（底 insets 归 Tab 栏），键盘弹出时 Tab 栏被 tabBarHideOnKeyboard 隐藏，没人补这 52px（本机 16dp）→ 输入框底部埋进键盘；聊天详情页 `edges:['bottom']` 自带这 52px 所以正常。修法是键盘可见时 padding = keyboardHeight + insets.bottom，收起仍为 0 — 代价是换用 3 键导航的设备键盘态会按 48dp 抬起（这是正确行为），已真机（ONKNUKDUIZZXCQ8L）截图 + uiautomator 复核：EditText 上移 52px，落在 IME 顶 1654px 之上。
+- 2026-11-25 UI 统一 v1：只统一三个入口 Tab + 登录页的视觉语言、顺手修三处摩擦，不动三 Tab 结构与录音详情 — 同类大改版（Sonos 2024 / Nike Run Club 2016 / Snapchat 2018）都因重排结构、删功能翻车；录音详情已是全 App 最好的一屏 — 代价：知识库长按仍用系统 Alert，未改成 bottom sheet，留待下一轮。
+- 2026-11-25 底部 Tab 选中色由品牌蓝改墨黑，品牌蓝只留 logo 与文字链接 — 动作色统一（发送/登录/录音条都是墨黑），纸感成立 — 代价：底部栏的品牌露出减少。
+- 2026-11-25 录音 Tab 的主 CTA 在未连接时不再 disabled，改为「连接录音卡」直接打开设备 Sheet — 原实现把最大的按钮置灰，页面上没有任何可点的主入口 — 代价：`RecordDock` 的 `disabled` 参数暂时恒为 false。
+- 2026-11-25 本机发现录音 Tab 本地列表为空，用旧代码（stash 这两个文件）重新打包对比，旧版同样为空 — 与本次 UI 改动无因果关系，属既有数据/作用域问题（重新登录后 `legacy-adopted` 已标记、旧行 ownerKey 与当前 scope 不匹配时不再被认领）— 待单独排查；证据截图 `/d/Cache/guohe-ui-v1-screens/bisect-old-recording.png`。
+- 2026-11-25 登录页键盘弹起时「还没有账号？注册」会被压住一半（有错误提示时分外明显），选择不修 — 新用户看注册时键盘未弹起，已输密码再点注册是低频路径；加 Keyboard 监听 + scrollToEnd 的复杂度不值得 — 代价：这一条验收未达成。
