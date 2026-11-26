@@ -137,6 +137,75 @@ export function parseConnection(event: PNoteEvent): PNoteConnection | null {
   };
 }
 
+/**
+ * The card this install is bound to. `sn` is null for records written before
+ * binding existed; those are back-filled on the next connection instead of
+ * being rejected, so an upgrade never strands an existing card.
+ */
+export type PNoteBoundDevice = {
+  name: string;
+  address: string;
+  sn: string | null;
+  /** Server-side owner, cached so offline admission checks can still decide. */
+  ownerUserId?: string;
+  boundAt?: string;
+};
+
+export type PNoteBindingVerdict = 'ok' | 'mismatch' | 'unverified';
+
+const normalizeMac = (value: string | undefined): string => (value ?? '').trim().toUpperCase();
+
+/** Tolerant parser: malformed records or the firmware's literal "null" address mean "not bound". */
+export function parseBoundDevice(raw: string | undefined): PNoteBoundDevice | null {
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    const record = asRecord(JSON.parse(raw));
+    const address = asMeaningfulString(record?.address);
+
+    if (!address) {
+      return null;
+    }
+
+    const ownerUserId = asMeaningfulString(record?.ownerUserId);
+    const boundAt = asMeaningfulString(record?.boundAt);
+
+    return {
+      name: asMeaningfulString(record?.name) ?? '录音卡',
+      address,
+      sn: asMeaningfulString(record?.sn) ?? null,
+      ownerUserId,
+      boundAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function isBoundCard(bound: PNoteBoundDevice | null, device: Pick<PNoteDevice, 'address'>): boolean {
+  if (!bound) {
+    return false;
+  }
+
+  const boundAddress = normalizeMac(bound.address);
+
+  return boundAddress.length > 0 && boundAddress === normalizeMac(device.address);
+}
+
+/** "unverified" means we have nothing to compare against and must not block the card. */
+export function verifyCardSn(bound: PNoteBoundDevice, sn: string | null): PNoteBindingVerdict {
+  const expected = bound.sn?.trim();
+  const actual = sn?.trim();
+
+  if (!expected || !actual) {
+    return 'unverified';
+  }
+
+  return expected === actual ? 'ok' : 'mismatch';
+}
+
 export function parseFileList(event: PNoteEvent): Array<PNoteFile> | null {
   if (event.cmd !== '4' || !Array.isArray(event.data)) {
     return null;

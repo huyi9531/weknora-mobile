@@ -6,8 +6,10 @@ import {
   formatFileSize,
   formatGain,
   isAsrConfigured,
+  isBoundCard,
   parseAudioCache,
   parseBattery,
+  parseBoundDevice,
   parseCapacity,
   parseConnection,
   parseDeleteResult,
@@ -25,6 +27,7 @@ import {
   parseTransferState,
   pruneAudioCache,
   upsertAudioCache,
+  verifyCardSn,
   type PNoteAudioCacheEntry,
 } from './pure';
 
@@ -191,5 +194,54 @@ describe('display helpers', () => {
     expect(isAsrConfigured({ enabled: true, model_id: '' })).toBe(false);
     expect(isAsrConfigured({ enabled: false, model_id: 'asr-1' })).toBe(false);
     expect(isAsrConfigured()).toBe(false);
+  });
+});
+
+describe('card binding', () => {
+  const bound = { name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' };
+
+  it('parses a stored binding', () => {
+    expect(parseBoundDevice(JSON.stringify(bound))).toEqual(bound);
+  });
+
+  it('keeps old records without sn as unverified', () => {
+    expect(parseBoundDevice(JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01' }))).toEqual({
+      name: 'CB08',
+      address: 'D1:A1:D6:00:00:01',
+      sn: null,
+    });
+  });
+
+  it('falls back to a generic name when the firmware sends none', () => {
+    expect(parseBoundDevice(JSON.stringify({ address: 'D1:A1:D6:00:00:01' }))).toEqual({
+      name: '录音卡',
+      address: 'D1:A1:D6:00:00:01',
+      sn: null,
+    });
+  });
+
+  it('rejects unusable records', () => {
+    expect(parseBoundDevice(undefined)).toBeNull();
+    expect(parseBoundDevice('')).toBeNull();
+    expect(parseBoundDevice('{oops')).toBeNull();
+    expect(parseBoundDevice(JSON.stringify({ name: 'CB08', address: 'null' }))).toBeNull();
+    expect(parseBoundDevice(JSON.stringify({ name: 'CB08' }))).toBeNull();
+  });
+
+  it('matches only the bound address regardless of case', () => {
+    expect(isBoundCard(bound, { address: 'D1:A1:D6:00:00:01' })).toBe(true);
+    expect(isBoundCard(bound, { address: 'd1:a1:d6:00:00:01' })).toBe(true);
+    expect(isBoundCard(bound, { address: ' D1:A1:D6:00:00:01 ' })).toBe(true);
+    expect(isBoundCard(bound, { address: 'D1:A1:D6:00:00:02' })).toBe(false);
+    expect(isBoundCard(null, { address: 'D1:A1:D6:00:00:01' })).toBe(false);
+  });
+
+  it('classifies SN verification', () => {
+    expect(verifyCardSn(bound, 'SN1')).toBe('ok');
+    expect(verifyCardSn(bound, ' SN1 ')).toBe('ok');
+    expect(verifyCardSn(bound, 'SN2')).toBe('mismatch');
+    expect(verifyCardSn(bound, null)).toBe('unverified');
+    expect(verifyCardSn(bound, '')).toBe('unverified');
+    expect(verifyCardSn({ ...bound, sn: null }, 'SN9')).toBe('unverified');
   });
 });
