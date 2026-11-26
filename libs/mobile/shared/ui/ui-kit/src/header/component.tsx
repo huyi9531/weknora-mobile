@@ -35,10 +35,7 @@ export function AppHeader({
   if (variant === 'large') {
     return (
       <View
-        className={cn(
-          'mt-safe android:mt-safe-offset-8 min-h-[34px] bg-background-primary px-content-offset pt-14',
-          className,
-        )}
+        className={cn('mt-safe android:mt-safe-offset-8 min-h-[34px] bg-background-primary px-20 pt-14', className)}
         {...restProps}>
         <View className='flex-row items-center gap-10'>
           {typeof title === 'string' ? (

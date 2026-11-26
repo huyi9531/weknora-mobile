@@ -137,7 +137,7 @@ export default function CreateChatScreen(): ReactElement {
       {/* RN Android reports keyboard height as imeInset - systemBarInset (ReactRootView.checkForKeyboardEvents),
           so the bottom safe-area inset must be added back; the tab bar that normally covers it is hidden while
           typing. Keyboard closed: the tab bar already owns the bottom inset, so keep 0. */}
-      <View className='flex-1 px-16' style={{ paddingBottom: keyboardHeight > 0 ? keyboardHeight + insets.bottom : 0 }}>
+      <View className='flex-1 px-20' style={{ paddingBottom: keyboardHeight > 0 ? keyboardHeight + insets.bottom : 0 }}>
         <View className='flex-1 justify-center pb-24'>
           <View>
             <AppText className='font-medium text-ink' style={{ fontSize: 20, lineHeight: 28, letterSpacing: -0.2 }}>
@@ -185,7 +185,7 @@ export default function CreateChatScreen(): ReactElement {
 
         {error ? <AppText className='pb-8 text-[13px] text-status-danger'>{error}</AppText> : null}
 
-        <View className='-mx-16 flex-row items-end gap-10 px-16 pb-10 pt-8'>
+        <View className='-mx-20 flex-row items-end gap-10 px-20 pb-10 pt-8'>
           <View className='flex-1'>
             <AppTextInput
               value={input}
