@@ -110,13 +110,14 @@ export default function CreateChatScreen(): ReactElement {
         noOutsideSpacing: true,
         header: (
           <AppHeader
-            title='新会话'
-            accessoryLeft={<IconButton
-              iconName='history'
-              className='p-0'
-              onPress={() => router.push('/chat/list')} />}
+            variant='large'
+            title='问答'
             accessoryRight={
-              <View className='flex-row items-center gap-8'>
+              <View className='flex-row items-center gap-4'>
+                <IconButton
+                  iconName='history'
+                  className='p-0'
+                  onPress={() => router.push('/chat/list')} />
                 <IconButton
                   iconName='database'
                   className='p-0'
@@ -139,22 +140,22 @@ export default function CreateChatScreen(): ReactElement {
       <View className='flex-1 px-16' style={{ paddingBottom: keyboardHeight > 0 ? keyboardHeight + insets.bottom : 0 }}>
         <View className='flex-1 justify-center pb-24'>
           <View>
-            <AppText className='font-medium text-ink' style={{ fontSize: 26, lineHeight: 35, letterSpacing: 0.2 }}>
+            <AppText className='font-medium text-ink' style={{ fontSize: 20, lineHeight: 28, letterSpacing: -0.2 }}>
               问一句
             </AppText>
-            <AppText className='pt-6 text-[13px] leading-[21px] text-ink-muted'>
+            <AppText className='pt-6 text-[12.5px] leading-[20px] text-ink-muted'>
               它会翻你存过的录音和文档，答完告诉你出处。
             </AppText>
-            <AppText className='pb-8 pt-24 text-[11px] text-ink-faint'>试试这样问</AppText>
+            <AppText className='pb-8 pt-24 text-[12px] text-ink-muted'>试试这样问</AppText>
             <View className='overflow-hidden rounded-xl bg-wash px-14'>
               {['这个知识库里有什么？', '帮我总结最近的文档', '用三句话解释一个概念'].map((suggestion, index) => (
                 <AppPressable
                   key={suggestion}
-                  className={`flex-row items-center gap-8 py-14 active:opacity-60 ${
+                  className={`flex-row items-center gap-8 py-12 active:opacity-60 ${
                     index > 0 ? 'border-t border-line' : ''
                   }`}
                   onPress={() => setInput(suggestion)}>
-                  <AppText className='flex-1 text-[15px] text-ink' numberOfLines={1}>
+                  <AppText className='flex-1 text-[14.5px] text-ink' numberOfLines={1}>
                     {suggestion}
                   </AppText>
                   <Icon name='chevronRight' className='size-14 color-ink-faint-2' />
@@ -170,10 +171,10 @@ export default function CreateChatScreen(): ReactElement {
               onPress={() => router.push({ pathname: '/recordings/[id]', params: { id: recentRecording.id } })}>
               <View className='flex-1 gap-2'>
                 <AppText className='text-[11px] text-ink-faint'>继续上次</AppText>
-                <AppText className='text-[15px] text-ink' numberOfLines={1}>
+                <AppText className='text-[14.5px] text-ink' numberOfLines={1}>
                   {recordingTitle(recentRecording.title)}
                 </AppText>
-                <AppText className='text-[11px] text-ink-muted' numberOfLines={1}>
+                <AppText className='text-[11.5px] text-ink-muted' numberOfLines={1}>
                   {formatRelativeDate(recentRecording.createdAt)} · {formatDuration(recentRecording.durationSeconds)}
                 </AppText>
               </View>

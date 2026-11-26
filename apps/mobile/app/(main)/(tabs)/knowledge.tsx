@@ -154,25 +154,26 @@ export default function KnowledgeListScreen(): ReactElement {
 
   const renderItem = ({ item }: { item: WkKnowledgeBase }): ReactElement => (
     <AppPressable
-      className='rounded-xl border border-line bg-wash px-16 py-14 active:opacity-75'
+      className='rounded-[14px] bg-wash px-14 py-14 active:opacity-75'
       onPress={() => router.push(`/knowledge/${item.id}`)}
       onLongPress={() => showActions(item)}>
       <View className='flex-row items-center gap-8'>
         {item.is_pinned ? <Icon name='pin' className='size-12 color-ink-faint' /> : null}
-        <AppText className='flex-1 text-[15px] font-medium text-ink' numberOfLines={1}>
+        <AppText className='flex-1 text-[14.5px] font-medium leading-[20px] text-ink' numberOfLines={1}>
           {item.name}
         </AppText>
-        <AppText className='text-[11px] text-ink-muted'>{item.knowledge_count ?? 0} 篇</AppText>
+        <AppText className='text-[11.5px] text-ink-muted'>{item.knowledge_count ?? 0} 篇</AppText>
       </View>
       {item.description ? (
-        <AppText numberOfLines={2} className='mt-6 text-[13px] leading-[20px] text-ink-muted'>
+        <AppText numberOfLines={2} className='mt-4 text-[12.5px] leading-[19px] text-ink-body'>
           {item.description}
         </AppText>
       ) : null}
       {item.is_processing ? (
-        <View className='mt-8 flex-row items-center gap-6'>
-          <View className='h-6 w-6 rounded-full bg-status-warning' />
-          <AppText className='text-[11px] text-status-warning-text'>解析中</AppText>
+        <View className='mt-8 flex-row items-center'>
+          <AppText className='rounded-[5px] bg-[#EAF5EE] px-6 py-2 text-[10px] text-status-success-text'>
+            解析中
+          </AppText>
         </View>
       ) : null}
     </AppPressable>
@@ -184,6 +185,7 @@ export default function KnowledgeListScreen(): ReactElement {
       screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
       <View className='flex-1 bg-background-primary'>
         <AppHeader
+          variant='large'
           title='知识库'
           accessoryRight={<IconButton
             iconName='plusInCircle'

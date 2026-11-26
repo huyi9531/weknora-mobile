@@ -24,7 +24,13 @@ import {
   type RecordDockState,
 } from '@open-webui-react-native/mobile/shared/features/recordings';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
-import { AppBottomSheet, AppPressable, AppText, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
+import {
+  AppBottomSheet,
+  AppHeader,
+  AppPressable,
+  AppText,
+  View,
+} from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { getAccessToken, getBaseUrl } from '@open-webui-react-native/shared/data-access/weknora';
 import { ToastService } from '@open-webui-react-native/shared/utils/toast-service';
 import { router, useFocusEffect } from 'expo-router';
@@ -447,10 +453,11 @@ export default function RecordingScreen(): ReactElement {
   return (
     <ScreenWrapper safeAreaProps={{ edges: [] }} screenProps={{ scrollDisabled: true, noOutsideSpacing: true }}>
       <View className='flex-1'>
-        <View className='mt-safe flex-row items-center justify-between px-20 pb-2 pt-8'>
-          <AppText className='text-[20px] font-medium text-ink'>录音</AppText>
-          <DeviceChip session={session} onPress={openDeviceSheet} />
-        </View>
+        <AppHeader
+          variant='large'
+          title='录音'
+          accessoryRight={<DeviceChip session={session} onPress={openDeviceSheet} />}
+        />
 
         <ScrollView
           style={{ flex: 1 }}
@@ -462,10 +469,10 @@ export default function RecordingScreen(): ReactElement {
             <AppText className='py-8 text-sm text-status-danger'>此版本不支持录音卡，请更新 App。</AppText>
           ) : null}
 
-          <AppText className='pt-8 text-[11px] text-ink-faint'>{todayLabel}</AppText>
+          <AppText className='pt-14 text-[12px] leading-[18px] text-ink-muted'>{todayLabel}</AppText>
 
-          <View className='flex-row items-baseline justify-between pb-[2px] pt-6'>
-            <AppText className='text-[13px] font-medium text-ink'>最近录音</AppText>
+          <View className='flex-row items-baseline justify-between pb-4 pt-20'>
+            <AppText className='text-[12px] leading-[18px] text-ink-muted'>最近录音</AppText>
             {localRecordings.length > 5 ? (
               <AppPressable className='px-4 py-4 active:opacity-60' onPress={() => router.push('/recordings')}>
                 <AppText className='text-[11px] text-brand-primary-text'>全部 ›</AppText>

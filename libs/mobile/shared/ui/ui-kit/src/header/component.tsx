@@ -10,6 +10,10 @@ export interface AppHeaderProps extends ViewProps {
   accessoryLeft?: ReactElement;
   onGoBack?: () => void;
   titleClassName?: string;
+  // Root tabs use the large variant: 26px title aligned left, actions on the
+  // right. Pushed screens keep the default centered 15px title so the back
+  // affordance stays where users expect it.
+  variant?: 'default' | 'large';
 }
 
 export function AppHeader({
@@ -19,6 +23,7 @@ export function AppHeader({
   className,
   onGoBack,
   titleClassName,
+  variant = 'default',
   ...restProps
 }: AppHeaderProps): ReactElement {
   const renderDefaultBackButton = (): ReactElement =>
@@ -26,6 +31,33 @@ export function AppHeader({
       iconName='strokeLeft'
       className='p-0'
       onPress={onGoBack} /> : <View />;
+
+  if (variant === 'large') {
+    return (
+      <View
+        className={cn(
+          'mt-safe android:mt-safe-offset-8 min-h-[34px] bg-background-primary px-content-offset pt-14',
+          className,
+        )}
+        {...restProps}>
+        <View className='flex-row items-center gap-10'>
+          {typeof title === 'string' ? (
+            <AppText
+              className={cn(
+                'flex-1 text-[26px] font-semibold leading-[34px] tracking-[-0.3px] text-ink',
+                titleClassName,
+              )}
+              numberOfLines={1}>
+              {title}
+            </AppText>
+          ) : (
+            title
+          )}
+          {accessoryRight ? <View className='flex-row items-center gap-4'>{accessoryRight}</View> : null}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View

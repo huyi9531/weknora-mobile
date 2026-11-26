@@ -48,10 +48,10 @@ export function RecentRecordingRow({
       onPress={onPress}
       onLongPress={onDelete}>
       <View className='flex-1 gap-4'>
-        <AppText className='text-[15px] text-ink' numberOfLines={1}>
+        <AppText className='text-[14.5px] leading-[20px] text-ink' numberOfLines={1}>
           {recordingTitle(recording.title)}
         </AppText>
-        <AppText className='text-xs text-ink-muted' numberOfLines={1}>
+        <AppText className='text-[11.5px] leading-[17px] text-ink-muted' numberOfLines={1}>
           {meta}
         </AppText>
       </View>
