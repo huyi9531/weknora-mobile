@@ -1,7 +1,11 @@
+export type PNoteCardState = 'mine' | 'other' | 'unbound' | 'unknown';
+
 export type PNoteDevice = {
   name: string;
   address: string;
   productType?: string;
+  /** Server-side ownership; 'unknown' means the lookup has not answered yet. */
+  cardState?: PNoteCardState;
 };
 
 export type PNoteConnection = {
