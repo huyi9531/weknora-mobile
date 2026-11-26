@@ -529,6 +529,7 @@ export default function RecordingScreen(): ReactElement {
               onScan={scanDevice}
               onConnect={(device) => pnoteSession.connect(device)}
               onDisconnect={() => pnoteSession.disconnect()}
+              onForgetDevice={() => pnoteSession.forgetDevice()}
               onRefresh={() => pnoteSession.refreshFiles()}
               onSetGain={(gain) => pnoteSession.setGain(gain)}
               onSync={(file) => void syncPendingFile(file)}

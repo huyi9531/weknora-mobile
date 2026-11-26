@@ -4,7 +4,7 @@ import { AppButton, AppPressable, AppSpinner, AppText, View } from '@open-webui-
 import { uploadDocumentFile } from '@open-webui-react-native/shared/data-access/weknora';
 
 import { pnoteAudioCache } from './audio-cache';
-import { documentNameForCard, formatDuration, formatFileSize, type PNoteFile } from './pure';
+import { documentNameForCard, formatDuration, formatFileSize, isBoundCard, type PNoteFile } from './pure';
 import { pnoteSession, usePNoteSession } from './session';
 
 type FileStatus = {
@@ -302,18 +302,24 @@ export function PNoteImportContent({
       {(phase === 'idle' || phase === 'error') && devices.length > 0 ? (
         <View className='gap-6'>
           <AppText className='text-xs text-text-secondary'>发现的设备</AppText>
-          {devices.map((device) => (
-            <AppPressable
-              key={device.address}
-              className='flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary active:opacity-70'
-              onPress={() => connect(device)}>
-              <View>
-                <AppText className='text-sm font-medium'>{device.name}</AppText>
-                <AppText className='text-xs text-text-secondary'>{device.address}</AppText>
-              </View>
-              <AppText className='text-sm text-brand-primary'>连接</AppText>
-            </AppPressable>
-          ))}
+          {devices.map((device) => {
+            const foreign = session.boundDevice !== null && !isBoundCard(session.boundDevice, device);
+
+            return (
+              <AppPressable
+                key={device.address}
+                className={`flex-row items-center justify-between px-12 py-10 rounded-xl bg-background-secondary ${
+                  foreign ? 'opacity-50' : 'active:opacity-70'
+                }`}
+                onPress={() => connect(device)}>
+                <View>
+                  <AppText className='text-sm font-medium'>{device.name}</AppText>
+                  <AppText className='text-xs text-text-secondary'>{device.address}</AppText>
+                </View>
+                <AppText className='text-sm text-brand-primary'>{foreign ? '未绑定' : '连接'}</AppText>
+              </AppPressable>
+            );
+          })}
         </View>
       ) : null}
 

@@ -1,5 +1,5 @@
 import { ReactElement } from 'react';
-import { ScrollView } from 'react-native';
+import { Alert, ScrollView } from 'react-native';
 import {
   AppButton,
   AppPressable,
@@ -10,7 +10,7 @@ import {
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { PNoteAudioPlayer } from './audio-player';
-import { formatDuration, formatFileSize, type PNoteDevice, type PNoteFile, type PNoteGain } from './pure';
+import { formatDuration, formatFileSize, isBoundCard, type PNoteDevice, type PNoteFile, type PNoteGain } from './pure';
 import type { PNoteAudioCacheEntry } from './audio-cache';
 import type { PNoteSessionState } from './session';
 
@@ -36,6 +36,7 @@ export interface DeviceSheetProps {
   onScan: () => void;
   onConnect: (device: PNoteDevice) => void;
   onDisconnect: () => void;
+  onForgetDevice: () => void;
   onRefresh: () => void;
   onSetGain: (gain: PNoteGain) => void;
   onSync: (file: PNoteFile) => void;
@@ -99,6 +100,30 @@ const deviceBatterySuffix = (session: PNoteSessionState, battery: string): strin
   return ` · ${battery}`;
 };
 
+/** Shows which card this account is bound to, without leaking the full serial. */
+const bindLabel = (session: PNoteSessionState): string => {
+  const sn = session.boundDevice?.sn;
+
+  if (!sn) {
+    return '尚未核验录音卡身份';
+  }
+
+  return `已绑定 · SN ${sn.length > 6 ? `…${sn.slice(-6)}` : sn}`;
+};
+
+const confirmForgetCard = (onForgetDevice: () => void): void => {
+  Alert.alert('更换录音卡', '解绑后可以绑定另一张卡；当前卡上的录音不会被删除。', [
+    { text: '取消', style: 'cancel' },
+    { text: '解除绑定', style: 'destructive', onPress: onForgetDevice },
+  ]);
+};
+
+const showForeignCardAlert = (): void => {
+  Alert.alert('这不是你绑定的录音卡', '要换卡请先选择「更换录音卡」解除绑定，再扫描并点选你的卡。', [
+    { text: '知道了' },
+  ]);
+};
+
 export function DeviceChip({ session, onPress }: DeviceChipProps): ReactElement {
   const battery = formatBattery(session.battery);
   const lowBattery = session.battery !== null && session.battery <= 20;
@@ -159,6 +184,7 @@ export function DeviceSheet({
   onScan,
   onConnect,
   onDisconnect,
+  onForgetDevice,
   onRefresh,
   onSetGain,
   onSync,
@@ -189,6 +215,7 @@ export function DeviceSheet({
               <View className='gap-2'>
                 <AppText className='text-sm font-medium'>{session.device.name}</AppText>
                 <AppText className='text-xs text-ink-muted'>{phaseLabel(session)}</AppText>
+                <AppText className='text-xs text-ink-muted'>{bindLabel(session)}</AppText>
               </View>
               <View className='flex-row items-center gap-8'>
                 {session.battery !== null ? (
@@ -212,6 +239,11 @@ export function DeviceSheet({
                 />
               </View>
             </View>
+            <AppPressable
+              className='self-start py-2 active:opacity-60'
+              onPress={() => confirmForgetCard(onForgetDevice)}>
+              <AppText className='text-xs text-brand-primary-text'>更换录音卡</AppText>
+            </AppPressable>
           </View>
         ) : session.phase === 'scanning' ? (
           <View className='items-center gap-8 py-8'>
@@ -242,19 +274,32 @@ export function DeviceSheet({
             </AppPressable>
             {session.devices.length > 0 ? (
               <View className='gap-6'>
-                {session.devices.map((device) => (
-                  <AppPressable
-                    key={device.address}
-                    className='flex-row items-center justify-between rounded-xl bg-wash px-12 py-10 active:opacity-60'
-                    onPress={() => onConnect(device)}>
-                    <View className='gap-2'>
-                      <AppText className='text-sm font-medium'>{device.name}</AppText>
-                      <AppText className='text-xs text-ink-muted'>{device.address}</AppText>
-                    </View>
-                    <AppText className='text-sm text-brand-primary'>连接</AppText>
-                  </AppPressable>
-                ))}
+                {session.devices.map((device) => {
+                  const foreign = session.boundDevice !== null && !isBoundCard(session.boundDevice, device);
+
+                  return (
+                    <AppPressable
+                      key={device.address}
+                      className={`flex-row items-center justify-between rounded-xl bg-wash px-12 py-10 ${
+                        foreign ? 'opacity-50' : 'active:opacity-60'
+                      }`}
+                      onPress={() => (foreign ? showForeignCardAlert() : onConnect(device))}>
+                      <View className='gap-2'>
+                        <AppText className='text-sm font-medium'>{device.name}</AppText>
+                        <AppText className='text-xs text-ink-muted'>{device.address}</AppText>
+                      </View>
+                      <AppText className='text-sm text-brand-primary'>{foreign ? '未绑定' : '连接'}</AppText>
+                    </AppPressable>
+                  );
+                })}
               </View>
+            ) : null}
+            {session.boundDevice ? (
+              <AppPressable
+                className='items-center py-8 active:opacity-60'
+                onPress={() => confirmForgetCard(onForgetDevice)}>
+                <AppText className='text-xs text-ink-muted'>{bindLabel(session)} · 更换录音卡</AppText>
+              </AppPressable>
             ) : null}
           </View>
         )}
