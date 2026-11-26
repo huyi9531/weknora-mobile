@@ -261,6 +261,11 @@ type TenantConfig struct {
 	//   pointer true  — enforcement on (the new default).
 	// Read through IsRBACEnforced so callers stay nil-safe.
 	EnableRBAC *bool `yaml:"enable_rbac" json:"enable_rbac"`
+	// AllowTenantModelManagement lets workspace admins create and edit their own
+	// models. Default false: the platform ships one fixed model per purpose
+	// (qwen3.8-flash / paraformer-v2 / text-embedding-v4 / qwen3-rerank) and a
+	// tenant must not diverge from it. Pointer so "unset" is distinguishable.
+	AllowTenantModelManagement *bool `yaml:"allow_tenant_model_management" json:"allow_tenant_model_management"`
 	// MaxOwnedPerUser caps how many tenants a single non-superuser can
 	// create (and Own) via self-service POST /tenants. Counts only Owner
 	// memberships so being invited as Admin/Editor/Viewer in another
@@ -908,6 +913,16 @@ func applyAgentEnvOverrides(cfg *Config) {
 // way both the API gate (handler) and the /auth/config-driven UI gate
 // (frontend hides the register entry) stay consistent — without needing
 // two parallel env vars.
+// IsTenantModelManagementAllowed reports whether workspace admins may manage
+// their own models. Nil-safe and default-deny: a tenant cannot diverge from the
+// platform model set unless the operator explicitly opts in.
+func (t *TenantConfig) IsTenantModelManagementAllowed() bool {
+	if t == nil || t.AllowTenantModelManagement == nil {
+		return false
+	}
+	return *t.AllowTenantModelManagement
+}
+
 func applyAuthAndTenantDefaults(cfg *Config) {
 	if cfg.Auth == nil {
 		cfg.Auth = &AuthConfig{}
@@ -942,6 +957,18 @@ func applyAuthAndTenantDefaults(cfg *Config) {
 	}
 	if strings.TrimSpace(cfg.Auth.DefaultTenantMode) == "" {
 		cfg.Auth.DefaultTenantMode = AuthDefaultTenantModeCreatePersonal
+	}
+
+	if cfg.Tenant.AllowTenantModelManagement == nil {
+		// Default false: the platform owns the model set. Set the env var to
+		// "true" only for deployments that deliberately let tenants self-serve.
+		allow := false
+		if value := strings.TrimSpace(os.Getenv("WEKNORA_TENANT_MODEL_MANAGEMENT")); value != "" {
+			if parsed, err := strconv.ParseBool(value); err == nil {
+				allow = parsed
+			}
+		}
+		cfg.Tenant.AllowTenantModelManagement = &allow
 	}
 
 	if value := strings.TrimSpace(os.Getenv("WEKNORA_TENANT_ENABLE_RBAC")); value != "" {

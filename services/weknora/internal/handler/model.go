@@ -11,6 +11,7 @@ import (
 	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
 
 	"github.com/Tencent/WeKnora/internal/application/service"
+	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -29,6 +30,10 @@ import (
 // It implements the necessary methods to create, retrieve, update, and delete models
 type ModelHandler struct {
 	service interfaces.ModelService
+	// tenantModelManagement reports whether workspace admins may create, edit
+	// or delete models. False by default: the platform ships a fixed set
+	// (see config.TenantConfig.IsTenantModelManagementAllowed).
+	tenantModelManagement bool
 }
 
 // NewModelHandler creates a new instance of ModelHandler
@@ -37,8 +42,29 @@ type ModelHandler struct {
 //   - service: An implementation of the ModelService interface
 //
 // Returns a pointer to the newly created ModelHandler
-func NewModelHandler(service interfaces.ModelService) *ModelHandler {
-	return &ModelHandler{service: service}
+func NewModelHandler(service interfaces.ModelService, cfg *config.Config) *ModelHandler {
+	allow := false
+	if cfg != nil && cfg.Tenant != nil {
+		allow = cfg.Tenant.IsTenantModelManagementAllowed()
+	}
+
+	return &ModelHandler{
+		service: service, tenantModelManagement: allow,
+	}
+}
+
+// ensureModelManagementAllowed guards the model write endpoints. Platform
+// built-ins are the product's fixed model set; a tenant admin cannot create,
+// edit or delete models unless the deployment opts in via
+// WEKNORA_TENANT_MODEL_MANAGEMENT=true. System admins always pass.
+func (h *ModelHandler) ensureModelManagementAllowed(c *gin.Context) bool {
+	if h.tenantModelManagement || types.IsSystemAdminFromContext(c.Request.Context()) {
+		return true
+	}
+
+	_ = c.Error(errors.NewForbiddenError("模型由平台统一配置，租户不能创建、修改或删除模型"))
+
+	return false
 }
 
 // Per-response redaction/stripping for Model now lives in
@@ -69,6 +95,10 @@ type CreateModelRequest struct {
 // @Security     ApiKeyAuth
 // @Router       /models [post]
 func (h *ModelHandler) CreateModel(c *gin.Context) {
+	if !h.ensureModelManagementAllowed(c) {
+		return
+	}
+
 	ctx := c.Request.Context()
 
 	logger.Info(ctx, "Start creating model")
@@ -156,6 +186,10 @@ type CopyModelRequest struct {
 // @x-agent-hint "Copies a workspace-owned model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The upstream model name, connection parameters and saved credentials are copied on the backend; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings. Active local models are reused without downloading again; copying an unfinished or failed local model starts a background download, so read the returned model_id with model.get until its status is active or download_failed."
 // @Router       /models/{id}/copy [post]
 func (h *ModelHandler) CopyModel(c *gin.Context) {
+	if !h.ensureModelManagementAllowed(c) {
+		return
+	}
+
 	ctx := c.Request.Context()
 
 	id := secutils.SanitizeForLog(c.Param("id"))
@@ -753,6 +787,10 @@ type UpdateModelRequest struct {
 // @Security     ApiKeyAuth
 // @Router       /models/{id} [put]
 func (h *ModelHandler) UpdateModel(c *gin.Context) {
+	if !h.ensureModelManagementAllowed(c) {
+		return
+	}
+
 	ctx := c.Request.Context()
 
 	logger.Info(ctx, "Start updating model")
@@ -903,6 +941,10 @@ type PatchModelRequest struct {
 // @x-agent-hint "Renames a model for display or changes its description; its endpoint, key and settings stay as they are. To change those, give the user open_page with model_id."
 // @Router       /models/{id} [patch]
 func (h *ModelHandler) PatchModel(c *gin.Context) {
+	if !h.ensureModelManagementAllowed(c) {
+		return
+	}
+
 	ctx := c.Request.Context()
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
@@ -966,6 +1008,10 @@ func (h *ModelHandler) PatchModel(c *gin.Context) {
 // @x-agent-hint "Deletes a model with its saved key. Refused while a knowledge base, agent or long-term memory still uses it; the error names them, so tell the user what to switch first. Cannot be undone."
 // @Router       /models/{id} [delete]
 func (h *ModelHandler) DeleteModel(c *gin.Context) {
+	if !h.ensureModelManagementAllowed(c) {
+		return
+	}
+
 	ctx := c.Request.Context()
 
 	logger.Info(ctx, "Start deleting model")
