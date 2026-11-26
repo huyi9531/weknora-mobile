@@ -1012,9 +1012,13 @@ export class PNoteSession {
 
       if (this.state.phase === 'scanning') {
         this.autoConnectRequested = false;
+        const bound = this.state.boundDevice ?? readBoundDevice();
+
         this.setState({
           phase: 'idle',
-          error: '没有发现录音卡，请确认录音卡已开机并靠近手机。',
+          error: bound
+            ? '没有发现你绑定的录音卡。如果换了新卡，请在设备页选择「更换录音卡」。'
+            : '没有发现录音卡，请确认录音卡已开机并靠近手机。',
         });
       }
     }, 15000);
@@ -1087,7 +1091,7 @@ export class PNoteSession {
           device: null,
           phase: 'error',
           sleeping: false,
-          error: '连接超时，请确认录音卡在身边后重试。',
+          error: '连接超时，可能这张卡正在被其他手机占用，或电量不足。',
         });
       },
       fallbackToScan ? 5000 : 12000,

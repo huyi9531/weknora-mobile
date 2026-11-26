@@ -435,6 +435,35 @@ describe('PNoteSession', () => {
     release();
   });
 
+  it('explains a connection timeout as a possibly occupied card', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:01' });
+    jest.advanceTimersByTime(12001);
+
+    expect(session.getSnapshot().error).toContain('被其他手机占用');
+
+    release();
+  });
+
+  it('points a scan timeout at changing the card when one is already bound', async () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    await session.autoConnect();
+    await jest.advanceTimersByTimeAsync(5001);
+    await jest.advanceTimersByTimeAsync(15001);
+
+    expect(session.getSnapshot().error).toContain('没有发现你绑定的录音卡');
+    expect(session.getSnapshot().error).toContain('更换录音卡');
+
+    release();
+  });
+
   it('keeps the connection when the last consumer leaves during recording', () => {
     const session = new PNoteSession();
     const release = session.acquire();
