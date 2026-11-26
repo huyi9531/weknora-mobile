@@ -234,6 +234,7 @@ go build ./cmd/server
 - App 端不再提供模型选择：新建知识库只填名称/描述，Embedding 与 ASR 自动取平台默认；知识库详情的 ASR 选择已移除，缺 ASR 时自动用平台默认开启。不要再加回“去 Web 控制台配置模型”的提示。
 - 内置 Agent 的模型由 App 自动绑定：`libs/shared/data-access/weknora/src/agents.ts` 的 `ensurePlatformAgentModels()` 会把所有可选的 built-in Agent（smart-reasoning / wiki-researcher / data-analyst 等）绑定到平台 chat + rerank 模型；聊天详情挂载和 `startChatStream` 前都会调用。不要删除这段自动绑定，也不要恢复“未绑定模型”的红色拦截。
 - 新注册租户不需要任何模型配置：内置模型对所有租户可见，App 首次聊天自动绑 Agent，新建 KB 自动用默认 Embedding/ASR。
+- **租户不能管理模型（2026-11-26 起）**：`CreateModel` / `CopyModel` / `UpdateModel` / `PatchModel` / `DeleteModel` 统一走 `ensureModelManagementAllowed`，非 SystemAdmin 返回 403「模型由平台统一配置，租户不能创建、修改或删除模型」。开关是环境变量 `WEKNORA_TENANT_MODEL_MANAGEMENT`，**默认 false**；只有需要租户自助配模型的部署才设 `true`。改模型集只能由部署方（SystemAdmin 或直接改库）完成。
 - `PickDefaultModel` 现在**优先 `is_builtin && is_default` 的同类型模型**，再退回租户默认、最后 first。租户管理员仍可 `POST /models` 自建模型，但**不能把内置模型改掉或删掉**（改 403 / 删 400，2026-11-26 实测），也拿不到内置的默认位，所以「平台固定一套模型」不会被单个租户覆盖。
 - e2e/本地验证环境复现同一套内置：`paraformer-v2`(ASR)、`qwen3.8-flash`(KnowledgeQA)、`text-embedding-v4`(Embedding)、`qwen3-rerank`(Rerank)，四个都 `is_builtin=1, is_default=1`。
 - 本次生产库改动：把 tenant 1 的四个模型标记 `is_builtin=1,is_default=1`，并给已有租户写入同一组 `default_settings`；SQLite 备份在 `/opt/weknora-lite/data/weknora.db.bak-20261124-models`。不要再把模型改回租户私有。
