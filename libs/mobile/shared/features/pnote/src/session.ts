@@ -1139,6 +1139,22 @@ export class PNoteSession {
     this.closeIfUnused();
   };
 
+  /**
+   * Releases the bound card so another one can be bound. Local only for now; the
+   * server-side unbind arrives with the binding registry.
+   */
+  public forgetDevice = (): void => {
+    if (isRecordingActive(this.state.recordingState)) {
+      this.setState({ error: '录音进行中，请先停止录音再更换录音卡。' });
+
+      return;
+    }
+
+    this.clearBoundDevice();
+    this.disconnect();
+    this.setState({ devices: [], notice: '已解除绑定，点选你的录音卡即可重新绑定。' });
+  };
+
   public refreshFiles = (): void => {
     if (!this.state.device) {
       return;

@@ -48,7 +48,7 @@ jest.mock('./native', () => ({
 
 jest.mock('@open-webui-react-native/shared/data-access/storage', () => ({
   appStorageService: {
-    pnoteLastDevice: { get: jest.fn(), set: jest.fn() },
+    pnoteLastDevice: { get: jest.fn(), set: jest.fn(), remove: jest.fn() },
     pnoteTargetKbId: { get: jest.fn(), set: jest.fn() },
     pnoteAudioCache: { get: jest.fn(), set: jest.fn(), remove: jest.fn() },
   },
@@ -460,6 +460,44 @@ describe('PNoteSession', () => {
 
     expect(session.getSnapshot().error).toContain('没有发现你绑定的录音卡');
     expect(session.getSnapshot().error).toContain('更换录音卡');
+
+    release();
+  });
+
+  it('clears the binding when the user changes cards', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    session.forgetDevice();
+
+    expect(appStorageService.pnoteLastDevice.remove).toHaveBeenCalled();
+    expect(session.getSnapshot().boundDevice).toBeNull();
+    expect(session.getSnapshot().notice).toContain('已解除绑定');
+
+    release();
+  });
+
+  it('refuses to unbind while a recording is running', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    subscriptionHandlers().onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    subscriptionHandlers().onEvent({ cmd: '3', state: '0', data: { record_state: '1' } });
+
+    session.forgetDevice();
+
+    expect(session.getSnapshot().boundDevice).not.toBeNull();
+    expect(session.getSnapshot().error).toContain('请先停止录音');
 
     release();
   });
