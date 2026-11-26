@@ -78,3 +78,7 @@
 - 2026-11-25 录音 Tab 的主 CTA 在未连接时不再 disabled，改为「连接录音卡」直接打开设备 Sheet — 原实现把最大的按钮置灰，页面上没有任何可点的主入口 — 代价：`RecordDock` 的 `disabled` 参数暂时恒为 false。
 - 2026-11-25 本机发现录音 Tab 本地列表为空，用旧代码（stash 这两个文件）重新打包对比，旧版同样为空 — 与本次 UI 改动无因果关系，属既有数据/作用域问题（重新登录后 `legacy-adopted` 已标记、旧行 ownerKey 与当前 scope 不匹配时不再被认领）— 待单独排查；证据截图 `/d/Cache/guohe-ui-v1-screens/bisect-old-recording.png`。
 - 2026-11-25 登录页键盘弹起时「还没有账号？注册」会被压住一半（有错误提示时分外明显），选择不修 — 新用户看注册时键盘未弹起，已输密码再点注册是低频路径；加 Keyboard 监听 + scrollToEnd 的复杂度不值得 — 代价：这一条验收未达成。
+- 2026-11-26 UI 第二轮收窄为「统一 + 修复」：只做深色模式、三个 Tab 同一套标题与列表语法、两个空态、两处重叠；不重排首屏信息层级 — 原因：同类大改版（Snapchat 2018 全量重排、Google Photos 2025 编辑器）都是靠"更现代"重排结构翻车，而这轮的真实痛点是三个 Tab 三套语法 + 深色不可用 — 代价：录音 Tab 首屏仍是"日期 / 最近录音 / 列表 / 录音条"，没有概览与主卡，空白感靠列表条数决定。
+- 2026-11-26 根 Tab 标题改走 AppHeader 的 `variant='large'`（26/34/600 左对齐、无下边框），不再各自手写标题行 — 原因：三个 Tab 原本 20px 左对齐 / 16px 居中 / 16px 居中三种写法 — 代价：large 变体的左右边距钉死 20，与 `px-content-offset`（16）不再通用；详情页仍用默认变体，两种边界要记。
+- 2026-11-26 深色模式的两个洞：Tab 栏由 React Navigation 用普通颜色字符串绘制、输入框 placeholder 走原生 prop，两处都拿不到 CSS 变量 — 修法是在 `variables.ts` 里补 `darkInk/darkInkMuted/darkInkFaint/darkLine/darkWash` 并从 `useColorScheme()` 取值，值必须与 `global.css` 的 `.dark` 块逐字一致 — 代价：同一组深色值存在两份，改色要同步两处。
+- 2026-11-26 知识库下拉刷新的 spinner 不在列表最上沿（实测低约 40px），只把一行文字放前面仍会压到首张卡 — 改用 56px 占位块（文字沉底），spinner 落在空白带 — 代价：标题与统计行之间多出约 30px 空气。

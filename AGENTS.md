@@ -313,6 +313,9 @@ go build ./cmd/server
 
 ### 导航/UI
 
+- **根 Tab 标题用 `<AppHeader variant='large' />`**：26/34/600 左对齐 + 右上动作，左右边距 20、不画下边框。不要在页面里手写标题行，也不要给根 Tab 用默认（居中 15px）变体 —— 那是 Stack 详情页的样式。默认变体的左右边距是 `px-content-offset`（16），large 是 20，两者不要互相套。
+- **深色模式下 Tab 栏与原生控件拿不到 CSS 变量**：Tab 栏由 React Navigation 用颜色字符串绘制、输入框 placeholder 走原生 prop，两处都必须从 `useColorScheme()` 取值，并用 `variables.ts` 的 `darkInk / darkInkMuted / darkInkFaint / darkLine / darkWash`。这几项必须与 `global.css` 的 `.dark` 块逐字一致，改色要同步两处。
+- **手势/动画里不要用硬编码的浅色**：`bg-[#F1EFEA]`、`#C9C4BA` 这类值在深色下不会翻转，一律换成 `bg-wash` / `border-ink-faint-2` / `bg-ink` + `text-paper`。
 - 首页 reset 到 `(tabs)/chat`（新会话）；发送才 `createSession`，用 `initialQuery` 自动发一次，避免空会话。
 - 历史列表 header 必须有返回：`router.replace('/chat')`；否则 Tab 外 Stack 会死胡同。
 - 历史会话页只保留返回 + 标题 + 搜索；设置走问答头像，知识库/新会话走底部 Tab。不要再加回设置/知识库/新建会话三个快捷图标。
