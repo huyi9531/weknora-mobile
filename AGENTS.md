@@ -49,8 +49,8 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | 命令                                                                                          | 用途                                                         |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
-| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 45 条单测                       |
-| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存 39 条单测                         |
+| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 52 条单测                       |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定 70 条单测                         |
 | `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 28 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
@@ -169,7 +169,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 8 个 suite / 45 条测试 + 录音卡 mock/事件/会话/缓存 4 个 suite / 39 条测试 + 录音记录 4 个 suite / 28 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 9 个 suite / 52 条测试 + 录音卡 mock/事件/会话/缓存/绑定 4 个 suite / 70 条测试 + 录音记录 4 个 suite / 28 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -274,7 +274,11 @@ go build ./cmd/server
 - AI 整理完成后，若录音标题仍是自动生成的“录音 YYYY-MM-DD HH:mm”，用 `summary.title` 覆盖列表标题；用户手改过的标题不覆盖。
 
 - **一张卡只绑一个账号（本地绑定）**：`pnoteLastDevice` 存 `{name,address,sn}`。首次连接是 TOFU（用户点选即绑定），之后 `autoConnect` 只连该地址；扫描到别的卡不自动连，手动点也会被 `connect()` 拒绝且不发 `connectDevice`。连上后 3 秒内 `getSn()` 回包与绑定 SN 比对，不一致立即断开，超时放行（老固件不一定回 SN），**录音中不校验**。换卡走设备面板「更换录音卡」→ `forgetDevice()`。不要恢复「扫到第一台就自动连」的写法——那会把同事的卡连上并把录音传进错账号。
-- 服务端归属登记（`card_bindings` + 连接前准入）尚未实现：当前绑定只在本地，换手机需重新绑定，也不能阻止他人用非果核客户端连卡（固件无鉴权）。
+- 服务端归属登记（`card_bindings` 表 + 连接前准入 + 上传校验）：一张卡同一时间只属于一个账号，换手机跟账号走，只有 owner 能解绑。接口在 `/api/v1/cards`：`GET /lookup?mac=`（只返回 mine/other/unbound，不泄露属主）、`POST /bind`（幂等，他人已绑返回 409）、`DELETE /bind?sn=|mac=`、`GET /cards`。这些路由**只走 JWT、不进 apiKeyGroup**，不能让 API key 抢卡。
+- 扫描到设备后 session 会 debounce 300ms 调 `lookupCard`，结果写进 `devices[].cardState`；`connect()` 遇到 `other` 不发起 BLE 连接，无本地绑定且 lookup 失败（离线）时拒绝连接。
+- 首次连接不再直接可用：`phase` 先停在 `binding`，`bindCard` 成功后才是 `connected`（所以 `startRecording` 在登记完成前是关闭的）；服务端 409 或网络失败会断开并清掉本地绑定。固件不回 SN 时 3 秒后用 MAC 登记。
+- 录音上传（`source=card`）必须带 `card_sn`（没有则用 `device_id` MAC），服务端 `VerifyOwnership` 校验不属于当前用户就拒绝入库；`source=upload` 的手工上传不校验。
+- 固件不会加鉴权，所以**非果核客户端仍能连卡读原件**——这是已知且接受的风险，不要在文案/文档里声称「他人无法连接」。
 - 录音 Tab 通过 `(tabs)/_layout.tsx` 在整个 Tab 容器内持有 `pnoteSession`，切 Tab 不重新连接；优先上次设备地址（5 秒），失败后扫描（15 秒）。停止录音后的传输/上传由 `RecordingSyncService` 前台服务保持，其他情况下后台不保证传输。录音中可保留连接。连接空闲时按 5 分钟（前台）/60 秒（后台）休眠；**停止录音后同样按前后台判定**（不要写死 60 秒，前台会一分钟掉线），录音、传输、上传或灵敏度写入中不断开。休眠后 Chip 显示“已休眠”，点按重新连接。
 - 录音 Tab 不再要求先选知识库。录完自动进入本地“最近录音”并上传整理；只有详情页“存知识库”才选择目标 KB，默认记住上次选择。知识库详情入口的录音卡导入保留为旧版兼容路径。主页面只保留最近录音和底部录音条；设备参数、待同步文件、收音灵敏度收进右上角设备 Sheet，缓存/SN/固件/地址不上主页面。详情页只保留“分享纪要 + 更多”，复制、含逐字稿分享、删除在“更多”里，逐字稿是折叠行。
 - 录音 Tab 最近录音和全部录音列表支持逐条删除（确认后清理本地/服务端草稿，知识库已保存文档不动）；设备 Sheet 的待同步文件也支持逐条删除，传输/上传中禁用，调用 `pnoteSession.deleteFiles`。
