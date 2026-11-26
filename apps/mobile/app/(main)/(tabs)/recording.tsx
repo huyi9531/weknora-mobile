@@ -505,7 +505,7 @@ export default function RecordingScreen(): ReactElement {
             disabled={false}
             savingLabel={savingLabel}
             startLabel={canRecord ? '开始录音' : '连接录音卡'}
-            caption={canRecord ? '也可以按录音卡上的录音键' : '连接后可录音，停止后自动同步'}
+            caption={canRecord ? '也可以按录音卡上的录音键' : '连上之后，卡里的录音会自动传上来'}
             onStart={canRecord ? startRecording : openDeviceSheet}
             onPause={() => pnoteSession.pauseRecording()}
             onResume={() => pnoteSession.continueRecording()}

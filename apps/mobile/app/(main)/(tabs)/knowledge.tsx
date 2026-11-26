@@ -25,6 +25,20 @@ import { ReactElement, useRef, useState } from 'react';
 import { Alert, FlatList, RefreshControl } from 'react-native';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
+const MONTH_DAY_UPDATE = (value?: string): string | null => {
+  if (!value) {
+    return null;
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  return `${date.getMonth() + 1} 月 ${date.getDate()} 日更新`;
+};
+
 export default function KnowledgeListScreen(): ReactElement {
   const queryClient = useQueryClient();
   const createSheetRef = useRef<BottomSheetModal>(null);
@@ -154,32 +168,39 @@ export default function KnowledgeListScreen(): ReactElement {
 
   const knowledgeBases = knowledgeBasesQuery.data ?? [];
 
-  const renderItem = ({ item }: { item: WkKnowledgeBase }): ReactElement => (
-    <AppPressable
-      className='rounded-[14px] bg-wash px-14 py-14 active:opacity-75'
-      onPress={() => router.push(`/knowledge/${item.id}`)}
-      onLongPress={() => showActions(item)}>
-      <View className='flex-row items-center gap-8'>
-        {item.is_pinned ? <Icon name='pin' className='size-12 color-ink-faint' /> : null}
-        <AppText className='flex-1 text-[14.5px] font-medium leading-[20px] text-ink' numberOfLines={1}>
-          {item.name}
-        </AppText>
-        <AppText className='text-[11.5px] text-ink-muted'>{item.knowledge_count ?? 0} 篇</AppText>
-      </View>
-      {item.description ? (
-        <AppText numberOfLines={2} className='mt-4 text-[12.5px] leading-[19px] text-ink-body'>
-          {item.description}
-        </AppText>
-      ) : null}
-      {item.is_processing ? (
-        <View className='mt-8 flex-row items-center'>
-          <AppText className='rounded-[5px] bg-[#EAF5EE] px-6 py-2 text-[10px] text-status-success-text'>
-            解析中
+  const renderItem = ({ item }: { item: WkKnowledgeBase }): ReactElement => {
+    const updated = MONTH_DAY_UPDATE(item.updated_at);
+
+    return (
+      <AppPressable
+        className='rounded-[14px] bg-wash px-14 py-14 active:opacity-75'
+        onPress={() => router.push(`/knowledge/${item.id}`)}
+        onLongPress={() => showActions(item)}>
+        <View className='flex-row items-center gap-8'>
+          {item.is_pinned ? <Icon name='pin' className='size-12 color-ink-faint' /> : null}
+          <AppText className='flex-1 text-[14.5px] font-medium leading-[20px] text-ink' numberOfLines={1}>
+            {item.name}
           </AppText>
+          <AppText className='text-[11.5px] text-ink-muted'>{item.knowledge_count ?? 0} 篇</AppText>
         </View>
-      ) : null}
-    </AppPressable>
-  );
+        {item.description ? (
+          <AppText numberOfLines={2} className='mt-4 text-[12.5px] leading-[19px] text-ink-body'>
+            {item.description}
+          </AppText>
+        ) : null}
+        {updated || item.is_processing ? (
+          <View className='mt-8 flex-row items-center gap-8'>
+            {updated ? <AppText className='text-[11px] leading-[16px] text-ink-muted'>{updated}</AppText> : null}
+            {item.is_processing ? (
+              <AppText className='rounded-[5px] bg-[#EAF5EE] px-6 py-2 text-[10px] text-status-success-text'>
+                解析中
+              </AppText>
+            ) : null}
+          </View>
+        ) : null}
+      </AppPressable>
+    );
+  };
 
   return (
     <ScreenWrapper
@@ -206,14 +227,17 @@ export default function KnowledgeListScreen(): ReactElement {
             refreshControl={
               <RefreshControl refreshing={knowledgeBasesQuery.isRefetching} onRefresh={knowledgeBasesQuery.refetch} />
             }
-            // The pull-to-refresh spinner is drawn over the top of the list, so
-            // the first thing under it is a line of text instead of a card.
+            // The pull-to-refresh indicator is drawn near the top of the list,
+            // not at its very edge. Reserve a full block above the first card so
+            // the spinner has somewhere to land that is not card content.
             ListHeaderComponent={
               knowledgeBases.length > 0 ? (
-                <AppText className='pb-2 pt-2 text-[12px] leading-[18px] text-ink-muted'>
-                  {knowledgeBases.length} 个库 · 共{' '}
-                  {knowledgeBases.reduce((total, item) => total + (item.knowledge_count ?? 0), 0)} 篇
-                </AppText>
+                <View className='h-[56px] justify-end pb-2'>
+                  <AppText className='text-[12px] leading-[18px] text-ink-muted'>
+                    {knowledgeBases.length} 个库 · 共{' '}
+                    {knowledgeBases.reduce((total, item) => total + (item.knowledge_count ?? 0), 0)} 篇
+                  </AppText>
+                </View>
               ) : null
             }
             ListEmptyComponent={
