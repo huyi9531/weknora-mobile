@@ -1,0 +1,2976 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="proto-layout" content="portrait" />
+    <title>果核 · UI 统一与修复 原型</title>
+    <style>
+      /* ============ chrome：评审外壳自己的颜色 ============ */
+      :root {
+        color-scheme: light;
+        --ink: #17181a;
+        --body: #3e4146;
+        --muted: #6c7075;
+        --faint: #8b877f;
+        --faint2: #b5b1a9;
+        --line: rgba(23, 24, 26, 0.1);
+        --hair: rgba(23, 24, 26, 0.08);
+        --wash: #f6f4f0;
+        --paper: #fff;
+        --canvas: #eae7e1;
+        --sans:
+          -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC',
+          'Source Han Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+        --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+        /* ============ 产品 token：沿用现有值，这一版不改设计语言 ============ */
+        --p-ink: #16181b;
+        --p-body: #3d4146;
+        --p-muted: #6b6f76;
+        --p-line: #edebe6;
+        --p-wash: #f6f4f0;
+        --p-paper: #ffffff;
+        --p-accent: #0c64d0;
+        --p-faint: #8a867e;
+        --p-faint2: #b4b0a8;
+        --p-red: #ff5a46;
+        --p-ok-bg: #eaf5ee;
+        --p-ok-fg: #167f3c;
+        --p-bad-bg: #fceaea;
+        --p-bad-fg: #b3261e;
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        font-family: var(--sans);
+        background: var(--canvas);
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+      }
+      button {
+        font-family: inherit;
+        font-size: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ---------- 顶栏 ---------- */
+      .topbar {
+        height: 64px;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 0 28px;
+        border-bottom: 1px solid var(--line);
+        position: sticky;
+        top: 0;
+        background: rgba(234, 231, 225, 0.9);
+        backdrop-filter: blur(10px);
+        z-index: 20;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 14px;
+      }
+      .brand b {
+        font-weight: 600;
+      }
+      .brand .slash {
+        color: var(--faint2);
+      }
+      .brand .dir {
+        color: var(--muted);
+      }
+      .logo {
+        width: 22px;
+        height: 22px;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+      }
+      .logo img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+      .seg {
+        display: flex;
+        gap: 2px;
+        padding: 2px;
+        background: rgba(23, 24, 26, 0.06);
+        border-radius: 9px;
+      }
+      .seg.right {
+        margin-left: auto;
+      }
+      .seg button {
+        font-size: 12.5px;
+        color: var(--muted);
+        padding: 6px 13px;
+        border-radius: 7px;
+      }
+      .seg button.on {
+        background: #fff;
+        color: var(--ink);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+      .hint {
+        font-size: 12px;
+        color: var(--faint);
+        white-space: nowrap;
+      }
+      .notes-toggle {
+        display: none;
+      }
+
+      /* ---------- 三栏 ---------- */
+      .app {
+        display: flex;
+        align-items: flex-start;
+        max-width: 1560px;
+        margin: 0 auto;
+        min-height: calc(100vh - 64px);
+      }
+      .rail {
+        width: 236px;
+        flex: 0 0 236px;
+        padding: 26px 14px 40px 24px;
+        position: sticky;
+        top: 64px;
+        max-height: calc(100vh - 64px);
+        overflow-y: auto;
+      }
+      .rail-group {
+        margin-bottom: 22px;
+      }
+      .rail-group h3 {
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: var(--faint2);
+        margin: 0 0 8px 10px;
+        font-weight: 500;
+      }
+      .ritem {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        width: 100%;
+        text-align: left;
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 13px;
+        color: var(--body);
+        border-left: 2px solid transparent;
+      }
+      .ritem:hover {
+        background: rgba(255, 255, 255, 0.5);
+      }
+      .ritem.on {
+        background: #fff;
+        color: var(--ink);
+        border-left-color: var(--ink);
+        font-weight: 500;
+      }
+      .ritem .n {
+        font-size: 10px;
+        color: var(--faint2);
+        width: 15px;
+      }
+      .ritem.on .n {
+        color: var(--faint);
+      }
+      .rail-foot {
+        font-size: 11px;
+        line-height: 1.7;
+        color: var(--faint);
+        padding: 14px 10px 0;
+        border-top: 1px solid var(--hair);
+      }
+      .rail-foot b {
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .stage {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 50px;
+        padding: 34px 28px 60px;
+      }
+      .frame {
+        display: block;
+      }
+
+      /* ---------- 设备 ---------- */
+      .device {
+        width: 390px;
+        height: 844px;
+        flex: 0 0 auto;
+        background: var(--p-paper);
+        color: var(--p-ink);
+        border: 8px solid var(--ink);
+        border-radius: 44px;
+        overflow: hidden;
+        position: relative;
+        box-shadow:
+          0 40px 90px rgba(23, 24, 26, 0.2),
+          0 2px 0 rgba(255, 255, 255, 0.6) inset;
+        display: flex;
+        flex-direction: column;
+        transition:
+          background 0.18s,
+          color 0.18s;
+      }
+      .statusbar {
+        height: 30px;
+        flex: 0 0 30px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 24px;
+        font-size: 11.5px;
+        font-weight: 600;
+        background: var(--p-paper);
+        position: relative;
+        z-index: 2;
+      }
+      .screens {
+        flex: 1;
+        min-height: 0;
+        position: relative;
+      }
+      .scr {
+        position: absolute;
+        inset: 0;
+        display: none;
+        flex-direction: column;
+        background: var(--p-paper);
+      }
+      .scr.on {
+        display: flex;
+      }
+      /* 只在切换屏时淡入；首次加载不跑动画，否则截图会拍到半透明度 */
+      .scr.on[data-anim] {
+        animation: fade 0.16s ease-out;
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+          transform: translateY(3px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* ---------- 屏内通用件 ---------- */
+      .hd {
+        height: 52px;
+        flex: 0 0 52px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 14px;
+        border-bottom: 1px solid var(--p-line);
+        background: var(--p-paper);
+      }
+      .hd .t {
+        font-size: 15px;
+        font-weight: 500;
+        color: var(--p-ink);
+      }
+      .hd .r {
+        margin-left: auto;
+        font-size: 13.5px;
+        color: var(--p-accent);
+      }
+      .bd {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+      }
+      .scr .bd {
+        padding: 0 20px 24px;
+      }
+      .btn {
+        display: block;
+        width: 100%;
+        padding: 13px;
+        border-radius: 12px;
+        background: var(--p-ink);
+        color: var(--p-paper);
+        font-size: 14.5px;
+        text-align: center;
+      }
+      .btn.ghost {
+        background: none;
+        color: var(--p-body);
+        border: 1px solid var(--p-line);
+      }
+
+      /* ---------- 弹层 ---------- */
+      .sheet-wrap {
+        position: absolute;
+        inset: 0;
+        z-index: 30;
+        display: none;
+      }
+      .sheet-wrap.on {
+        display: block;
+      }
+      .backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(23, 24, 26, 0.28);
+        opacity: 0;
+        transition: opacity 0.18s;
+      }
+      .sheet-wrap.on .backdrop {
+        opacity: 1;
+      }
+      .sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: var(--p-paper);
+        border-radius: 22px 22px 0 0;
+        padding: 8px 20px 22px;
+        transform: translateY(100%);
+        transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .sheet-wrap.on .sheet {
+        transform: none;
+      }
+      .sheet .grab {
+        width: 34px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--p-line);
+        margin: 0 auto 12px;
+      }
+      .sheet h3 {
+        font-size: 15px;
+        font-weight: 600;
+        margin: 0 0 12px;
+        display: flex;
+        align-items: center;
+        color: var(--p-ink);
+      }
+      .sheet h3 .done {
+        margin-left: auto;
+        font-size: 13px;
+        font-weight: 400;
+        color: var(--p-accent);
+      }
+      .sheet .opt {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        width: 100%;
+        text-align: left;
+        padding: 12px;
+        border-radius: 11px;
+        background: var(--p-wash);
+        margin-bottom: 8px;
+        font-size: 14px;
+        color: var(--p-ink);
+      }
+      .sheet .opt .sub {
+        font-size: 11.5px;
+        color: var(--p-muted);
+      }
+
+      /* ================================================================
+     果核 · 统一语法
+     ================================================================ */
+
+      /* --- 根 Tab 标题：三个 Tab 一套 --- */
+      .tbar {
+        flex: 0 0 auto;
+        display: block;
+        padding: 14px 20px 0;
+        background: var(--p-paper);
+      }
+      .trow {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 34px;
+      }
+      .trow h1 {
+        font-size: 26px;
+        line-height: 34px;
+        font-weight: 600;
+        letter-spacing: -0.3px;
+        margin: 0;
+        color: var(--p-ink);
+      }
+      .tbar .right {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .ibtn {
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        border-radius: 9px;
+        color: var(--p-ink);
+      }
+      .ibtn:active {
+        background: var(--p-wash);
+      }
+      .ava {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--p-line);
+        background: var(--p-wash);
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--p-ink);
+      }
+
+      /* --- 设备胶囊 --- */
+      .chip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 8px 0 11px;
+        border-radius: 999px;
+        background: var(--p-wash);
+        font-size: 12px;
+        color: var(--p-body);
+        white-space: nowrap;
+      }
+      .chip .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--p-red);
+      }
+      .chip .lbl-off {
+        display: none;
+      }
+      .scr[data-state='offline'] .chip .lbl-on,
+      .scr[data-state='empty'] .chip .lbl-on {
+        display: none;
+      }
+      .scr[data-state='offline'] .chip .lbl-off,
+      .scr[data-state='empty'] .chip .lbl-off {
+        display: inline;
+      }
+      .scr[data-state='offline'] .chip .dot,
+      .scr[data-state='empty'] .chip .dot {
+        background: var(--p-faint2);
+      }
+
+      /* --- 日期 / 分组标签：一档字号 --- */
+      .day {
+        font-size: 12px;
+        line-height: 18px;
+        color: var(--p-muted);
+        padding: 14px 0 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .sh {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 20px 0 4px;
+      }
+      .sh span {
+        font-size: 12px;
+        line-height: 18px;
+        color: var(--p-muted);
+        letter-spacing: 0.02em;
+      }
+      .sh .more {
+        font-size: 11.5px;
+        color: var(--p-accent);
+      }
+
+      /* --- 卡片：wash 底、无边框、圆角 14 --- */
+      .card {
+        display: block;
+        width: 100%;
+        text-align: left;
+        background: var(--p-wash);
+        border-radius: 14px;
+        padding: 14px;
+        margin-bottom: 10px;
+        transition: opacity 0.16s;
+      }
+      .card:active {
+        opacity: 0.72;
+      }
+      .card .k {
+        font-size: 11px;
+        line-height: 16px;
+        color: var(--p-faint);
+        letter-spacing: 0.03em;
+      }
+      .card .ti {
+        font-size: 14.5px;
+        line-height: 20px;
+        color: var(--p-ink);
+        font-weight: 500;
+      }
+      .card .td {
+        font-size: 12.5px;
+        line-height: 19px;
+        color: var(--p-body);
+        margin-top: 4px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .card .mt {
+        font-size: 11.5px;
+        line-height: 17px;
+        color: var(--p-muted);
+        margin-top: 7px;
+        font-variant-numeric: tabular-nums;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .card .mt .sp {
+        width: 2px;
+        height: 2px;
+        border-radius: 50%;
+        background: var(--p-faint2);
+        flex: 0 0 auto;
+      }
+
+      /* --- 列表行：细线、无背景 --- */
+      .rrow {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        text-align: left;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--p-line);
+        transition: opacity 0.16s;
+      }
+      .rrow:active {
+        opacity: 0.6;
+      }
+      .rrow .main {
+        flex: 1;
+        min-width: 0;
+      }
+      .rrow .ti {
+        display: block;
+        font-size: 14.5px;
+        line-height: 20px;
+        color: var(--p-ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .rrow .mt {
+        display: block;
+        font-size: 11.5px;
+        line-height: 17px;
+        color: var(--p-muted);
+        margin-top: 3px;
+        font-variant-numeric: tabular-nums;
+      }
+      .rrow .tail {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 4px;
+        flex: 0 0 auto;
+      }
+      .tag {
+        font-size: 10px;
+        line-height: 14px;
+        padding: 2px 6px;
+        border-radius: 5px;
+        white-space: nowrap;
+      }
+      .tag.ok {
+        background: var(--p-ok-bg);
+        color: var(--p-ok-fg);
+      }
+      .tag.bad {
+        background: var(--p-bad-bg);
+        color: var(--p-bad-fg);
+      }
+      .tag.mute {
+        background: var(--p-wash);
+        color: var(--p-muted);
+      }
+      .retry {
+        font-size: 11px;
+        color: var(--p-muted);
+        padding: 2px 0;
+      }
+
+      /* --- 空态：图形 + 一句 + 一个动作 --- */
+      .v-empty {
+        display: none;
+      }
+      .scr[data-state='empty'] .v-empty {
+        display: block;
+      }
+      .scr[data-state='empty'] .v-list {
+        display: none;
+      }
+      .empty {
+        padding-top: 8px;
+      }
+      .empty .mark {
+        width: 44px;
+        height: 44px;
+        border-radius: 13px;
+        background: var(--p-wash);
+        display: grid;
+        place-items: center;
+        color: var(--p-muted);
+        margin-bottom: 14px;
+      }
+      .empty h2 {
+        font-size: 17px;
+        line-height: 25px;
+        font-weight: 600;
+        margin: 0 0 6px;
+        color: var(--p-ink);
+      }
+      .empty p {
+        font-size: 12.5px;
+        line-height: 20px;
+        color: var(--p-muted);
+        margin: 0;
+      }
+      .empty .act {
+        margin-top: 16px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        color: var(--p-accent);
+      }
+      .empty .note {
+        margin-top: 14px;
+        font-size: 11.5px;
+        line-height: 18px;
+        color: var(--p-faint);
+      }
+      .empty .steps {
+        margin: 14px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .empty .steps li {
+        display: flex;
+        gap: 10px;
+        padding: 9px 0;
+        border-top: 1px solid var(--p-line);
+      }
+      .empty .steps li:first-child {
+        border-top: 0;
+      }
+      .empty .steps .no {
+        flex: 0 0 16px;
+        font-size: 10.5px;
+        line-height: 19px;
+        color: var(--p-faint2);
+        font-variant-numeric: tabular-nums;
+      }
+      .empty .steps .tx {
+        font-size: 12.5px;
+        line-height: 19px;
+        color: var(--p-body);
+      }
+
+      /* --- 底部 tabbar --- */
+      .tabbar {
+        flex: 0 0 58px;
+        display: flex;
+        border-top: 1px solid var(--p-line);
+        background: var(--p-paper);
+      }
+      .tabbar button {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--p-muted);
+      }
+      .tabbar button.on {
+        color: var(--p-ink);
+      }
+      .tabbar .pill {
+        height: 25px;
+        width: 46px;
+        display: grid;
+        place-items: center;
+        border-radius: 9px;
+      }
+      .tabbar button.on .pill {
+        background: var(--p-wash);
+      }
+
+      /* --- 底部录制条 --- */
+      .dock {
+        flex: 0 0 auto;
+        padding: 10px 20px 14px;
+        background: var(--p-paper);
+        border-top: 1px solid var(--p-line);
+      }
+      .scr[data-state='live'] .dock {
+        border-top-color: transparent;
+      }
+      .d-idle {
+        display: block;
+      }
+      .d-live {
+        display: none;
+      }
+      .scr[data-state='live'] .d-idle {
+        display: none;
+      }
+      .scr[data-state='live'] .d-live {
+        display: block;
+      }
+
+      .dstart {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        background: var(--p-ink);
+        border-radius: 999px;
+        padding: 6px 6px 6px 18px;
+        color: var(--p-paper);
+        transition: opacity 0.16s;
+      }
+      .dstart:active {
+        opacity: 0.82;
+      }
+      .dstart .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--p-red);
+        flex: 0 0 auto;
+      }
+      .dstart .lb {
+        flex: 1;
+        text-align: left;
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .dstart .lbl-connect {
+        display: none;
+      }
+      .scr[data-state='offline'] .dstart .lbl-start,
+      .scr[data-state='empty'] .dstart .lbl-start {
+        display: none;
+      }
+      .scr[data-state='offline'] .dstart .lbl-connect,
+      .scr[data-state='empty'] .dstart .lbl-connect {
+        display: inline;
+      }
+      .scr[data-state='offline'] .dstart .dot,
+      .scr[data-state='empty'] .dstart .dot {
+        background: var(--p-faint2);
+      }
+      .dstart .rd {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--p-paper);
+        display: grid;
+        place-items: center;
+        color: var(--p-ink);
+        flex: 0 0 auto;
+      }
+      .dcap {
+        text-align: center;
+        font-size: 12px;
+        line-height: 18px;
+        color: var(--p-muted);
+        padding-top: 8px;
+      }
+      .dcap .c-off {
+        display: none;
+      }
+      .scr[data-state='offline'] .dcap .c-on,
+      .scr[data-state='empty'] .dcap .c-on {
+        display: none;
+      }
+      .scr[data-state='offline'] .dcap .c-off,
+      .scr[data-state='empty'] .dcap .c-off {
+        display: inline;
+      }
+
+      .dbox {
+        background: var(--p-ink);
+        border-radius: 20px;
+        padding: 14px 16px 16px;
+        color: var(--p-paper);
+      }
+      .dbox .top {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .dbox .top .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--p-red);
+      }
+      /* 次级文字用透明度而不是固定色：深色下卡片会翻成浅底，固定色会直接读不出来 */
+      .dbox .top .st {
+        font-size: 12px;
+        color: inherit;
+        opacity: 0.62;
+      }
+      .dbox .top .hook {
+        margin-left: auto;
+        font-size: 11.5px;
+        color: inherit;
+        opacity: 0.48;
+      }
+      .dbox .row2 {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 8px;
+      }
+      .dbox .clock {
+        flex: 1;
+        font-size: 32px;
+        line-height: 38px;
+        font-weight: 300;
+        letter-spacing: 0.5px;
+        font-variant-numeric: tabular-nums;
+      }
+      .dbox .rbtn {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        background: rgba(128, 128, 128, 0.24);
+        display: grid;
+        place-items: center;
+        color: var(--p-paper);
+        flex: 0 0 auto;
+      }
+      .dbox .stop {
+        border-radius: 999px;
+        background: var(--p-paper);
+        color: var(--p-ink);
+        font-size: 13px;
+        font-weight: 500;
+        padding: 14px 16px;
+        flex: 0 0 auto;
+      }
+      .dbox .meta {
+        margin-top: 9px;
+        font-size: 11px;
+        color: inherit;
+        opacity: 0.48;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .dbox .meta .sp {
+        width: 2px;
+        height: 2px;
+        border-radius: 50%;
+        background: currentColor;
+        opacity: 0.6;
+      }
+
+      /* --- 问答 --- */
+      .qtbar .sub {
+        font-size: 12.5px;
+        line-height: 20px;
+        color: var(--p-muted);
+        margin: 4px 0 0;
+        max-width: 290px;
+      }
+      .hero {
+        padding-top: 18px;
+      }
+      .hero h2 {
+        font-size: 20px;
+        line-height: 28px;
+        font-weight: 500;
+        letter-spacing: -0.2px;
+        margin: 0;
+        color: var(--p-ink);
+      }
+      .hero p {
+        font-size: 12.5px;
+        line-height: 20px;
+        color: var(--p-muted);
+        margin: 5px 0 0;
+      }
+      .inpbar {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+        padding: 6px 20px 10px;
+        background: var(--p-paper);
+      }
+      .scr .inp {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        background: var(--p-wash);
+        border: 0;
+        border-radius: 14px;
+        padding: 11px 14px;
+        font-size: 15px;
+        color: var(--p-faint2);
+        line-height: 22px;
+      }
+      .send {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--p-line);
+        color: var(--p-faint2);
+        flex: 0 0 auto;
+        margin-bottom: 2px;
+      }
+
+      /* --- 知识库 --- */
+      .kb {
+        display: block;
+        width: 100%;
+        text-align: left;
+        background: var(--p-wash);
+        border-radius: 14px;
+        padding: 14px;
+        margin-bottom: 10px;
+        transition: opacity 0.16s;
+      }
+      .kb:active {
+        opacity: 0.72;
+      }
+      .kb .top {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .kb .ti {
+        font-size: 14.5px;
+        line-height: 20px;
+        font-weight: 500;
+        color: var(--p-ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .kb .cnt {
+        margin-left: auto;
+        font-size: 11.5px;
+        color: var(--p-muted);
+        flex: 0 0 auto;
+        font-variant-numeric: tabular-nums;
+      }
+      .kb .ds {
+        font-size: 12.5px;
+        line-height: 19px;
+        color: var(--p-body);
+        margin-top: 4px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .kb .ft {
+        margin-top: 8px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .kb .upd {
+        font-size: 11px;
+        line-height: 16px;
+        color: var(--p-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* --- 录音详情 --- */
+      .dmeta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--p-muted);
+        font-variant-numeric: tabular-nums;
+        padding: 2px 0 10px;
+      }
+      .dmeta .sp {
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: var(--p-faint2);
+      }
+      .dtitle {
+        font-size: 26px;
+        line-height: 34px;
+        font-weight: 600;
+        letter-spacing: -0.3px;
+        color: var(--p-ink);
+        margin: 0;
+      }
+      .dtldr {
+        font-size: 15.5px;
+        line-height: 27px;
+        color: var(--p-body);
+        margin: 4px 0 0;
+      }
+      .chap {
+        margin-top: 18px;
+      }
+      .chap .now {
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+        font-size: 11.5px;
+        color: var(--p-muted);
+        font-variant-numeric: tabular-nums;
+        margin-bottom: 8px;
+      }
+      .chap .now b {
+        color: var(--p-ink);
+        font-weight: 500;
+      }
+      .chips {
+        display: flex;
+        gap: 3px;
+      }
+      .chips button {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 34px;
+        border-radius: 7px;
+        background: var(--p-wash);
+        color: var(--p-muted);
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        transition: background 0.16s;
+      }
+      .chips button.on {
+        background: var(--p-ink);
+        color: var(--p-paper);
+        font-weight: 500;
+      }
+      .sect {
+        margin-top: 22px;
+      }
+      .sect .h {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 2px;
+      }
+      .sect .h .no {
+        font-size: 10.5px;
+        color: var(--p-faint2);
+        font-variant-numeric: tabular-nums;
+      }
+      .sect .h .tx {
+        font-size: 12px;
+        color: var(--p-muted);
+        letter-spacing: 0.4px;
+      }
+      .pt {
+        display: flex;
+        gap: 12px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--p-line);
+        text-align: left;
+        width: 100%;
+        transition: opacity 0.16s;
+      }
+      .pt:active {
+        opacity: 0.6;
+      }
+      .pt .tc {
+        flex: 0 0 42px;
+        font-size: 12px;
+        line-height: 21px;
+        color: var(--p-faint2);
+        font-variant-numeric: tabular-nums;
+        padding-top: 1px;
+      }
+      .pt .tx {
+        flex: 1;
+        font-size: 15px;
+        line-height: 25px;
+        color: var(--p-ink);
+      }
+      .todo {
+        display: flex;
+        gap: 11px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--p-line);
+        align-items: flex-start;
+      }
+      .todo .bx {
+        flex: 0 0 18px;
+        width: 18px;
+        height: 18px;
+        border-radius: 5px;
+        border: 1.5px solid var(--p-faint2);
+        margin-top: 2px;
+        display: grid;
+        place-items: center;
+        color: var(--p-paper);
+      }
+      .todo.done .bx {
+        background: var(--p-ink);
+        border-color: var(--p-ink);
+        color: var(--p-paper);
+      }
+      .todo .main {
+        flex: 1;
+        min-width: 0;
+      }
+      .todo .tx {
+        display: block;
+        font-size: 15px;
+        line-height: 22px;
+        color: var(--p-ink);
+      }
+      .todo.done .tx {
+        color: var(--p-faint);
+        text-decoration: line-through;
+      }
+      .todo .by {
+        display: block;
+        font-size: 11.5px;
+        line-height: 17px;
+        color: var(--p-muted);
+        margin-top: 3px;
+      }
+      .todo .tc {
+        flex: 0 0 auto;
+        font-size: 11.5px;
+        line-height: 17px;
+        color: var(--p-faint2);
+        font-variant-numeric: tabular-nums;
+      }
+      .trans {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        text-align: left;
+        padding: 14px 0;
+        font-size: 13px;
+        color: var(--p-body);
+      }
+      .play {
+        flex: 0 0 auto;
+        border-top: 1px solid var(--p-line);
+        background: var(--p-paper);
+        padding: 8px 20px 14px;
+      }
+      .seek {
+        height: 3px;
+        border-radius: 2px;
+        background: var(--p-line);
+        position: relative;
+        margin-bottom: 10px;
+      }
+      .seek .knob {
+        position: absolute;
+        left: 0;
+        top: -3.5px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--p-ink);
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .pbtn {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--p-ink);
+        color: var(--p-paper);
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+      }
+      .ptime {
+        font-size: 12px;
+        color: var(--p-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .ptime b {
+        color: var(--p-ink);
+        font-weight: 500;
+      }
+      .ctrl {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 12px;
+        color: var(--p-body);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ============ 深色：只换 token，不改任何布局 ============ */
+      body[data-theme='dark'] .device {
+        --p-ink: #f5f6f7;
+        --p-body: #d6d9de;
+        --p-muted: #a1a9b4;
+        --p-line: #34383b;
+        --p-wash: #2c3033;
+        --p-paper: #222526;
+        --p-accent: #6fb0ff;
+        --p-faint: #7d848b;
+        --p-faint2: #5e6469;
+        --p-red: #ff5a46;
+        --p-ok-bg: rgba(79, 217, 123, 0.14);
+        --p-ok-fg: #4fd97b;
+        --p-bad-bg: rgba(231, 29, 50, 0.18);
+        --p-bad-fg: #ff8a93;
+      }
+
+      /* ---------- 说明栏 ---------- */
+      .notes {
+        width: 322px;
+        flex: 0 0 322px;
+        padding-top: 8px;
+        position: sticky;
+        top: 100px;
+        max-height: calc(100vh - 130px);
+        overflow-y: auto;
+      }
+      .notes .no {
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: var(--faint2);
+        margin: 0 0 6px;
+      }
+      .notes h2 {
+        font-size: 21px;
+        line-height: 1.25;
+        letter-spacing: -0.01em;
+        margin: 0 0 8px;
+        font-weight: 600;
+      }
+      .notes .lead {
+        font-size: 13px;
+        line-height: 1.75;
+        color: var(--body);
+        margin: 0 0 20px;
+      }
+      .nsec {
+        margin-bottom: 16px;
+      }
+      .nsec h4 {
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+        color: var(--faint);
+        font-weight: 500;
+        margin: 0 0 6px;
+      }
+      .nsec ul {
+        margin: 0;
+        padding-left: 0;
+        list-style: none;
+      }
+      .nsec li {
+        font-size: 12.5px;
+        line-height: 1.7;
+        color: var(--body);
+        padding-left: 11px;
+        position: relative;
+      }
+      .nsec li + li {
+        margin-top: 3px;
+      }
+      .nsec li:before {
+        content: '';
+        position: absolute;
+        left: 2px;
+        top: 9px;
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: var(--faint2);
+      }
+      .notes code {
+        font-family: var(--mono);
+        font-size: 11px;
+        background: rgba(23, 24, 26, 0.06);
+        padding: 1px 4px;
+        border-radius: 3px;
+      }
+      .notes .more {
+        margin-top: 14px;
+        font-size: 12px;
+        color: var(--p-accent);
+      }
+
+      /* ---------- 规范页 ---------- */
+      .spec {
+        display: none;
+        flex: 1;
+        min-width: 0;
+        padding: 44px 28px 80px;
+      }
+      .spec.on {
+        display: block;
+      }
+      body[data-view='spec'] .stage,
+      body[data-view='spec'] .rail,
+      body[data-view='spec'] .notes {
+        display: none;
+      }
+      body[data-view='spec'] .app {
+        display: block;
+      }
+      .spec-inner {
+        max-width: 880px;
+        margin: 0 auto;
+      }
+      .spec .kicker {
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        color: var(--faint2);
+        margin: 0 0 10px;
+      }
+      .spec h1 {
+        font-size: 40px;
+        line-height: 1.1;
+        letter-spacing: -0.03em;
+        margin: 0 0 10px;
+        font-weight: 600;
+      }
+      .spec .lead {
+        font-size: 14px;
+        line-height: 1.8;
+        color: var(--body);
+        max-width: 660px;
+        margin: 0 0 8px;
+      }
+      .spec section {
+        margin-top: 38px;
+        border-top: 1px solid rgba(23, 24, 26, 0.12);
+        padding-top: 16px;
+      }
+      .spec h2 {
+        font-size: 16px;
+        margin: 0 0 4px;
+        font-weight: 600;
+      }
+      .spec .note {
+        font-size: 12px;
+        color: var(--faint);
+        margin: 0 0 14px;
+      }
+      .spec h3 {
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        margin: 18px 0 8px;
+        font-weight: 500;
+      }
+      .spec table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+      }
+      .spec th,
+      .spec td {
+        text-align: left;
+        padding: 8px 6px;
+        border-bottom: 1px solid var(--hair);
+        vertical-align: top;
+      }
+      .spec th {
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        color: var(--faint2);
+        font-weight: 500;
+      }
+      .spec code {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        background: rgba(23, 24, 26, 0.06);
+        padding: 1px 4px;
+        border-radius: 3px;
+      }
+      .swatches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 10px 0 4px;
+      }
+      .sw {
+        width: 104px;
+      }
+      .sw i {
+        display: block;
+        height: 44px;
+        border-radius: 8px;
+        border: 1px solid var(--hair);
+      }
+      .sw b {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 500;
+        margin-top: 6px;
+      }
+      .sw span {
+        display: block;
+        font-size: 10.5px;
+        color: var(--faint);
+        font-family: var(--mono);
+      }
+
+      /* ---------- 窄屏 ---------- */
+      @media (max-width: 1240px) {
+        .notes {
+          width: 280px;
+          flex-basis: 280px;
+        }
+      }
+      @media (max-width: 1080px) {
+        body:not([data-layout='landscape']) .stage {
+          flex-direction: column;
+          align-items: center;
+          gap: 26px;
+        }
+        body:not([data-layout='landscape']) .notes {
+          display: block;
+          width: 100%;
+          max-width: 520px;
+          flex: none;
+          position: static;
+          max-height: none;
+          padding: 0 4px 44px;
+        }
+      }
+      @media (max-width: 860px) {
+        .app {
+          display: block;
+        }
+        .rail {
+          width: auto;
+          position: sticky;
+          top: 56px;
+          z-index: 15;
+          display: flex;
+          gap: 6px;
+          overflow-x: auto;
+          padding: 10px 14px;
+          margin: 0;
+          max-height: none;
+          background: rgba(255, 255, 255, 0.92);
+          backdrop-filter: blur(8px);
+          border-bottom: 1px solid var(--line);
+        }
+        .rail-group {
+          display: flex;
+          gap: 4px;
+          margin: 0;
+          align-items: center;
+        }
+        .rail-group h3,
+        .rail-foot {
+          display: none;
+        }
+        .ritem {
+          width: auto;
+          white-space: nowrap;
+          border-left: 0;
+          padding: 6px 10px;
+          font-size: 12px;
+          border-radius: 7px;
+        }
+        .ritem.on {
+          box-shadow: inset 0 0 0 1px rgba(23, 24, 26, 0.14);
+        }
+        .ritem .n {
+          display: none;
+        }
+        .stage {
+          flex-direction: column;
+          align-items: center;
+          gap: 26px;
+          padding: 20px 16px 50px;
+        }
+        .topbar {
+          height: 56px;
+          padding: 0 16px;
+          background: var(--paper);
+        }
+        .brand .dir,
+        .brand .slash,
+        .hint {
+          display: none;
+        }
+      }
+      @media (max-width: 460px) {
+        .stage {
+          padding: 0;
+          gap: 0;
+        }
+        .frame {
+          width: 100%;
+        }
+        .device {
+          width: 100%;
+          height: calc(100dvh - 56px - 49px);
+          border: 0;
+          border-radius: 0;
+          box-shadow: none;
+        }
+        .notes {
+          padding: 22px 20px 44px;
+          max-width: none;
+        }
+        .statusbar {
+          padding-top: 0;
+        }
+        .spec {
+          padding: 22px 18px 60px;
+        }
+        .spec h1 {
+          font-size: 30px;
+        }
+      }
+      body.bare .topbar,
+      body.bare .rail,
+      body.bare .notes,
+      body.bare .spec {
+        display: none;
+      }
+      body.bare .app {
+        display: block;
+        min-height: 0;
+      }
+      body.bare .stage {
+        padding: 0;
+        gap: 0;
+        display: block;
+      }
+      body.bare .device {
+        width: 390px;
+        height: 844px;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      body.bare .frame {
+        width: 390px;
+        height: 844px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" id="brand" aria-hidden="true">果</span>
+        <b>果核</b><span class="slash">/</span><span class="dir">UI 统一与修复</span>
+      </div>
+      <span class="hint">左边选屏，中间可点；右上可切深浅色</span>
+      <button class="notes-toggle" data-notes-toggle>这一屏为什么这样</button>
+      <div class="seg right" id="themeSeg">
+        <button data-theme="light" class="on">浅色</button>
+        <button data-theme="dark">深色</button>
+      </div>
+      <div class="seg">
+        <button data-view="proto" class="on">原型</button>
+        <button data-view="spec">规范</button>
+      </div>
+    </header>
+
+    <div class="app">
+      <aside class="rail" id="rail"></aside>
+
+      <div class="stage">
+        <div class="frame">
+          <div class="device">
+            <div class="statusbar">
+              <span class="num">9:41</span>
+              <span style="display: flex; gap: 5px; align-items: center">
+                <svg width="17" height="11" viewBox="0 0 17 11" fill="none">
+                  <rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor" />
+                  <rect x="4.5" y="5" width="3" height="6" rx="1" fill="currentColor" />
+                  <rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="currentColor" />
+                  <rect x="13.5" y="0" width="3" height="11" rx="1" fill="currentColor" opacity=".28" />
+                </svg>
+                <svg width="24" height="11" viewBox="0 0 24 11" fill="none">
+                  <rect
+                    x=".6"
+                    y=".6"
+                    width="20"
+                    height="9.8"
+                    rx="2.8"
+                    stroke="currentColor"
+                    stroke-opacity=".35"
+                    stroke-width="1.1" />
+                  <rect x="2.2" y="2.2" width="14" height="6.6" rx="1.6" fill="currentColor" />
+                </svg>
+              </span>
+            </div>
+
+            <div class="screens">
+              <!-- ================= 录音 ================= -->
+              <section class="scr" data-scr="recording">
+                <div class="tbar">
+                  <div class="trow">
+                    <h1>录音</h1>
+                    <div class="right">
+                      <button class="chip" data-sheet="device">
+                        <span class="dot"></span>
+                        <span class="lbl-on">已连接</span>
+                        <span class="lbl-off">已休眠</span>
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          style="opacity: 0.45">
+                          <path d="M9 5.5 15.5 12 9 18.5" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bd">
+                  <div class="day">11月26日</div>
+
+                  <div class="sh"><span>最近录音</span></div>
+
+                  <!-- 有内容 -->
+                  <div class="v-list">
+                    <button class="rrow" data-go="detail">
+                      <span class="main">
+                        <span class="ti">客户回访 · 星海物流</span>
+                        <span class="mt">今天 14:02 · 32 分 14 秒 · 6 条要点</span>
+                      </span>
+                      <span class="tail"><span class="tag ok">已整理</span></span>
+                    </button>
+                    <button class="rrow" data-go="detail">
+                      <span class="main">
+                        <span class="ti">仓储现场巡检</span>
+                        <span class="mt">今天 09:40 · 7 分 05 秒</span>
+                      </span>
+                      <span class="tail"><span class="tag ok">已整理</span></span>
+                    </button>
+                    <button class="rrow" data-go="detail">
+                      <span class="main">
+                        <span class="ti">产品周会要点</span>
+                        <span class="mt">昨天 11:02 · 18 分 12 秒</span>
+                      </span>
+                      <span class="tail"><span class="tag ok">已整理</span></span>
+                    </button>
+                    <button class="rrow" data-go="detail">
+                      <span class="main">
+                        <span class="ti">供应商比价电话</span>
+                        <span class="mt">11月22日 16:20 · 24 分 38 秒</span>
+                      </span>
+                      <span class="tail">
+                        <span class="tag bad">整理失败</span>
+                        <span class="retry">重试</span>
+                      </span>
+                    </button>
+                    <button class="rrow" data-go="detail" style="border-bottom: 0">
+                      <span class="main">
+                        <span class="ti">恒美家居 11 月回访</span>
+                        <span class="mt">11月21日 15:30 · 41 分 02 秒</span>
+                      </span>
+                      <span class="tail"><span class="tag ok">已整理</span></span>
+                    </button>
+                  </div>
+
+                  <!-- 空态 -->
+                  <div class="v-empty">
+                    <div class="empty">
+                      <div class="mark">
+                        <svg
+                          width="22"
+                          height="22"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <rect x="9" y="2.6" width="6" height="11" rx="3" />
+                          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.2" />
+                        </svg>
+                      </div>
+                      <h2>还没有录音</h2>
+                      <p>按一下录音卡上的录音键，或者用下面的按钮开始。停下之后音频会自动传上来，整理成要点和待办。</p>
+                      <ul class="steps">
+                        <li><span class="no">01</span><span class="tx">按住录音卡侧键两秒，等指示灯常亮</span></li>
+                        <li><span class="no">02</span><span class="tx">在右上角连接它，连过一次之后会自动连</span></li>
+                        <li><span class="no">03</span><span class="tx">开完会按停止，这里就会出现纪要</span></li>
+                      </ul>
+                      <button class="act" data-sheet="device">
+                        连接录音卡
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <path d="M9 5.5 15.5 12 9 18.5" />
+                        </svg>
+                      </button>
+                      <p class="note">不需要一直开着手机，录音卡自己会录。</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="dock">
+                  <div class="d-idle">
+                    <button class="dstart" data-sheet="device">
+                      <span class="dot"></span>
+                      <span class="lb"
+                        ><span class="lbl-start">开始录音</span><span class="lbl-connect">连接录音卡</span></span
+                      >
+                      <span class="rd">
+                        <svg
+                          width="22"
+                          height="22"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <rect x="9" y="2.6" width="6" height="11" rx="3" />
+                          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.2" />
+                        </svg>
+                      </span>
+                    </button>
+                    <div class="dcap">
+                      <span class="c-on">也可以按录音卡上的录音键</span
+                      ><span class="c-off">连上之后，卡里的录音会自动传上来</span>
+                    </div>
+                  </div>
+
+                  <div class="d-live">
+                    <div class="dbox">
+                      <div class="top">
+                        <span class="dot"></span><span class="st">正在录音</span>
+                        <span class="hook">手机放下就行</span>
+                      </div>
+                      <div class="row2">
+                        <span class="clock num">00:07:42</span>
+                        <button class="rbtn" aria-label="暂停">
+                          <svg width="17" height="17" viewBox="0 0 24 24">
+                            <rect x="8.4" y="5.5" width="3" height="13" rx="1.2" fill="currentColor" />
+                            <rect x="13.6" y="5.5" width="3" height="13" rx="1.2" fill="currentColor" />
+                          </svg>
+                        </button>
+                        <button class="stop" aria-label="停止并保存">停止并保存</button>
+                      </div>
+                      <div class="meta">
+                        <span>14:02 开始</span><span class="sp"></span><span>录音卡剩余 26 小时</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <nav class="tabbar">
+                  <button data-go="chat">
+                    <span class="pill"
+                      ><svg
+                        width="21"
+                        height="21"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path
+                          d="M20 12.4c0 3.6-3.6 6.5-8 6.5-1 0-2-.2-2.9-.5L5 20.6l1-3.5C4.8 15.7 4 14.2 4 12.4 4 8.8 7.6 5.9 12 5.9s8 2.9 8 6.5z" /></svg
+                    ></span>
+                    <span>问答</span>
+                  </button>
+                  <button class="on" data-go="rec-list">
+                    <span class="pill"
+                      ><svg
+                        width="21"
+                        height="21"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <rect x="9" y="2.6" width="6" height="11" rx="3" />
+                        <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.2" /></svg
+                    ></span>
+                    <span>录音</span>
+                  </button>
+                  <button data-go="kb">
+                    <span class="pill"
+                      ><svg
+                        width="21"
+                        height="21"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <ellipse cx="12" cy="5.8" rx="7.2" ry="2.8" />
+                        <path d="M4.8 5.8v12.4c0 1.6 3.2 2.8 7.2 2.8s7.2-1.2 7.2-2.8V5.8" />
+                        <path d="M4.8 12c0 1.6 3.2 2.8 7.2 2.8s7.2-1.2 7.2-2.8" /></svg
+                    ></span>
+                    <span>知识库</span>
+                  </button>
+                </nav>
+              </section>
+
+              <!-- ================= 问答 ================= -->
+              <section class="scr" data-scr="chat">
+                <div class="tbar">
+                  <div class="trow">
+                    <h1>问答</h1>
+                    <div class="right">
+                      <button class="ibtn" aria-label="历史会话">
+                        <svg
+                          width="21"
+                          height="21"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <path d="M3.6 12a8.4 8.4 0 1 0 2.6-6.1" />
+                          <path d="M3.3 4.4v4.5h4.5" />
+                          <path d="M12 7.7V12l3 1.8" />
+                        </svg>
+                      </button>
+                      <button class="ibtn" aria-label="选择知识库" data-sheet="kb">
+                        <svg
+                          width="21"
+                          height="21"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <ellipse cx="12" cy="5.8" rx="7.2" ry="2.8" />
+                          <path d="M4.8 5.8v12.4c0 1.6 3.2 2.8 7.2 2.8s7.2-1.2 7.2-2.8V5.8" />
+                          <path d="M4.8 12c0 1.6 3.2 2.8 7.2 2.8s7.2-1.2 7.2-2.8" />
+                        </svg>
+                      </button>
+                      <button class="ava" aria-label="我的">D</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bd">
+                  <!-- 结构不变：整块内容仍在纵向居中（对应现有 justify-center + pb-24） -->
+                  <div
+                    style="
+                      display: flex;
+                      flex-direction: column;
+                      justify-content: center;
+                      min-height: 100%;
+                      padding-bottom: 24px;
+                    ">
+                    <div class="hero">
+                      <h2>问一句</h2>
+                      <p>它会翻你存过的录音和文档，答完告诉你出处。</p>
+                    </div>
+
+                    <div class="sh"><span>试试这样问</span></div>
+                    <div style="border-radius: 14px; background: var(--p-wash); padding: 0 14px">
+                      <button
+                        class="rrow"
+                        style="border-bottom: 1px solid var(--p-line)"
+                        data-fill="这个知识库里有什么？">
+                        <span class="main"><span class="ti">这个知识库里有什么？</span></span>
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="var(--p-faint2)"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <path d="M9 5.5 15.5 12 9 18.5" />
+                        </svg>
+                      </button>
+                      <button
+                        class="rrow"
+                        style="border-bottom: 1px solid var(--p-line)"
+                        data-fill="帮我总结最近的文档">
+                        <span class="main"><span class="ti">帮我总结最近的文档</span></span>
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="var(--p-faint2)"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <path d="M9 5.5 15.5 12 9 18.5" />
+                        </svg>
+                      </button>
+                      <button class="rrow" style="border-bottom: 0" data-fill="用三句话解释一个概念">
+                        <span class="main"><span class="ti">用三句话解释一个概念</span></span>
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="var(--p-faint2)"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <path d="M9 5.5 15.5 12 9 18.5" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    <button class="card" style="margin-top: 14px" data-go="detail">
+                      <div class="k">继续上次</div>
+                      <div class="ti">客户回访 · 星海物流</div>
+                      <div class="mt num"><span>今天 14:02</span><span class="sp"></span><span>32 分 14 秒</span></div>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="inpbar">
+                  <div class="inp">输入问题…</div>
+                  <button class="send" aria-label="发送">
+                    <svg
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.1"
+                      stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M12 19.5V5.2M5.6 11.6 12 5.2l6.4 6.4" />
+                    </svg>
+                  </button>
+                </div>
+
+                <nav class="tabbar">
+                  <button class="on" data-go="chat">
+                    <span class="pill"
+                      ><svg
+                        width="21"
+                        height="21"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path
+                          d="M20 12.4c0 3.6-3.6 6.5-8 6.5-1 0-2-.2-2.9-.5L5 20.6l1-3.5C4.8 15.7 4 14.2 4 12.4 4 8.8 7.6 5.9 12 5.9s8 2.9 8 6.5z" /></svg
+                    ></span>
+                    <span>问答</span>
+                  </button>
+                  <button data-go="rec-list">
+                    <span class="pill"
+                      ><svg
+                        width="21"
+                        height="21"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <rect x="9" y="2.6" width="6" height="11" rx="3" />
+                        <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.2" /></svg
+                    ></span>
+                    <span>录音</span>
+                  </button>
+                  <button data-go="kb">
+                    <span class="pill"
+                      ><svg
+                        width="21"
+                        height="21"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <ellipse cx="12" cy="5.8" rx="7.2" ry="2.8" />
+                        <path d="M4.8 5.8v12.4c0 1.6 3.2 2.8 7.2 2.8s7.2-1.2 7.2-2.8V5.8" />
+                        <path d="M4.8 12c0 1.6 3.2 2.8 7.2 2.8s7.2-1.2 7.2-2.8" /></svg
+                    ></span>
+                    <span>知识库</span>
+                  </button>
+                </nav>
+              </section>
+
+              <!-- ================= 知识库 ================= -->
+              <section class="scr" data-scr="kb">
+                <div class="tbar">
+                  <div class="trow">
+                    <h1>知识库</h1>
+                    <div class="right">
+                      <button class="ibtn" aria-label="新建知识库">
+                        <svg
+                          width="22"
+                          height="22"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="8.6" />
+                          <path d="M12 8v8M8 12h8" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bd">
+                  <!-- 有内容 -->
+                  <div class="v-list">
+                    <div class="day">4 个库 · 共 41 篇</div>
+
+                    <button class="kb" style="margin-top: 14px">
+                      <div class="top"><span class="ti">果核演示库</span><span class="cnt num">2 篇</span></div>
+                      <div class="ds">用于 App 验收录音与问答的演示知识库</div>
+                      <div class="ft"><span class="upd">9 月 3 日更新</span></div>
+                    </button>
+
+                    <button class="kb">
+                      <div class="top"><span class="ti">客户访谈</span><span class="cnt num">9 篇</span></div>
+                      <div class="ds">星海物流、恒美家居的实施沟通记录，按客户分文件夹</div>
+                      <div class="ft"><span class="upd">11 月 25 日更新</span></div>
+                    </button>
+
+                    <button class="kb">
+                      <div class="top"><span class="ti">产品资料</span><span class="cnt num">23 篇</span></div>
+                      <div class="ds">需求文档、版本说明、接口变更记录</div>
+                      <div class="ft"><span class="upd">11 月 24 日更新</span><span class="tag ok">解析中 2</span></div>
+                    </button>
+
+                    <button class="kb">
+                      <div class="top">
+                        <span class="ti">竞品拆解 · 定位与价格</span><span class="cnt num">7 篇</span>
+                      </div>
+                      <div class="ds">Plaud、讯飞听见、通义听悟三家今年的版本变化与报价</div>
+                      <div class="ft"><span class="upd">11 月 19 日更新</span></div>
+                    </button>
+                  </div>
+
+                  <!-- 空态 -->
+                  <div class="v-empty">
+                    <div class="empty">
+                      <div class="mark">
+                        <svg
+                          width="22"
+                          height="22"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <ellipse cx="12" cy="5.8" rx="7.2" ry="2.8" />
+                          <path d="M4.8 5.8v12.4c0 1.6 3.2 2.8 7.2 2.8s7.2-1.2 7.2-2.8V5.8" />
+                          <path d="M4.8 12c0 1.6 3.2 2.8 7.2 2.8s7.2-1.2 7.2-2.8" />
+                        </svg>
+                      </div>
+                      <h2>还没有知识库</h2>
+                      <p>建一个库，把文档和录音放进去，问答就会从里面找答案并标出处。</p>
+                      <button class="act">
+                        新建知识库
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <path d="M9 5.5 15.5 12 9 18.5" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <nav class="tabbar">
+                  <button data-go="chat">
+                    <span class="pill"
+                      ><svg
+                        width="21"
+                        height="21"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path
+                          d="M20 12.4c0 3.6-3.6 6.5-8 6.5-1 0-2-.2-2.9-.5L5 20.6l1-3.5C4.8 15.7 4 14.2 4 12.4 4 8.8 7.6 5.9 12 5.9s8 2.9 8 6.5z" /></svg
+                    ></span>
+                    <span>问答</span>
+                  </button>
+                  <button data-go="rec-list">
+                    <span class="pill"
+                      ><svg
+                        width="21"
+                        height="21"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <rect x="9" y="2.6" width="6" height="11" rx="3" />
+                        <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.2" /></svg
+                    ></span>
+                    <span>录音</span>
+                  </button>
+                  <button class="on" data-go="kb">
+                    <span class="pill"
+                      ><svg
+                        width="21"
+                        height="21"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <ellipse cx="12" cy="5.8" rx="7.2" ry="2.8" />
+                        <path d="M4.8 5.8v12.4c0 1.6 3.2 2.8 7.2 2.8s7.2-1.2 7.2-2.8V5.8" />
+                        <path d="M4.8 12c0 1.6 3.2 2.8 7.2 2.8s7.2-1.2 7.2-2.8" /></svg
+                    ></span>
+                    <span>知识库</span>
+                  </button>
+                </nav>
+              </section>
+
+              <!-- ================= 录音详情 ================= -->
+              <section class="scr" data-scr="detail">
+                <header class="hd">
+                  <button class="ibtn" style="margin-left: -6px" data-go="rec-list" aria-label="返回">
+                    <svg
+                      width="21"
+                      height="21"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.9"
+                      stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M15 5.5 8.5 12 15 18.5" />
+                    </svg>
+                  </button>
+                  <span class="t" style="flex: 1; text-align: center">录音详情</span>
+                  <button class="r" style="margin-left: 0">存知识库</button>
+                </header>
+
+                <div class="bd">
+                  <div class="dmeta">
+                    <span>今天 14:02</span><span class="sp"></span><span>32 分 14 秒</span><span class="sp"></span
+                    ><span>录音卡</span>
+                  </div>
+                  <h2 class="dtitle">客户回访 · 星海物流</h2>
+                  <p class="dtldr">
+                    客户最在意实施周期，价格不是主要障碍；9 月停机上线的硬约束，决定了下周五必须看到两个仓的试点方案。
+                  </p>
+
+                  <div class="chap">
+                    <div class="now num"><span>00:00</span><span style="color: var(--p-faint)">·</span><b>开场</b></div>
+                    <div class="chips">
+                      <button class="on">开场</button>
+                      <button>实施</button>
+                      <button>试点</button>
+                      <button>决策</button>
+                      <button>收尾</button>
+                    </div>
+                  </div>
+
+                  <div class="sect">
+                    <div class="h"><span class="no">01</span><span class="tx">要点</span></div>
+                    <button class="pt">
+                      <span class="tc num">12:29</span>
+                      <span class="tx">实施周期比报价更敏感，客户内部已经把 9 月停机写进了排期。</span>
+                    </button>
+                    <button class="pt">
+                      <span class="tc num">18:02</span>
+                      <span class="tx">试点只要两个仓，先验证入库和盘点两条链路，跑一个月看数据。</span>
+                    </button>
+                    <button class="pt">
+                      <span class="tc num">21:38</span>
+                      <span class="tx">决策人是运营总监，IT 只负责接口，不参与选型。</span>
+                    </button>
+                  </div>
+
+                  <div class="sect">
+                    <div class="h"><span class="no">02</span><span class="tx">待办</span></div>
+                    <div class="todo done">
+                      <span class="bx"
+                        ><svg
+                          width="11"
+                          height="11"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="3"
+                          stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <path d="M4.5 12.5 9.5 17.5 19.5 6.5" /></svg
+                      ></span>
+                      <span class="main">
+                        <span class="tx">下周五前发试点方案</span>
+                        <span class="by">我 · 截止 12/05</span>
+                      </span>
+                      <span class="tc num">29:40</span>
+                    </div>
+                    <div class="todo">
+                      <span class="bx"></span>
+                      <span class="main">
+                        <span class="tx">要 9 月停机窗口的排期表</span>
+                        <span class="by">客户 IT · 截止 12/02</span>
+                      </span>
+                      <span class="tc num">24:08</span>
+                    </div>
+                  </div>
+
+                  <button class="trans">
+                    <span style="flex: 1; text-align: left">逐字稿</span>
+                    <span style="font-size: 11.5px; color: var(--p-faint)">128 段</span>
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="var(--p-faint2)"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M9 5.5 15.5 12 9 18.5" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="play">
+                  <div class="seek"><span class="knob"></span></div>
+                  <div class="controls">
+                    <button class="pbtn" aria-label="播放">
+                      <svg width="15" height="15" viewBox="0 0 24 24">
+                        <path d="M8.2 5.4v13.2L18.8 12z" fill="currentColor" />
+                      </svg>
+                    </button>
+                    <span class="ptime num"><b>00:00</b> / 32:14</span>
+                    <span class="ctrl"><span>−15"</span><span>+15"</span><span>1.0×</span></span>
+                  </div>
+                </div>
+              </section>
+
+              <!-- ================= 弹层 ================= -->
+              <div class="sheet-wrap" data-sheet="device">
+                <div class="backdrop" data-close></div>
+                <div class="sheet">
+                  <div class="grab"></div>
+                  <h3>录音卡<button class="done" data-close>完成</button></h3>
+                  <div
+                    style="
+                      display: flex;
+                      align-items: center;
+                      gap: 10px;
+                      padding: 12px;
+                      border-radius: 11px;
+                      background: var(--p-wash);
+                      margin-bottom: 8px;
+                    ">
+                    <span style="width: 7px; height: 7px; border-radius: 50%; background: var(--p-red)"></span>
+                    <span style="flex: 1; font-size: 14px">CB08 · 已连接</span>
+                    <span style="font-size: 11.5px; color: var(--p-muted); font-variant-numeric: tabular-nums"
+                      >92% · 剩 26 小时</span
+                    >
+                  </div>
+                  <button class="opt">待同步文件<span class="sub">0 个</span></button>
+                  <button class="opt">收音灵敏度<span class="sub">中</span></button>
+                  <button class="opt">断开连接<span class="sub">休眠 5 分钟</span></button>
+                </div>
+              </div>
+
+              <div class="sheet-wrap" data-sheet="kb">
+                <div class="backdrop" data-close></div>
+                <div class="sheet">
+                  <div class="grab"></div>
+                  <h3>选择知识库<button class="done" data-close>应用</button></h3>
+                  <button class="opt">全部知识库<span class="sub">4 个</span></button>
+                  <button class="opt">客户访谈<span class="sub">9 篇</span></button>
+                  <button class="opt">产品资料<span class="sub">23 篇</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes" id="notes"></aside>
+      </div>
+
+      <!-- ================= 规范页 ================= -->
+      <section class="spec" id="spec">
+        <div class="spec-inner">
+          <p class="kicker">DESIGN SPEC · 2026.11</p>
+          <h1>果核 · 统一与修复</h1>
+          <p class="lead">
+            这一版不改信息架构，只做四件事：三个 Tab
+            用同一套视觉规则、把两处真实重叠修掉、空态给出图形与出口、深色模式真的能用。
+          </p>
+
+          <section>
+            <h2>00 这一版改了什么</h2>
+            <table>
+              <tr>
+                <th>#</th>
+                <th>问题</th>
+                <th>改法</th>
+              </tr>
+              <tr>
+                <td>1</td>
+                <td>深色模式下 Tab 栏白底黑字、输入框占位符是浅色</td>
+                <td>
+                  Tab 栏与原生控件改用运行时主题；详情页硬编码的 <code>#F1EFEA</code> /
+                  <code>#C9C4BA</code> 换成会翻转的 token
+                </td>
+              </tr>
+              <tr>
+                <td>2</td>
+                <td>录音详情章节条右侧被切出屏幕</td>
+                <td>章节片由「按时长分宽度」改成等宽，并删掉与顶部重复的时间尺</td>
+              </tr>
+              <tr>
+                <td>3</td>
+                <td>知识库下拉刷新时 spinner 压在卡片上</td>
+                <td>内容顶部先放一行概览（纯文字），spinner 落在文字区，不再压卡片</td>
+              </tr>
+              <tr>
+                <td>4</td>
+                <td>三个 Tab 是三套语法：20px 左标题 / 16px 居中标题 / 13px 分组标签，卡片一处有边框一处没有</td>
+                <td>统一：根 Tab 26px 左对齐标题、分组 12px、卡片 wash 无边框圆角 14、列表行细线 12px</td>
+              </tr>
+              <tr>
+                <td>5</td>
+                <td>两个空态都只有一行灰字</td>
+                <td>补图形 + 一句说明 + 一个出口动作</td>
+              </tr>
+              <tr>
+                <td>6</td>
+                <td>切屏、按压都是硬切</td>
+                <td>屏幕切换 160ms 淡入 + 3px 位移；可点元素按压加透明度</td>
+              </tr>
+            </table>
+          </section>
+
+          <section>
+            <h2>01 三条原则</h2>
+            <p class="note">原则要能用来拒绝需求。</p>
+            <h3>01 一屏一个实心按钮</h3>
+            <p class="lead" style="font-size: 13px">
+              每屏只允许一个墨黑实心动作（录音条 / 发送 /
+              保存）。其余动作是文字链接或描边。两个实心按钮并列，用户要先读字才能选。
+            </p>
+            <h3>02 层级靠字号与留白</h3>
+            <p class="lead" style="font-size: 13px">
+              同一屏最多两个「重」元素。分组用 20–24 的间距和 1px 分隔线，不靠加边框、不靠卡片套卡片。
+            </p>
+            <h3>03 结构不动，只改表达</h3>
+            <p class="lead" style="font-size: 13px">
+              这一版不新增区块、不重排顺序、不挪功能位置。理由见「明确不做」第一条。
+            </p>
+          </section>
+
+          <section>
+            <h2>02 色彩与字阶</h2>
+            <p class="note">颜色沿用现有 token，不新增。语义红只用于录音状态与失败。</p>
+            <div class="swatches">
+              <div class="sw"><i style="background: #16181b"></i><b>主文字</b><span>#16181B</span></div>
+              <div class="sw"><i style="background: #3d4146"></i><b>正文</b><span>#3D4146</span></div>
+              <div class="sw"><i style="background: #6b6f76"></i><b>次要</b><span>#6B6F76</span></div>
+              <div class="sw"><i style="background: #edebe6"></i><b>分隔</b><span>#EDEBE6</span></div>
+              <div class="sw"><i style="background: #f6f4f0"></i><b>浅底 / 卡</b><span>#F6F4F0</span></div>
+              <div class="sw"><i style="background: #0c64d0"></i><b>文字链接</b><span>#0C64D0</span></div>
+              <div class="sw"><i style="background: #ff5a46"></i><b>录音 / 失败</b><span>#FF5A46</span></div>
+            </div>
+            <table>
+              <tr>
+                <th>用途</th>
+                <th>字号 / 行高</th>
+                <th>字重</th>
+              </tr>
+              <tr>
+                <td>T1 根 Tab 标题 / 详情标题</td>
+                <td>26 / 34</td>
+                <td>600</td>
+              </tr>
+              <tr>
+                <td>T2 正文引导 / 区块大标题</td>
+                <td>20 / 28</td>
+                <td>500</td>
+              </tr>
+              <tr>
+                <td>T3 列表行 / 卡标题</td>
+                <td>14.5 / 20</td>
+                <td>400 · 卡标题 500</td>
+              </tr>
+              <tr>
+                <td>T4 元信息 / 分组标签</td>
+                <td>11.5–12.5 / 17–19</td>
+                <td>400</td>
+              </tr>
+              <tr>
+                <td>T5 数字 / 时间码</td>
+                <td>11.5 / 16</td>
+                <td>400 · tabular</td>
+              </tr>
+            </table>
+            <h3>深色</h3>
+            <p class="lead" style="font-size: 13px">
+              深色不新造一套色，只把同一组 token 换成 <code>global.css</code> 里已有的 <code>.dark</code> 值。Tab
+              栏、输入框占位符这两个「拿不到 CSS 变量」的位置，用同一组值补进 <code>variables.ts</code>。
+            </p>
+          </section>
+
+          <section>
+            <h2>03 组件</h2>
+            <p class="note">全 App 只有四类容器：实心主按钮、wash 卡片、细线列表行、状态 tag。</p>
+            <table>
+              <tr>
+                <th>组件</th>
+                <th>规则</th>
+              </tr>
+              <tr>
+                <td>实心主按钮</td>
+                <td>墨黑 + 页面底色文字，圆角 999（条）或 12（块）；每屏仅一个</td>
+              </tr>
+              <tr>
+                <td>wash 卡片</td>
+                <td>浅底、圆角 14、padding 14、无边框；只在「可点且独立」时用</td>
+              </tr>
+              <tr>
+                <td>细线列表行</td>
+                <td>padding 12 0，1px 分隔线</td>
+              </tr>
+              <tr>
+                <td>状态 tag</td>
+                <td>10px、圆角 5、三档：已整理 / 失败 / 中性</td>
+              </tr>
+              <tr>
+                <td>设备胶囊</td>
+                <td>高 30、圆角 999、浅底；连接时红点，休眠时灰点</td>
+              </tr>
+              <tr>
+                <td>空态</td>
+                <td>44px 图标块 + 一句话 + 三步说明 + 一个动作；动作与本屏主按钮走同一条路径，不引入第二个动作</td>
+              </tr>
+            </table>
+          </section>
+
+          <section>
+            <h2>04 明确不做</h2>
+            <p class="note">每条写清为什么，否则下一版会被重新提出来。</p>
+            <table>
+              <tr>
+                <th>不做</th>
+                <th>原因</th>
+              </tr>
+              <tr>
+                <td>不改三 Tab 结构与页面层级</td>
+                <td>Snapchat 2018 全量重排 UI 换来百万请愿与使用量首次下降；2025 再试极简重做仍放弃</td>
+              </tr>
+              <tr>
+                <td>不改问答首页的 hero 位置</td>
+                <td>居中 hero 是现有形态，属于结构；这一版只把标题从 26 降到 20，避免与左上页面标题同级</td>
+              </tr>
+              <tr>
+                <td>不给录音 Tab 加今日概览 / 主卡 / 分组</td>
+                <td>那是重排首屏信息层级，不在「统一 + 修复」范围</td>
+              </tr>
+              <tr>
+                <td>不做录音波形</td>
+                <td>音频录在卡上，手机没有实时电平，画出来就是假的</td>
+              </tr>
+              <tr>
+                <td>不加自定义字体</td>
+                <td>中文包体积翻倍，且 12px 下衬线可读性反而下降</td>
+              </tr>
+              <tr>
+                <td>不做卡片套卡片</td>
+                <td>层级一旦靠框线表达，页面就会越改越「努力」</td>
+              </tr>
+            </table>
+          </section>
+
+          <section>
+            <h2>05 字段对照</h2>
+            <p class="note">界面上每个数字都要能指回真实字段；缺失时明确降级，不留空位。</p>
+            <table>
+              <tr>
+                <th>界面元素</th>
+                <th>字段</th>
+                <th>缺失时</th>
+              </tr>
+              <tr>
+                <td>知识库概览「4 个库 · 共 41 篇」</td>
+                <td>列表长度 + <code>knowledge_count</code> 之和</td>
+                <td>0 个时整行不显示，改走空态</td>
+              </tr>
+              <tr>
+                <td>知识库「9 月 3 日更新」</td>
+                <td><code>updated_at</code></td>
+                <td>不渲染这一行</td>
+              </tr>
+              <tr>
+                <td>录音行「6 条要点」</td>
+                <td><code>summary.key_points.length</code></td>
+                <td>不显示该段</td>
+              </tr>
+              <tr>
+                <td>录音行状态 tag</td>
+                <td><code>status</code> + <code>displayStatus()</code></td>
+                <td>ready 显示「已整理」</td>
+              </tr>
+              <tr>
+                <td>章节片</td>
+                <td><code>key_points[].start_ms</code> 去重 + 首尾</td>
+                <td>少于 2 段时整块不渲染</td>
+              </tr>
+            </table>
+          </section>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        var NAV = [
+          {
+            group: '录音',
+            id: 'rec-list',
+            no: '01',
+            label: '有内容',
+            scr: 'recording',
+            state: '',
+            title: '录音 · 有内容',
+            lead: '结构与现在一致：日期 / 最近录音 / 列表 / 录音条。只统一了字号、间距、分隔与 tag。',
+            secs: [
+              [
+                '关键交互',
+                ['点胶囊 → 设备面板（待同步 / 灵敏度 / 断开）', '点行 → 录音详情；最近录音超过 5 条时出现「全部 ›」'],
+              ],
+              [
+                '改了什么',
+                [
+                  '标题 20 → 26/600，与详情页同级；日期 11 → 12，与元信息同一档',
+                  '分组标签「最近录音」13 → 12，和知识库、问答共用一档',
+                  '行内标题 15 → 14.5，元信息 12 → 11.5，圆角与分隔保持细线',
+                ],
+              ],
+            ],
+          },
+          {
+            group: '录音',
+            id: 'rec-offline',
+            no: '02',
+            label: '未连接',
+            scr: 'recording',
+            state: 'offline',
+            title: '录音 · 未连接',
+            lead: '列表照常可读可点，只有胶囊和底部条换词 —— 看昨天的纪要不需要连卡。',
+            secs: [
+              [
+                '关键交互',
+                ['底部条从「开始录音」变「连接录音卡」，点了开设备面板', '胶囊红点变灰点、文案变「已休眠」'],
+              ],
+              ['改了什么', ['上一版这一屏会把主按钮置灰，页面上没有任何可点的主入口；现在它永远可点']],
+            ],
+          },
+          {
+            group: '录音',
+            id: 'rec-empty',
+            no: '03',
+            label: '空态',
+            scr: 'recording',
+            state: 'empty',
+            title: '录音 · 空态',
+            lead: '原来是一行灰字「还没有录音。停止录音后会在这里自动同步。」现在给图形、一句说明和一个出口。',
+            secs: [
+              [
+                '关键交互',
+                [
+                  '「连接录音卡」与底部条同一条路径 —— 同一个动作的两个入口，不引入第二个动作',
+                  '空态留在列表位置，不改成整屏 —— 那是结构改动',
+                ],
+              ],
+              ['真数据 / 假设', ['「不需要一直开着手机」是录音卡相对手机录音的唯一优势，写出来才有说服力']],
+            ],
+          },
+          {
+            group: '录音',
+            id: 'rec-live',
+            no: '04',
+            label: '录音中',
+            scr: 'recording',
+            state: 'live',
+            title: '录音 · 录音中',
+            lead: '列表保留在下面，用户能一边等一边翻上一条。只换了计时块的排版。',
+            secs: [
+              ['关键交互', ['暂停 / 继续 / 停止并保存', '「手机放下就行」是这一态唯一要传达的信息']],
+              [
+                '改了什么',
+                [
+                  '深色卡片上的次要文字从 #7D848B 提到 #9098A2，原来在墨黑底上偏暗',
+                  '深色模式里整条录音条不再固定墨黑，跟着 token 翻转',
+                ],
+              ],
+            ],
+          },
+          {
+            group: '主流程',
+            id: 'chat',
+            no: '05',
+            label: '问答',
+            title: '问答',
+            lead: '结构完全不变：hero 在中间、建议卡、最近录音、输入在底部。只统一标题与列表语法。',
+            secs: [
+              ['关键交互', ['点建议项 → 填进输入框（不是直接发送）', '右上三个入口：历史 / 知识库范围 / 我的']],
+              [
+                '改了什么',
+                [
+                  '左上标题从居中的「新会话」改成左对齐「问答」，与另外两个 Tab 同一套',
+                  '中间「问一句」26 → 20，避免和页面标题同级打架',
+                  '建议行字号 15 → 14.5，卡圆角 12 → 14，与知识库卡一致',
+                ],
+              ],
+            ],
+          },
+          {
+            group: '主流程',
+            id: 'kb',
+            no: '06',
+            label: '知识库',
+            title: '知识库',
+            lead: '仍是卡片列表，改的是卡片语言：去掉「边框 + 浅底」双重表达，补一行更新时间。',
+            secs: [
+              [
+                '关键交互',
+                ['点卡 → 库详情；长按 → 置顶 / 删除的面板', '右上 + 新建，不提供模型选择（服务端自动取平台默认）'],
+              ],
+              [
+                '改了什么',
+                [
+                  '标题居中 16 → 左对齐 26，与录音/问答统一',
+                  '卡片去掉 1px 边框，只留浅底与 14 圆角',
+                  '「解析中」从彩色圆点变成与录音同一套的状态 tag',
+                  '下拉刷新：顶部先有一行概览文字，spinner 落在文字区，不再压住第一张卡',
+                ],
+              ],
+            ],
+          },
+          {
+            group: '主流程',
+            id: 'kb-empty',
+            no: '07',
+            label: '知识库空态',
+            scr: 'kb',
+            state: 'empty',
+            title: '知识库 · 空态',
+            lead: '原来是居中的一行字加一个按钮，现在补图形与说明，动作仍只有一个。',
+            secs: [
+              ['关键交互', ['「新建知识库」打开现有创建面板；右上角的 + 保留']],
+              ['真数据 / 假设', ['新用户默认是独立空租户，这一屏是首次使用的必经路径']],
+            ],
+          },
+          {
+            group: '主流程',
+            id: 'detail',
+            no: '08',
+            label: '录音详情',
+            title: '录音详情',
+            lead: '这一屏只修一处：章节条右侧被切出屏幕。其余保持 —— 它本来就是全 App 最好的一屏。',
+            secs: [
+              ['关键交互', ['点章节片跳到该段；点要点时间码选址', '待办勾选只写本地，不同步服务端']],
+              [
+                '为什么这样',
+                [
+                  '原来章节片按各段时长分配宽度，8% 的一段塞不下两个字，整行溢出到屏幕右侧',
+                  '改成等宽后永远不溢出；位置信息交给底部播放条，两处不再重复',
+                  '顶部「00:00 · 开场」已经给出当前位置，下面那条 00:00…32:14 的尺子删掉',
+                ],
+              ],
+            ],
+          },
+        ];
+
+        var $ = function (s, r) {
+          return (r || document).querySelector(s);
+        };
+        var $$ = function (s, r) {
+          return Array.prototype.slice.call((r || document).querySelectorAll(s));
+        };
+        var state = { nav: NAV[0].id, booted: false };
+
+        var BRAND = {
+          mark: '果',
+          logo:
+            'data:image/svg+xml,' +
+            encodeURIComponent(
+              "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 602 600'><rect x='0' y='213' width='62' height='174' rx='31' fill='#167BF1'/><rect x='135' y='136' width='62' height='328' rx='31' fill='#167BF1'/><rect x='270' y='0' width='62' height='600' rx='31' fill='#167BF1'/><rect x='405' y='136' width='62' height='328' rx='31' fill='#167BF1'/><rect x='540' y='213' width='62' height='174' rx='31' fill='#167BF1'/></svg>",
+            ),
+        };
+
+        function navById(id) {
+          for (var i = 0; i < NAV.length; i++) if (NAV[i].id === id) return NAV[i];
+          return null;
+        }
+
+        function el(tag, cls, text) {
+          var n = document.createElement(tag);
+          if (cls) n.className = cls;
+          if (text != null) n.textContent = text;
+          return n;
+        }
+        function rich(node, text) {
+          String(text)
+            .split(/(<code>[\s\S]*?<\/code>)/)
+            .forEach(function (part) {
+              var m = part.match(/^<code>([\s\S]*)<\/code>$/);
+              if (m) node.appendChild(el('code', null, m[1]));
+              else if (part) node.appendChild(document.createTextNode(part));
+            });
+          return node;
+        }
+
+        var groups = {};
+        NAV.forEach(function (n) {
+          (groups[n.group] = groups[n.group] || []).push(n);
+        });
+        var rail = $('#rail');
+        Object.keys(groups).forEach(function (g) {
+          var box = el('div', 'rail-group');
+          box.appendChild(el('h3', null, g));
+          groups[g].forEach(function (n) {
+            var b = el('button', 'ritem');
+            b.dataset.go = n.id;
+            b.appendChild(el('span', 'n', n.no));
+            b.appendChild(document.createTextNode(n.label));
+            box.appendChild(b);
+          });
+          rail.appendChild(box);
+        });
+        var foot = el('div', 'rail-foot');
+        foot.appendChild(el('b', null, '怎么读这份稿'));
+        foot.appendChild(document.createElement('br'));
+        foot.appendChild(document.createTextNode('左边选屏，中间可点，右上切深浅色。所有数据为模拟。'));
+        rail.appendChild(foot);
+
+        function setView(v) {
+          document.body.dataset.view = v;
+          $$('[data-view]').forEach(function (b) {
+            b.classList.toggle('on', b.dataset.view === v);
+          });
+          $('#spec').classList.toggle('on', v === 'spec');
+          if (v === 'spec')
+            $$('.ritem').forEach(function (b) {
+              b.classList.remove('on');
+            });
+          else updateRail();
+        }
+
+        function setTheme(t) {
+          document.body.dataset.theme = t;
+          $$('[data-theme]').forEach(function (b) {
+            b.classList.toggle('on', b.dataset.theme === t);
+          });
+        }
+
+        function updateRail() {
+          $$('.ritem').forEach(function (b) {
+            b.classList.toggle('on', b.dataset.go === state.nav);
+          });
+        }
+
+        function renderNotes(id) {
+          var n = NAV.filter(function (x) {
+            return x.id === id;
+          })[0];
+          if (!n) return;
+          var box = $('#notes');
+          box.textContent = '';
+          box.appendChild(el('p', 'no', n.no + ' / ' + String(NAV.length).padStart(2, '0')));
+          box.appendChild(el('h2', null, n.title));
+          box.appendChild(el('p', 'lead', n.lead));
+          n.secs.forEach(function (sec) {
+            var d = el('div', 'nsec');
+            d.appendChild(el('h4', null, sec[0]));
+            var ul = el('ul');
+            sec[1].forEach(function (x) {
+              ul.appendChild(rich(el('li'), x));
+            });
+            d.appendChild(ul);
+            box.appendChild(d);
+          });
+          var more = el('button', 'more', '看设计规范 →');
+          more.dataset.view = 'spec';
+          box.appendChild(more);
+        }
+
+        function go(id) {
+          var n = navById(id) || { id: id, scr: id, state: '' };
+          var sec = n.scr || n.id;
+          closeSheets();
+          state.nav = n.id;
+          $$('.scr').forEach(function (s) {
+            s.classList.toggle('on', s.dataset.scr === sec);
+          });
+          var on = $('.scr.on');
+          if (on) {
+            on.dataset.state = n.state || '';
+            if (state.booted) on.dataset.anim = '1';
+          }
+          renderNotes(n.id);
+          setView('proto');
+          updateRail();
+          var bd = $('.scr.on .bd');
+          if (bd) bd.scrollTop = 0;
+          state.booted = true;
+        }
+
+        function openSheet(name) {
+          var node = $('.sheet-wrap[data-sheet="' + name + '"]');
+          if (node) node.classList.add('on');
+        }
+        function closeSheets() {
+          $$('.sheet-wrap.on').forEach(function (node) {
+            node.classList.remove('on');
+          });
+        }
+
+        document.addEventListener('click', function (e) {
+          var t = e.target.closest('[data-go],[data-sheet],[data-close],[data-view],[data-fill],[data-theme]');
+          if (!t) return;
+          if (t.dataset.go) return go(t.dataset.go);
+          if (t.dataset.sheet) return openSheet(t.dataset.sheet);
+          if (t.hasAttribute('data-close')) return closeSheets();
+          if (t.dataset.view) return setView(t.dataset.view);
+          if (t.dataset.theme) return setTheme(t.dataset.theme);
+          if (t.dataset.fill) {
+            var inp = $('.scr.on .inp');
+            if (inp) {
+              inp.textContent = t.dataset.fill;
+              inp.style.color = 'var(--p-ink)';
+            }
+          }
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') closeSheets();
+        });
+
+        var q = new URLSearchParams(location.search);
+        if (q.get('bare')) document.body.classList.add('bare');
+
+        setTheme(q.get('theme') === 'dark' ? 'dark' : 'light');
+        go(q.get('scr') || q.get('bare') || NAV[0].id);
+        if (q.get('state')) {
+          var onScr = $('.scr.on');
+          if (onScr) onScr.dataset.state = q.get('state');
+        }
+        (function paintBrand() {
+          var box = $('#brand');
+          if (!box) return;
+          if (BRAND.logo) {
+            box.textContent = '';
+            var img = document.createElement('img');
+            img.src = BRAND.logo;
+            img.alt = '';
+            box.appendChild(img);
+          } else {
+            box.textContent = BRAND.mark;
+          }
+        })();
+        if (q.get('view') === 'spec') setView('spec');
+      })();
+    </script>
+  </body>
+</html>

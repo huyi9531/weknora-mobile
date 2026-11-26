@@ -103,3 +103,6 @@ apps/mobile/modules/pnote/android/.gradle/
 
 # Local WeKnora dev binary
 services/weknora/server.exe
+
+# 原型截图是校验产物，用 proto-html 的 scripts/shots.mjs 重新生成即可
+/docs/proto/shots/
