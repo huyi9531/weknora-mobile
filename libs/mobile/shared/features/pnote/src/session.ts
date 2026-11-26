@@ -13,6 +13,7 @@ import {
 } from './native';
 import {
   parseBattery,
+  parseBoundDevice,
   parseCapacity,
   parseConnection,
   parseDeleteResult,
@@ -28,6 +29,7 @@ import {
   parseSn,
   parseTransferState,
   transferErrorMessage,
+  type PNoteBoundDevice,
   type PNoteDevice,
   type PNoteEvent,
   type PNoteFile,
@@ -54,6 +56,11 @@ export interface PNoteSessionState {
   phase: PNotePhase;
   devices: Array<PNoteDevice>;
   device: PNoteDevice | null;
+  /**
+   * The card this install is bound to. Persisted under `pnoteLastDevice`; null
+   * means 「not bound yet」, which is the only state that allows binding a new card.
+   */
+  boundDevice: PNoteBoundDevice | null;
   files: Array<PNoteFile>;
   recordingState: PNoteRecordingState;
   recordingSeconds: number;
@@ -105,6 +112,7 @@ const initialState: PNoteSessionState = {
   phase: 'idle',
   devices: [],
   device: null,
+  boundDevice: null,
   files: [],
   recordingState: 'idle',
   recordingSeconds: 0,
@@ -159,26 +167,11 @@ const IDLE_BACKGROUND_MS = 60 * 1000;
 // re-arm the timer on every progress event.
 export const TRANSFER_STALL_TIMEOUT_MS = 60 * 1000;
 
-const readLastDevice = (): PNoteDevice | null => {
+const readBoundDevice = (): PNoteBoundDevice | null => {
   try {
-    const raw = appStorageService.pnoteLastDevice.get();
-
-    if (!raw) {
-      return null;
-    }
-
-    const parsed = JSON.parse(raw) as Partial<PNoteDevice>;
-
-    if (!parsed.name || !parsed.address) {
-      return null;
-    }
-
-    return {
-      name: parsed.name === 'null' || parsed.name === 'undefined' ? '录音卡' : parsed.name,
-      address: parsed.address,
-      productType: parsed.productType,
-    };
+    return parseBoundDevice(appStorageService.pnoteLastDevice.get());
   } catch {
+    // Storage must never make the card unusable.
     return null;
   }
 };
@@ -248,6 +241,8 @@ export class PNoteSession {
     if (!this.ensureNative()) {
       return release;
     }
+
+    this.setState({ boundDevice: readBoundDevice() });
 
     if (options?.autoConnect) {
       void this.autoConnect();
@@ -353,7 +348,7 @@ export class PNoteSession {
           address: connection.address || this.state.device?.address || '',
         };
 
-        this.saveLastDevice(deviceInfo);
+        this.saveBoundDevice(deviceInfo, this.state.sn ?? null);
         this.setState({
           device: deviceInfo,
           phase: 'connected',
@@ -727,12 +722,26 @@ export class PNoteSession {
     }
   };
 
-  private saveLastDevice = (device: PNoteDevice): void => {
+  private saveBoundDevice = (device: PNoteDevice, sn: string | null): void => {
+    const bound: PNoteBoundDevice = { name: device.name, address: device.address, sn };
+
     try {
-      appStorageService.pnoteLastDevice.set(JSON.stringify({ name: device.name, address: device.address }));
+      appStorageService.pnoteLastDevice.set(JSON.stringify(bound));
     } catch {
       // Persistence must not block a connection.
     }
+
+    this.setState({ boundDevice: bound });
+  };
+
+  private clearBoundDevice = (): void => {
+    try {
+      appStorageService.pnoteLastDevice.remove();
+    } catch {
+      // Best-effort cleanup; the state below is still authoritative this session.
+    }
+
+    this.setState({ boundDevice: null });
   };
 
   private startRecordTimer = (reset = false): void => {
@@ -826,7 +835,7 @@ export class PNoteSession {
       return;
     }
 
-    const lastDevice = readLastDevice();
+    const lastDevice = this.state.boundDevice ?? readBoundDevice();
 
     if (lastDevice) {
       this.autoConnectRequested = true;

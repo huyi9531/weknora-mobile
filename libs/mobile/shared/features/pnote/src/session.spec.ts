@@ -112,6 +112,58 @@ describe('PNoteSession', () => {
     release();
   });
 
+  it('hydrates the bound card from storage, tolerating old records', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    expect(session.getSnapshot().boundDevice).toEqual({
+      name: 'CB08',
+      address: 'D1:A1:D6:00:00:01',
+      sn: null,
+      ownerUserId: undefined,
+      boundAt: undefined,
+    });
+
+    release();
+  });
+
+  it('treats a corrupt binding record as unbound', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue('{oops');
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    expect(session.getSnapshot().boundDevice).toBeNull();
+
+    release();
+  });
+
+  it('persists name, address and sn when a connection succeeds', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    subscriptionHandlers().onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+
+    expect(appStorageService.pnoteLastDevice.set).toHaveBeenCalledWith(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: null }),
+    );
+    expect(session.getSnapshot().boundDevice).toEqual({
+      name: 'CB08',
+      address: 'D1:A1:D6:00:00:01',
+      sn: null,
+      ownerUserId: undefined,
+      boundAt: undefined,
+    });
+
+    release();
+  });
+
   it('updates recording state and timer from record events', () => {
     const session = new PNoteSession();
     const release = session.acquire();
