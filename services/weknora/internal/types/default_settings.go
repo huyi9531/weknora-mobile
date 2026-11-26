@@ -106,11 +106,21 @@ func PickUtilityModel(models []*Model) *Model {
 
 // PickDefaultModel prefers a workspace purpose default, then a deployment
 // default of the native type, then the first usable model.
+//
+// Platform built-ins outrank everything else: the product ships one fixed model
+// per purpose (qwen3.8-flash for chat, paraformer-v2 for ASR, text-embedding-v4
+// and qwen3-rerank for retrieval), and a workspace that created its own model
+// must not silently replace it. Built-ins can only be changed by a system admin,
+// so this also makes "which model runs" a deployment decision rather than a
+// per-tenant one.
 func PickDefaultModel(models []*Model, modelType ModelType) *Model {
-	var first, deploymentDefault *Model
+	var first, deploymentDefault, builtinDefault *Model
 	for _, m := range models {
 		if m == nil || !m.SupportsType(modelType) || m.Status != ModelStatusActive {
 			continue
+		}
+		if builtinDefault == nil && m.IsBuiltin && m.IsDefault && m.Type == modelType {
+			builtinDefault = m
 		}
 		if slices.Contains(m.DefaultFor, string(modelType)) {
 			return m
@@ -121,6 +131,9 @@ func PickDefaultModel(models []*Model, modelType ModelType) *Model {
 		if first == nil {
 			first = m
 		}
+	}
+	if builtinDefault != nil {
+		return builtinDefault
 	}
 	if deploymentDefault != nil {
 		return deploymentDefault

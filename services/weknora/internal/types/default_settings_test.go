@@ -68,6 +68,27 @@ func TestPickDefaultModelSkipsInactive(t *testing.T) {
 	assert.Nil(t, PickDefaultModel(models, ModelTypeEmbedding))
 }
 
+func TestPickDefaultModelPrefersPlatformBuiltin(t *testing.T) {
+	models := []*Model{
+		// A workspace model created later with its own default flag must not win
+		// over the platform built-in the product ships with.
+		{ID: "tenant-chat", Type: ModelTypeKnowledgeQA, Status: ModelStatusActive, IsDefault: true},
+		{ID: "builtin-chat", Type: ModelTypeKnowledgeQA, Status: ModelStatusActive, IsDefault: true, IsBuiltin: true},
+		{ID: "tenant-chat-2", Type: ModelTypeKnowledgeQA, Status: ModelStatusActive},
+	}
+
+	assert.Equal(t, "builtin-chat", PickDefaultModel(models, ModelTypeKnowledgeQA).ID)
+}
+
+func TestPickDefaultModelFallsBackWithoutBuiltin(t *testing.T) {
+	models := []*Model{
+		{ID: "tenant-a", Type: ModelTypeASR, Status: ModelStatusActive, IsDefault: true},
+		{ID: "tenant-b", Type: ModelTypeASR, Status: ModelStatusActive},
+	}
+
+	assert.Equal(t, "tenant-a", PickDefaultModel(models, ModelTypeASR).ID, "no builtin: keep the old behaviour")
+}
+
 func TestPickUtilityModel(t *testing.T) {
 	for _, id := range []string{"chat-a", "gone", "chat-down", "rerank-a", ""} {
 		t.Run(id, func(t *testing.T) {
