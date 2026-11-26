@@ -205,12 +205,26 @@ export default function KnowledgeListScreen(): ReactElement {
               <RefreshControl refreshing={knowledgeBasesQuery.isRefetching} onRefresh={knowledgeBasesQuery.refetch} />
             }
             ListEmptyComponent={
-              <View className='items-center gap-14 pt-36'>
-                <AppText className='text-[15px] text-ink-muted'>还没有知识库</AppText>
-                <AppButton
-                  text='创建知识库'
-                  size='sm'
-                  onPress={openCreate} />
+              <View className='pt-8'>
+                <View className='mb-14 h-44 w-44 items-center justify-center rounded-[13px] bg-wash'>
+                  <Icon
+                    name='database'
+                    width={22}
+                    height={22}
+                    className='color-ink-muted' />
+                </View>
+                <AppText className='text-[17px] font-semibold leading-[25px] text-ink'>还没有知识库</AppText>
+                <AppText className='mt-6 text-[12.5px] leading-[20px] text-ink-muted'>
+                  建一个库，把文档和录音放进去，问答就会从里面找答案并标出处。
+                </AppText>
+                <AppPressable className='mt-16 flex-row items-center gap-6 active:opacity-60' onPress={openCreate}>
+                  <AppText className='text-[13px] text-brand-primary-text'>新建知识库</AppText>
+                  <Icon
+                    name='chevronRight'
+                    width={14}
+                    height={14}
+                    className='color-brand-primary-text' />
+                </AppPressable>
               </View>
             }
           />

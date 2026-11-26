@@ -3,6 +3,7 @@ export * from './hooks';
 export * from './local-store';
 export * from './pending-recording-row';
 export * from './record-dock';
+export * from './recording-empty-guide';
 export * from './recent-recording-row';
 export * from './reader';
 export * from './summary-editor';

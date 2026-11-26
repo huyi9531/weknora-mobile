@@ -17,6 +17,7 @@ import {
   PendingRecordingRow,
   RecentRecordingRow,
   RecordDock,
+  RecordingEmptyGuide,
   recordingEngine,
   recordingStore,
   useRecordings,
@@ -480,11 +481,7 @@ export default function RecordingScreen(): ReactElement {
             ) : null}
           </View>
 
-          {localRecordings.length === 0 && !cardSync ? (
-            <AppText className='py-8 text-[13px] leading-[20px] text-ink-faint'>
-              还没有录音。停止录音后会在这里自动同步。
-            </AppText>
-          ) : null}
+          {localRecordings.length === 0 && !cardSync ? <RecordingEmptyGuide onConnect={openDeviceSheet} /> : null}
 
           {cardSync ? <PendingRecordingRow phase={cardSync.phase} progress={cardSync.progress} /> : null}
 
