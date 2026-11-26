@@ -332,6 +332,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewResourceRepository))
 	must(container.Provide(repository.NewTemporaryDocumentRepository))
 	must(container.Provide(repository.NewRecordingRepository))
+	must(container.Provide(repository.NewCardBindingRepository))
 	must(container.Provide(service.NewResourceCatalogWithStorage))
 	// TenantStoreOwnership adapter used by the retriever factory functions
 	// to verify that a resolved VectorStore belongs to the caller's tenant.
@@ -566,6 +567,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// after that framework is complete.
 	must(container.Provide(service.NewRecordingService))
 	must(container.Invoke(startRecordingCleanup))
+	must(container.Provide(service.NewCardBindingService))
 	logger.Debugf(ctx, "[Container] Data source sync framework registered")
 	must(container.Invoke(startAuditLogRetention))
 	logger.Debugf(ctx, "[Container] Audit log retention runner registered")
@@ -699,6 +701,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewGraphSearchHandler))
 	must(container.Provide(handler.NewKnowledgeHandler))
 	must(container.Provide(handler.NewRecordingHandler))
+	must(container.Provide(handler.NewCardHandler))
 	must(container.Provide(handler.NewChunkHandler))
 	must(container.Provide(handler.NewFAQHandler))
 	must(container.Provide(handler.NewTagHandler))
