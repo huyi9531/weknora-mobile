@@ -20,6 +20,7 @@ type fakeCardService struct {
 	bindErr    error
 	unbindErr  error
 	listErr    error
+	verifyErr  error
 	lastUnbind struct{ user, sn, mac string }
 }
 
@@ -45,7 +46,9 @@ func (f *fakeCardService) List(context.Context, string) ([]*types.CardBinding, e
 	return []*types.CardBinding{f.binding}, nil
 }
 
-func (f *fakeCardService) VerifyOwnership(context.Context, string, string, string) error { return nil }
+func (f *fakeCardService) VerifyOwnership(context.Context, string, string, string) error {
+	return f.verifyErr
+}
 
 // newCardTestRouter mounts the handler the same way the real router does: the
 // caller's tenant and user are taken from the request context.

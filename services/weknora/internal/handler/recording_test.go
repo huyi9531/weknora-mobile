@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
@@ -48,6 +49,47 @@ func (f *fakeRecordingService) Delete(context.Context, uint64, string, string) e
 func (f *fakeRecordingService) ProcessTranscribe(context.Context, *asynq.Task) error { return nil }
 func (f *fakeRecordingService) ProcessSummarize(context.Context, *asynq.Task) error  { return nil }
 func (f *fakeRecordingService) CleanupExpired(context.Context) error                 { return nil }
+
+func TestRecordingHandlerRejectsCardAudioNotOwned(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := &fakeRecordingService{}
+	cards := &fakeCardService{verifyErr: werrors.NewConflictError(types.CardErrBoundToOther)}
+	var captured error
+	router := gin.New()
+	router.POST("/recordings", func(c *gin.Context) {
+		ctx := context.WithValue(c.Request.Context(), types.TenantIDContextKey, uint64(7))
+		ctx = context.WithValue(ctx, types.UserIDContextKey, "user-1")
+		c.Request = c.Request.WithContext(ctx)
+		NewRecordingHandler(service, nil, nil, nil, cards).Create(c)
+		if len(c.Errors) > 0 {
+			captured = c.Errors.Last().Err
+		}
+	})
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	require.NoError(t, writer.WriteField("id", "5f3b7c1e-3e77-4f0e-b6b8-8d4ecb1f5a2d"))
+	require.NoError(t, writer.WriteField("title", "别人的录音"))
+	require.NoError(t, writer.WriteField("duration_seconds", "60"))
+	require.NoError(t, writer.WriteField("source", "card"))
+	require.NoError(t, writer.WriteField("device_id", "D1:A1:D6:00:00:09"))
+	require.NoError(t, writer.WriteField("card_sn", "SN-OTHER"))
+	part, err := writer.CreateFormFile("audio", "note.ogg")
+	require.NoError(t, err)
+	_, err = part.Write([]byte("OggS"))
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+
+	recorder := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/recordings", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	router.ServeHTTP(recorder, req)
+
+	// The handler records the ownership error; what matters is that no recording
+	// row is created for a card the caller does not own.
+	require.Error(t, captured)
+	require.Zero(t, service.createCalls)
+}
 
 func TestRecordingHandlerCreateReadsMultipartMetadata(t *testing.T) {
 	gin.SetMode(gin.TestMode)
