@@ -18,6 +18,7 @@ import {
   RecentRecordingRow,
   RecordDock,
   RecordingEmptyGuide,
+  readAudioDuration,
   recordingEngine,
   recordingStore,
   useRecordings,
@@ -34,6 +35,7 @@ import {
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { getAccessToken, getBaseUrl } from '@open-webui-react-native/shared/data-access/weknora';
 import { ToastService } from '@open-webui-react-native/shared/utils/toast-service';
+import * as DocumentPicker from 'expo-document-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, RefreshControl, ScrollView } from 'react-native';
@@ -190,6 +192,36 @@ export default function RecordingScreen(): ReactElement {
       ToastService.showError(error instanceof Error ? error.message : '录音同步失败，文件仍在录音卡里。');
     } finally {
       setIngestingFile(null);
+    }
+  };
+
+  const importAudio = async (): Promise<void> => {
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ['audio/*'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+
+      if (picked.canceled || !picked.assets?.length) {
+        return;
+      }
+
+      const file = picked.assets[0];
+      const durationSeconds = await readAudioDuration(file.uri);
+      const local = recordingEngine.ingestUpload({
+        audioUri: file.uri,
+        audioBytes: file.size ?? undefined,
+        durationSeconds,
+        title: file.name?.replace(/\.[^.]+$/, ''),
+        fileName: file.name,
+      });
+
+      void recordingEngine.startProcessing(local.id).catch(() => {
+        ToastService.showError('导入的音频上传失败，可以稍后在列表里重试。');
+      });
+    } catch (error) {
+      ToastService.showError(error instanceof Error ? error.message : '无法读取这个音频文件。');
     }
   };
 
@@ -475,11 +507,16 @@ export default function RecordingScreen(): ReactElement {
 
           <View className='flex-row items-baseline justify-between pb-4 pt-20'>
             <AppText className='text-[12px] leading-[18px] text-ink-muted'>最近录音</AppText>
-            {localRecordings.length > 5 ? (
-              <AppPressable className='px-4 py-4 active:opacity-60' onPress={() => router.push('/recordings')}>
-                <AppText className='text-[11px] text-brand-primary-text'>全部 ›</AppText>
+            <View className='flex-row items-center gap-4'>
+              <AppPressable className='px-4 py-4 active:opacity-60' onPress={() => void importAudio()}>
+                <AppText className='text-[11px] text-brand-primary-text'>导入音频</AppText>
               </AppPressable>
-            ) : null}
+              {localRecordings.length > 5 ? (
+                <AppPressable className='px-4 py-4 active:opacity-60' onPress={() => router.push('/recordings')}>
+                  <AppText className='text-[11px] text-brand-primary-text'>全部 ›</AppText>
+                </AppPressable>
+              ) : null}
+            </View>
           </View>
 
           {localRecordings.length === 0 && !cardSync ? <RecordingEmptyGuide onConnect={openDeviceSheet} /> : null}

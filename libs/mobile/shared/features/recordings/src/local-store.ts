@@ -18,6 +18,8 @@ export interface LocalRecording {
   deviceId?: string;
   cardSn?: string;
   cardFileName?: string;
+  /** Original file name for imported audio; the server infers the format from it. */
+  sourceFileName?: string;
   source: 'card' | 'upload';
   status: LocalRecordingStatus;
   transcript?: WkRecordingTranscript;

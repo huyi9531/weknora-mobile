@@ -65,6 +65,37 @@ const remoteRecording = (status: WkRecording['status']): WkRecording => ({
 });
 
 describe('RecordingEngine', () => {
+  it('keeps the original file name and marks imported audio as an upload', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockResolvedValue(remoteRecording('summarizing')),
+      get: jest.fn().mockResolvedValue(remoteRecording('ready')),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 1 });
+
+    const local = engine.ingestUpload({
+      audioUri: 'file:///audio/meeting.mp3',
+      audioBytes: 21_988_411,
+      durationSeconds: 1099,
+      title: 'Q4 产品复盘会',
+      fileName: 'meeting.mp3',
+    });
+
+    expect(local.source).toBe('upload');
+    expect(local.cardSn).toBeUndefined();
+    expect(local.deviceId).toBeUndefined();
+    expect(local.sourceFileName).toBe('meeting.mp3');
+
+    await engine.startProcessing(local.id);
+
+    expect(api.create.mock.calls[0][0]).toEqual({ uri: 'file:///audio/meeting.mp3', name: 'meeting.mp3' });
+    expect(api.create.mock.calls[0][1]).toMatchObject({ source: 'upload' });
+  });
+
   it('uploads once, polls to ready and notifies the terminal state', async () => {
     const store = new RecordingStore(new MemoryBackend());
     const onTerminalStatus = jest.fn();

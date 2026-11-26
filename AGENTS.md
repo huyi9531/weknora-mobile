@@ -279,7 +279,8 @@ go build ./cmd/server
 - 首次连接不再直接可用：`phase` 先停在 `binding`，`bindCard` 成功后才是 `connected`（所以 `startRecording` 在登记完成前是关闭的）；服务端 409 或网络失败会断开并清掉本地绑定。固件不回 SN 时 3 秒后用 MAC 登记。
 - 录音上传（`source=card`）必须带 `card_sn`（没有则用 `device_id` MAC），服务端 `VerifyOwnership` 校验不属于当前用户就拒绝入库；`source=upload` 的手工上传不校验。
 - **本地绑定 ≠ 服务端登记**：旧版本地有绑定、服务端没记录（或换新账号）时，`matched` 为真会跳过 `bindCard`，结果整台手机能用但服务端查不到这张卡。修法是 `connect()` 记住 `device.cardState`，连接后 `pendingRegistration = !matched || cardState === 'unbound'`；`unknown`（离线）仍放行，保证没网也能用。
-- **已知 UI 缺陷（2026-11-26 真机发现）**：`AppBottomSheet` 打开时点「更换录音卡」/扫描列表里的「其他账号」，`Alert.alert` 在真机上可能弹不出来；已经弹出的 Alert 也常点不掉（`back` 无效，`uiautomator` 抓不到节点）。官方路径是不要用原生 Alert 做确认，改用 `AppBottomSheet` 里的内嵌确认区。未修，解绑能力目前在 HTTP 层可用。
+- **导入本地音频**：录音 Tab「最近录音」右侧有「导入音频」，用 `expo-document-picker` 选文件 → `recordingEngine.ingestUpload()`（`source='upload'`，不走卡片归属校验）→ 复用同一条上传/转写/纪要链路。实现要点：读真实时长用 `readAudioDuration()`（`createAudioPlayer` 轮询 3 秒），并且**必须保留原文件扩展名**（`sourceFileName`）——engine 默认把文件命名成 `${id}.ogg`，导入 mp3 会被服务端按 ogg 解析而失败。
+- **已知 UI 缺陷（2026-11-26 真机发现）**：`AppBottomSheet` 打开时点「更换录音卡」/扫描列表里的「其他账号」，`Alert.alert` 在真机上弹不出来或点不掉（`back` 无效，`uiautomator` 抓不到节点）；**列表页的 Alert 正常**（删除录音的确认框可用），只在 sheet 内失效。官方路径是不要用原生 Alert 做确认，改用 `AppBottomSheet` 里的内嵌确认区。未修，解绑能力目前在 HTTP 层可用。
 - 真机固件**确实回 SN**（实测 `sD1A1D6000001`，小写 `s` 前缀 + MAC 主体），所以 MAC 兜底路径正常情况走不到；UI 只显示尾 6 位。
 - 录音卡空闲一段时间会**自动关机**，表现是 GATT `BTA_GATTC_Open` 之后再也等不到 `connection state=2`（12 秒后被我们的超时断开）。排查顺序：卡片是否关机 → 按侧键 2 秒让指示灯常亮 → 再确认没有别的手机连着它。
 - 固件不会加鉴权，所以**非果核客户端仍能连卡读原件**——这是已知且接受的风险，不要在文案/文档里声称「他人无法连接」。

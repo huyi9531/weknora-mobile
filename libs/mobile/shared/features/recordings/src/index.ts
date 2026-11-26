@@ -1,4 +1,5 @@
 export * from './engine';
+export * from './audio-duration';
 export * from './hooks';
 export * from './local-store';
 export * from './pending-recording-row';

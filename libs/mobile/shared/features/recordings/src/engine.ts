@@ -134,6 +134,35 @@ export class RecordingEngine {
     return recording;
   }
 
+  /**
+   * Adds an audio file the user picked from the phone (a meeting recorded
+   * elsewhere, a file someone sent). It reuses the card pipeline but is tagged
+   * `upload`, so the server does not expect a card serial for it.
+   */
+  public ingestUpload(input: {
+    audioUri: string;
+    audioBytes?: number;
+    durationSeconds?: number;
+    title?: string;
+    fileName?: string;
+  }): LocalRecording {
+    const local = this.ingestFromCard({
+      audioUri: input.audioUri,
+      audioBytes: input.audioBytes,
+      durationSeconds: input.durationSeconds ?? 0,
+      title: input.title,
+      source: 'upload',
+    });
+
+    if (input.fileName) {
+      // Keep the real extension: the server validates the audio format from the
+      // file name, and importing an .mp3 under an .ogg name would break ASR.
+      this.store.upsert({ ...local, sourceFileName: input.fileName });
+    }
+
+    return { ...local, sourceFileName: input.fileName };
+  }
+
   public async startProcessing(id: string): Promise<LocalRecording> {
     const existing = this.inFlight.get(id);
 
@@ -360,7 +389,7 @@ export class RecordingEngine {
 
     try {
       remote = await this.api.create(
-        { uri: local.audioUri, name: `${local.id}.ogg` },
+        { uri: local.audioUri, name: local.sourceFileName ?? `${local.id}.ogg` },
         {
           id: local.id,
           title: local.title,
