@@ -326,6 +326,115 @@ describe('PNoteSession', () => {
     release();
   });
 
+  it('back-fills the SN when a new card is bound', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+
+    session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:01' });
+    handlers.onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    handlers.onEvent({ cmd: '7', state: '0', data: { sn: 'SN-NEW' } });
+
+    expect(session.getSnapshot().boundDevice?.sn).toBe('SN-NEW');
+    expect(appStorageService.pnoteLastDevice.set).toHaveBeenLastCalledWith(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN-NEW' }),
+    );
+
+    release();
+  });
+
+  it('keeps a bound card whose SN matches', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+
+    handlers.onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    handlers.onEvent({ cmd: '7', state: '0', data: { sn: 'SN1' } });
+
+    expect(session.getSnapshot().phase).toBe('connected');
+    expect(pnote.closeConnect).not.toHaveBeenCalled();
+
+    release();
+  });
+
+  it('drops a bound card whose SN differs', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+
+    handlers.onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    handlers.onEvent({ cmd: '7', state: '0', data: { sn: 'SN2' } });
+
+    expect(pnote.closeConnect).toHaveBeenCalled();
+    expect(session.getSnapshot().phase).toBe('error');
+    expect(session.getSnapshot().error).toContain('不是已绑定的录音卡');
+    expect(session.getSnapshot().files).toEqual([]);
+
+    release();
+  });
+
+  it('lets the card stay usable when the SN never arrives', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    subscriptionHandlers().onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+
+    jest.advanceTimersByTime(3001);
+
+    expect(session.getSnapshot().phase).not.toBe('error');
+    expect(session.getSnapshot().notice).toContain('未能核验');
+    expect(pnote.closeConnect).not.toHaveBeenCalled();
+
+    release();
+  });
+
+  it('does not interrupt an active recording on SN mismatch', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+    const handlers = subscriptionHandlers();
+
+    handlers.onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    handlers.onEvent({ cmd: '3', state: '0', data: { record_state: '1' } });
+    handlers.onEvent({ cmd: '7', state: '0', data: { sn: 'SN2' } });
+
+    expect(session.getSnapshot().recordingState).toBe('recording');
+    expect(pnote.closeConnect).not.toHaveBeenCalled();
+
+    release();
+  });
+
   it('keeps the connection when the last consumer leaves during recording', () => {
     const session = new PNoteSession();
     const release = session.acquire();

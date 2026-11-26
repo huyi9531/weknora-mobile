@@ -30,6 +30,7 @@ import {
   parseSn,
   parseTransferState,
   transferErrorMessage,
+  verifyCardSn,
   type PNoteBoundDevice,
   type PNoteDevice,
   type PNoteEvent,
@@ -168,6 +169,13 @@ const IDLE_BACKGROUND_MS = 60 * 1000;
 // re-arm the timer on every progress event.
 export const TRANSFER_STALL_TIMEOUT_MS = 60 * 1000;
 
+/**
+ * How long after a connection we trust an incoming SN as “this is the card we
+ * just connected to”. The goal is catching a wrong card, not blocking the
+ * firmware of older models that never answer `getSn()`.
+ */
+const BINDING_VERIFY_TIMEOUT_MS = 3 * 1000;
+
 const readBoundDevice = (): PNoteBoundDevice | null => {
   try {
     return parseBoundDevice(appStorageService.pnoteLastDevice.get());
@@ -213,6 +221,8 @@ export class PNoteSession {
   private backgroundSync = false;
 
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private bindingCheck: { timer: ReturnType<typeof setTimeout> } | null = null;
 
   private foreground = true;
 
@@ -262,6 +272,7 @@ export class PNoteSession {
     this.clearScanTimers();
     this.stopSearch();
     this.cancelPendingTransfer('页面已关闭');
+    this.clearBindingCheck();
     this.sendAppShowState(2);
     this.closeIfUnused();
   };
@@ -353,8 +364,9 @@ export class PNoteSession {
         };
 
         const bound = this.state.boundDevice ?? readBoundDevice();
+        const matched = bound !== null && deviceInfo.address !== '' && isBoundCard(bound, deviceInfo);
 
-        if (bound && deviceInfo.address && !isBoundCard(bound, deviceInfo)) {
+        if (bound && deviceInfo.address && !matched) {
           // Defensive: a card we did not ask for answered. Never let it overwrite
           // the bound record, and never leave it usable.
           try {
@@ -375,8 +387,9 @@ export class PNoteSession {
         }
 
         if (deviceInfo.address) {
-          this.saveBoundDevice(deviceInfo, this.state.sn ?? null);
+          this.saveBoundDevice(deviceInfo, matched && bound ? bound.sn : null);
         }
+
         this.setState({
           device: deviceInfo,
           phase: 'connected',
@@ -393,6 +406,10 @@ export class PNoteSession {
           sleeping: false,
         });
         this.touch();
+
+        if (deviceInfo.address) {
+          this.armBindingCheck();
+        }
 
         try {
           pnote.sendAppShowState(1);
@@ -417,6 +434,7 @@ export class PNoteSession {
       } else {
         this.clearTimer('connect');
         this.clearTimer('list');
+        this.clearBindingCheck();
         this.stopRecordTimer();
         const idleDisconnect =
           !isRecordingActive(this.state.recordingState) && Date.now() - this.lastActivityAt >= IDLE_BACKGROUND_MS;
@@ -514,6 +532,7 @@ export class PNoteSession {
 
     if (sn) {
       this.setState({ sn });
+      this.verifyBinding(sn);
     }
 
     const deviceVersion = parseDeviceVersion(event);
@@ -772,6 +791,77 @@ export class PNoteSession {
     this.setState({ boundDevice: null });
   };
 
+  private armBindingCheck = (): void => {
+    this.clearBindingCheck();
+
+    const timer = setTimeout(() => {
+      this.bindingCheck = null;
+
+      if (this.state.phase === 'connected' || this.state.phase === 'listing') {
+        this.setState({ notice: '未能核验录音卡身份，请确认这是你的卡。' });
+      }
+    }, BINDING_VERIFY_TIMEOUT_MS);
+
+    this.bindingCheck = { timer };
+  };
+
+  private clearBindingCheck = (): void => {
+    if (!this.bindingCheck) {
+      return;
+    }
+
+    clearTimeout(this.bindingCheck.timer);
+    this.bindingCheck = null;
+  };
+
+  /**
+   * Runs once per connection, inside the verify window. Never interrupts an
+   * active recording: the card has already been trusted by then and dropping it
+   * would lose audio.
+   */
+  private verifyBinding = (sn: string): void => {
+    const bound = this.state.boundDevice;
+
+    if (!this.bindingCheck || !bound) {
+      this.clearBindingCheck();
+
+      return;
+    }
+
+    if (isRecordingActive(this.state.recordingState)) {
+      this.clearBindingCheck();
+
+      return;
+    }
+
+    this.clearBindingCheck();
+
+    const verdict = verifyCardSn(bound, sn);
+
+    if (verdict === 'unverified') {
+      this.saveBoundDevice({ name: bound.name, address: bound.address }, sn);
+      this.setState({ notice: '已绑定这张录音卡。' });
+
+      return;
+    }
+
+    if (verdict === 'mismatch') {
+      try {
+        pnote.closeConnect();
+      } catch {
+        // Best-effort disconnect.
+      }
+
+      this.setState({
+        device: null,
+        files: [],
+        phase: 'error',
+        recordingState: 'idle',
+        error: '这张卡不是已绑定的录音卡，已断开连接。',
+      });
+    }
+  };
+
   private startRecordTimer = (reset = false): void => {
     if (reset || this.recordStartedAt === null) {
       this.recordStartedAt = Date.now() - this.state.recordingSeconds * 1000;
@@ -1013,6 +1103,7 @@ export class PNoteSession {
 
     this.clearScanTimers();
     this.clearIdleTimer();
+    this.clearBindingCheck();
     this.stopSearch();
     this.stopRecordTimer();
     this.receivedFiles = false;
