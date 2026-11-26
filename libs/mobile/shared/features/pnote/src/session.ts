@@ -872,6 +872,19 @@ export class PNoteSession {
       }),
     );
 
+    // The server is the authority: if our own card now belongs to another
+    // account (released elsewhere, transferred by support), drop the local
+    // record so the UI never claims ownership it no longer has.
+    const bound = this.state.boundDevice ?? readBoundDevice();
+    const lost = resolved.find(
+      (entry) => entry.state === 'other' && bound !== null && isBoundCard(bound, { address: entry.address }),
+    );
+
+    if (lost) {
+      this.clearBoundDevice();
+      this.setState({ notice: '这张录音卡已绑定其他账号，已解除本机的绑定记录。' });
+    }
+
     this.setState({
       devices: this.state.devices.map((item) => {
         const hit = resolved.find((entry) => entry.address === item.address);

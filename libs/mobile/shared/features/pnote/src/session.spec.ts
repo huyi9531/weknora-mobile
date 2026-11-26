@@ -392,6 +392,29 @@ describe('PNoteSession', () => {
     release();
   });
 
+  it('drops the local binding when the server says the card is someone else’s', async () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    (lookupCard as jest.Mock).mockResolvedValue('other');
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    await session.startScan(false);
+    subscriptionHandlers().onEvent({
+      cmd: '1',
+      state: '0',
+      data: { name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    await jest.advanceTimersByTimeAsync(400);
+
+    expect(session.getSnapshot().boundDevice).toBeNull();
+    expect(session.getSnapshot().notice).toContain('已绑定其他账号');
+    expect(session.getSnapshot().devices[0]?.cardState).toBe('other');
+
+    release();
+  });
+
   it('keeps a bound card whose SN matches', () => {
     (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
       JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
