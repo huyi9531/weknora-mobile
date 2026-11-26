@@ -264,6 +264,68 @@ describe('PNoteSession', () => {
     release();
   });
 
+  it('refuses to connect a card that is not the bound one', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:02' });
+
+    expect(pnote.connectDevice).not.toHaveBeenCalled();
+    expect(session.getSnapshot().phase).toBe('error');
+    expect(session.getSnapshot().error).toContain('不是你绑定的录音卡');
+    expect(session.getSnapshot().device).toBeNull();
+
+    release();
+  });
+
+  it('binds a card on the first explicit connection', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:01' });
+    expect(pnote.connectDevice).toHaveBeenCalledWith('CB08', 'D1:A1:D6:00:00:01');
+
+    subscriptionHandlers().onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+
+    expect(session.getSnapshot().boundDevice).toEqual({
+      name: 'CB08',
+      address: 'D1:A1:D6:00:00:01',
+      sn: null,
+      ownerUserId: undefined,
+      boundAt: undefined,
+    });
+    expect(session.getSnapshot().phase).toBe('connected');
+
+    release();
+  });
+
+  it('drops a connection that reports a different card than the bound one', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    subscriptionHandlers().onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:02' },
+    });
+
+    expect(pnote.closeConnect).toHaveBeenCalled();
+    expect(session.getSnapshot().phase).toBe('error');
+    expect(appStorageService.pnoteLastDevice.set).not.toHaveBeenCalled();
+
+    release();
+  });
+
   it('keeps the connection when the last consumer leaves during recording', () => {
     const session = new PNoteSession();
     const release = session.acquire();

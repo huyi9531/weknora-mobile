@@ -352,7 +352,31 @@ export class PNoteSession {
           address: connection.address || this.state.device?.address || '',
         };
 
-        this.saveBoundDevice(deviceInfo, this.state.sn ?? null);
+        const bound = this.state.boundDevice ?? readBoundDevice();
+
+        if (bound && deviceInfo.address && !isBoundCard(bound, deviceInfo)) {
+          // Defensive: a card we did not ask for answered. Never let it overwrite
+          // the bound record, and never leave it usable.
+          try {
+            pnote.closeConnect();
+          } catch {
+            // Best-effort disconnect.
+          }
+
+          this.setState({
+            device: null,
+            files: [],
+            phase: 'error',
+            recordingState: 'idle',
+            error: '连接到的录音卡与你绑定的不是同一张，已断开。',
+          });
+
+          return;
+        }
+
+        if (deviceInfo.address) {
+          this.saveBoundDevice(deviceInfo, this.state.sn ?? null);
+        }
         this.setState({
           device: deviceInfo,
           phase: 'connected',
@@ -918,6 +942,18 @@ export class PNoteSession {
 
   public connect = (device: PNoteDevice, fallbackToScan = false): void => {
     if (!this.ensureNative()) {
+      return;
+    }
+
+    const bound = this.state.boundDevice ?? readBoundDevice();
+
+    if (bound && !isBoundCard(bound, device)) {
+      this.setState({
+        phase: 'error',
+        device: null,
+        error: '这不是你绑定的录音卡。要换卡，请在设备页选择「更换录音卡」。',
+      });
+
       return;
     }
 
