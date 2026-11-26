@@ -152,6 +152,8 @@ export default function KnowledgeListScreen(): ReactElement {
     ]);
   };
 
+  const knowledgeBases = knowledgeBasesQuery.data ?? [];
+
   const renderItem = ({ item }: { item: WkKnowledgeBase }): ReactElement => (
     <AppPressable
       className='rounded-[14px] bg-wash px-14 py-14 active:opacity-75'
@@ -203,6 +205,16 @@ export default function KnowledgeListScreen(): ReactElement {
             contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 24, gap: 10 }}
             refreshControl={
               <RefreshControl refreshing={knowledgeBasesQuery.isRefetching} onRefresh={knowledgeBasesQuery.refetch} />
+            }
+            // The pull-to-refresh spinner is drawn over the top of the list, so
+            // the first thing under it is a line of text instead of a card.
+            ListHeaderComponent={
+              knowledgeBases.length > 0 ? (
+                <AppText className='pb-2 pt-2 text-[12px] leading-[18px] text-ink-muted'>
+                  {knowledgeBases.length} 个库 · 共{' '}
+                  {knowledgeBases.reduce((total, item) => total + (item.knowledge_count ?? 0), 0)} 篇
+                </AppText>
+              ) : null
             }
             ListEmptyComponent={
               <View className='pt-8'>

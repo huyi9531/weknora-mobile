@@ -146,14 +146,6 @@ export function RecordingReader({
     }
   };
 
-  const chapterSpan = (index: number): number => {
-    const next = chapters[index + 1];
-    const current = chapters[index];
-    const totalMs = Math.max(1, durationSeconds * 1000);
-
-    return Math.max(1, (next ? next.ms : totalMs) - current.ms);
-  };
-
   return (
     <View>
       {showRibbon ? (
@@ -173,10 +165,9 @@ export function RecordingReader({
               return (
                 <AppPressable
                   key={`${chapter.ms}-${chapter.label}`}
-                  className={`items-center justify-center overflow-hidden rounded-[6px] ${
+                  className={`min-w-0 flex-1 items-center justify-center overflow-hidden rounded-[6px] ${
                     active ? 'bg-ink' : 'bg-wash'
                   } active:opacity-70`}
-                  style={{ flexGrow: chapterSpan(index), flexShrink: 1, flexBasis: 0, minWidth: 0 }}
                   onPress={() => onSeek(chapter.ms)}>
                   <AppText
                     className={`text-[10.5px] font-medium ${active ? 'text-paper' : 'text-ink-muted'}`}
@@ -186,14 +177,6 @@ export function RecordingReader({
                 </AppPressable>
               );
             })}
-          </View>
-          <View className='mt-[1px] flex-row justify-between'>
-            <AppText className='text-[10.5px] text-ink-faint-2' style={{ fontVariant: ['tabular-nums'] }}>
-              00:00
-            </AppText>
-            <AppText className='text-[10.5px] text-ink-faint-2' style={{ fontVariant: ['tabular-nums'] }}>
-              {formatClock(durationSeconds)}
-            </AppText>
           </View>
         </View>
       ) : null}
