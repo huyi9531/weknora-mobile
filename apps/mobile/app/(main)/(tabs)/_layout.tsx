@@ -1,6 +1,6 @@
 import { pnoteSession } from '@open-webui-react-native/mobile/shared/features/pnote';
 import { recordingEngine } from '@open-webui-react-native/mobile/shared/features/recordings';
-import { colors } from '@open-webui-react-native/mobile/shared/ui/styles';
+import { colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import { Icon, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { Tabs } from 'expo-router';
 import { ReactElement, useEffect } from 'react';
@@ -27,6 +27,13 @@ function TabIcon({ name, color, focused }: TabIconProps): ReactElement {
 
 export default function TabsLayout(): ReactElement {
   const insets = useSafeAreaInsets();
+  // The tab bar is drawn by React Navigation, so its colors are plain strings,
+  // not CSS variables: without this the bar stays white in dark mode.
+  const { isDarkColorScheme } = useColorScheme();
+  const tintActive = isDarkColorScheme ? colors.darkInk : colors.ink;
+  const tintInactive = isDarkColorScheme ? colors.darkInkMuted : colors.inkMuted;
+  const tabBackground = isDarkColorScheme ? colors.darkBackgroundPrimary : colors.backgroundPrimary;
+  const tabBorder = isDarkColorScheme ? colors.darkLine : colors.line;
 
   useEffect(() => {
     const release = pnoteSession.acquire({ autoConnect: true });
@@ -58,13 +65,13 @@ export default function TabsLayout(): ReactElement {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: colors.ink,
-        tabBarInactiveTintColor: colors.inkMuted,
+        tabBarActiveTintColor: tintActive,
+        tabBarInactiveTintColor: tintInactive,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '500', marginTop: 1 },
         tabBarItemStyle: { paddingTop: 5 },
         tabBarStyle: {
-          backgroundColor: colors.backgroundPrimary,
-          borderTopColor: colors.line,
+          backgroundColor: tabBackground,
+          borderTopColor: tabBorder,
           height: 58 + insets.bottom,
           paddingTop: 4,
           paddingBottom: insets.bottom + 4,

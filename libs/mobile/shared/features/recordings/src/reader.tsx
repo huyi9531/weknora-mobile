@@ -174,12 +174,12 @@ export function RecordingReader({
                 <AppPressable
                   key={`${chapter.ms}-${chapter.label}`}
                   className={`items-center justify-center overflow-hidden rounded-[6px] ${
-                    active ? 'bg-ink' : 'bg-[#F1EFEA]'
+                    active ? 'bg-ink' : 'bg-wash'
                   } active:opacity-70`}
                   style={{ flexGrow: chapterSpan(index), flexShrink: 1, flexBasis: 0, minWidth: 0 }}
                   onPress={() => onSeek(chapter.ms)}>
                   <AppText
-                    className={`text-[10.5px] font-medium ${active ? 'text-white' : 'text-ink-muted'}`}
+                    className={`text-[10.5px] font-medium ${active ? 'text-paper' : 'text-ink-muted'}`}
                     numberOfLines={1}>
                     {chapter.label}
                   </AppText>
@@ -245,14 +245,12 @@ export function RecordingReader({
                 <AppPressable
                   accessibilityRole='checkbox'
                   accessibilityState={{ checked }}
-                  className='mr-10 mt-[3px] h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.5px] active:opacity-60'
-                  style={{
-                    backgroundColor: checked ? '#16181B' : 'transparent',
-                    borderColor: checked ? '#16181B' : '#C9C4BA',
-                  }}
+                  className={`mr-10 mt-[3px] h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.5px] active:opacity-60 ${
+                    checked ? 'border-ink bg-ink' : 'border-ink-faint-2 bg-transparent'
+                  }`}
                   hitSlop={10}
                   onPress={() => onToggleTodo?.(key, !checked)}>
-                  {checked ? <AppText className='text-[11px] leading-[14px] text-white'>✓</AppText> : null}
+                  {checked ? <AppText className='text-[11px] leading-[14px] text-paper'>✓</AppText> : null}
                 </AppPressable>
                 <AppPressable
                   className='flex-1 pr-8 active:opacity-60'
@@ -332,7 +330,7 @@ export function RecordingReader({
                   <AppPressable
                     className='rounded-full bg-ink px-[9px] py-[4px] active:opacity-70'
                     onPress={scrollToActive}>
-                    <AppText className='text-[10.5px] text-white'>已暂停跟随 · 恢复</AppText>
+                    <AppText className='text-[10.5px] text-paper'>已暂停跟随 · 恢复</AppText>
                   </AppPressable>
                 ) : null}
               </View>

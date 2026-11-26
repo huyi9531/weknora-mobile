@@ -50,8 +50,16 @@ export const colors = {
   codeInline: '#eb5757',
 
   //Dark mode colors
+  // 与 apps/mobile/global.css 的 .dark 块逐字一致：JS 侧拿不到 CSS 变量，
+  // 需要直接上屏的样式（Tab 栏、输入框 placeholder、原生控件）只能从这里取。
   darkTextPrimary: '#FFFFFF',
   darkTextSecondary: '#A1A9B4',
+
+  darkInk: '#F5F6F7',
+  darkInkMuted: '#A1A9B4',
+  darkInkFaint: '#7D848B',
+  darkLine: '#34383B',
+  darkWash: '#2C3033',
 
   darkBackgroundPrimary: '#222526',
 };

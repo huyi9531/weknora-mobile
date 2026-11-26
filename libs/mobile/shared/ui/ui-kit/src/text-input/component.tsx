@@ -1,7 +1,7 @@
 import { BottomSheetTextInput as BottomSheetTextInputComponent } from '@gorhom/bottom-sheet';
 import { ComponentRef, ReactElement, Ref } from 'react';
 import { Platform, TextInput, TextInputProps, View } from 'react-native';
-import { cn, colors } from '@open-webui-react-native/mobile/shared/ui/styles';
+import { cn, colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 
 export type AppInputProps = {
   label?: string;
@@ -36,6 +36,8 @@ export const AppTextInput = ({
   ...inputProps
 }: AppInputProps): ReactElement => {
   const isIos = Platform.OS === 'ios';
+  const { isDarkColorScheme } = useColorScheme();
+  const placeholderColor = isDarkColorScheme ? colors.darkInkFaint : colors.inkFaint;
 
   return (
     <View className={cn(baseClasses.containerClasses, className)}>
@@ -45,7 +47,7 @@ export const AppTextInput = ({
         <TextInput
           ref={ref}
           className={cn(baseClasses.textClasses, isIos && '!leading-[0]', textClassName)}
-          placeholderTextColor={colors.inkFaint}
+          placeholderTextColor={placeholderColor}
           onFocus={onFocus}
           onBlur={onBlur}
           hitSlop={typeof hitSlop === 'number' ? hitSlop : { top: 12, bottom: 12, ...hitSlop }}
@@ -80,6 +82,8 @@ export const BottomSheetTextInput = ({
   ...inputProps
 }: BottomSheetTextInputProps): ReactElement => {
   const isIos = Platform.OS === 'ios';
+  const { isDarkColorScheme } = useColorScheme();
+  const placeholderColor = isDarkColorScheme ? colors.darkInkFaint : colors.inkFaint;
 
   return (
     <View className={cn(baseClasses.containerClasses, className)}>
@@ -89,7 +93,7 @@ export const BottomSheetTextInput = ({
         <BottomSheetTextInputComponent
           ref={ref}
           className={cn(baseClasses.textClasses, isIos && '!leading-[0]', textClassName)}
-          placeholderTextColor={colors.inkFaint}
+          placeholderTextColor={placeholderColor}
           onFocus={onFocus}
           onBlur={onBlur}
           hitSlop={typeof hitSlop === 'number' ? hitSlop : { top: 12, bottom: 12, ...hitSlop }}
