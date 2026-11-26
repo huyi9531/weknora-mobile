@@ -12,6 +12,7 @@ import {
   type PNoteTransferProgress,
 } from './native';
 import {
+  isBoundCard,
   parseBattery,
   parseBoundDevice,
   parseCapacity,
@@ -322,16 +323,19 @@ export class PNoteSession {
           : [...this.state.devices, device],
       });
 
-      if (this.autoConnectRequested) {
+      const bound = this.state.boundDevice ?? readBoundDevice();
+
+      if (this.autoConnectRequested && isBoundCard(bound, device)) {
         this.autoConnectRequested = false;
         this.clearScanTimers();
         this.stopSearch();
         this.connect(device);
-      } else {
+      } else if (!this.autoConnectRequested) {
         this.clearScanTimers();
         this.stopSearch();
         this.setState({ phase: 'idle' });
       }
+      // Otherwise keep scanning: the bound card may still show up inside the budget.
     }
 
     const connection = parseConnection(event);
@@ -835,16 +839,17 @@ export class PNoteSession {
       return;
     }
 
-    const lastDevice = this.state.boundDevice ?? readBoundDevice();
+    const bound = this.state.boundDevice ?? readBoundDevice();
 
-    if (lastDevice) {
+    if (bound) {
       this.autoConnectRequested = true;
-      this.connect(lastDevice, true);
+      this.connect(bound, true);
 
       return;
     }
 
-    await this.startScan(true);
+    // First run: list nearby cards instead of grabbing whichever appears first.
+    await this.startScan(false);
   };
 
   public startScan = async (autoConnect = false): Promise<void> => {

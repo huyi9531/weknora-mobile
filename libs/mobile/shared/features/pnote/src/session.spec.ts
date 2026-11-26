@@ -196,6 +196,74 @@ describe('PNoteSession', () => {
     release();
   });
 
+  it('scans without auto-connecting when no card is bound yet', async () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    await session.autoConnect();
+
+    expect(pnote.startSearch).toHaveBeenCalledTimes(1);
+    expect(pnote.connectDevice).not.toHaveBeenCalled();
+
+    subscriptionHandlers().onEvent({
+      cmd: '1',
+      state: '0',
+      data: { name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+
+    expect(pnote.connectDevice).not.toHaveBeenCalled();
+    expect(session.getSnapshot().phase).toBe('idle');
+
+    release();
+  });
+
+  it('ignores a different card while waiting for the bound one', async () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    await session.autoConnect();
+    expect(pnote.connectDevice).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(5001);
+    expect(pnote.startSearch).toHaveBeenCalled();
+
+    subscriptionHandlers().onEvent({
+      cmd: '1',
+      state: '0',
+      data: { name: 'CB08', address: 'D1:A1:D6:00:00:02' },
+    });
+
+    expect(pnote.connectDevice).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().phase).toBe('scanning');
+
+    release();
+  });
+
+  it('connects as soon as the bound card appears', async () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    await session.autoConnect();
+    await jest.advanceTimersByTimeAsync(5001);
+
+    subscriptionHandlers().onEvent({
+      cmd: '1',
+      state: '0',
+      data: { name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+
+    expect(pnote.connectDevice).toHaveBeenCalledTimes(2);
+    expect(pnote.connectDevice).toHaveBeenLastCalledWith('CB08', 'D1:A1:D6:00:00:01');
+
+    release();
+  });
+
   it('keeps the connection when the last consumer leaves during recording', () => {
     const session = new PNoteSession();
     const release = session.acquire();
