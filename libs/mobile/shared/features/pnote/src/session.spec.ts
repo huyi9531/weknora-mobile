@@ -370,6 +370,28 @@ describe('PNoteSession', () => {
     release();
   });
 
+  it('registers a locally bound card the server does not know yet', async () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN-LOCAL' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:01', cardState: 'unbound' });
+    subscriptionHandlers().onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    subscriptionHandlers().onEvent({ cmd: '7', state: '0', data: { sn: 'SN-LOCAL' } });
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(bindCard).toHaveBeenCalledWith({ sn: 'SN-LOCAL', mac: 'D1:A1:D6:00:00:01', name: 'CB08' });
+    expect(session.getSnapshot().boundDevice?.sn).toBe('SN-LOCAL');
+
+    release();
+  });
+
   it('keeps a bound card whose SN matches', () => {
     (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
       JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),

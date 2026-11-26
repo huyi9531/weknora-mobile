@@ -33,6 +33,7 @@ import {
   transferErrorMessage,
   verifyCardSn,
   type PNoteBoundDevice,
+  type PNoteCardState,
   type PNoteDevice,
   type PNoteEvent,
   type PNoteFile,
@@ -237,6 +238,14 @@ export class PNoteSession {
    */
   private pendingRegistration = false;
 
+  /**
+   * Ownership state of the card we are connecting, captured when connect() runs.
+   * A locally bound card can still be unknown to the server (fresh account, or a
+   * phone that bound it before the registry existed), so being bound locally is
+   * not enough to skip registration.
+   */
+  private pendingCardState: PNoteCardState | null = null;
+
   private cardLookupTimer: ReturnType<typeof setTimeout> | null = null;
 
   private foreground = true;
@@ -404,7 +413,12 @@ export class PNoteSession {
           return;
         }
 
-        this.pendingRegistration = !matched;
+        // Bound locally is not the same as bound on the server: an existing
+        // install may have bound the card before the registry existed, and a
+        // fresh account has no row at all. Register whenever the server does not
+        // already report this card as ours. 'unknown' (offline) stays usable
+        // because a matched local binding is the offline fallback.
+        this.pendingRegistration = !matched || this.pendingCardState === 'unbound';
 
         if (deviceInfo.address) {
           this.saveBoundDevice(
@@ -1227,6 +1241,7 @@ export class PNoteSession {
     this.clearScanTimers();
     this.clearIdleTimer();
     this.stopSearch();
+    this.pendingCardState = device.cardState ?? null;
     this.setState({
       device,
       phase: 'connecting',
