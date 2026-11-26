@@ -19,6 +19,9 @@ type RecordingHandler struct {
 	kbService      interfaces.KnowledgeBaseService
 	kbShareService interfaces.KBShareService
 	agentShareSvc  interfaces.AgentShareService
+	// cards enforces that a card-sourced upload comes from a card owned by the
+	// caller, so a modified client cannot push another account's audio.
+	cards interfaces.CardBindingService
 }
 
 func NewRecordingHandler(
@@ -26,10 +29,12 @@ func NewRecordingHandler(
 	kbService interfaces.KnowledgeBaseService,
 	kbShareService interfaces.KBShareService,
 	agentShareService interfaces.AgentShareService,
+	cards interfaces.CardBindingService,
 ) *RecordingHandler {
 	return &RecordingHandler{
 		service: service, kbService: kbService,
 		kbShareService: kbShareService, agentShareSvc: agentShareService,
+		cards: cards,
 	}
 }
 
@@ -56,10 +61,27 @@ func (h *RecordingHandler) Create(c *gin.Context) {
 	}
 	defer func() { _ = file.Close() }()
 	duration, _ := strconv.Atoi(c.PostForm("duration_seconds"))
+	source := strings.TrimSpace(c.PostForm("source"))
+	cardSN := strings.TrimSpace(c.PostForm("card_sn"))
+	deviceID := strings.TrimSpace(c.PostForm("device_id"))
+
+	// Card audio must come from a card this account owns. Manual uploads (no
+	// card) are exempt: they have no card serial by definition.
+	if source != "upload" {
+		if h.cards == nil {
+			c.Error(werrors.NewServiceUnavailableError("card registry is not configured"))
+			return
+		}
+		if err := h.cards.VerifyOwnership(ctx, creatorID, cardSN, deviceID); err != nil {
+			c.Error(err)
+			return
+		}
+	}
+
 	recording, err := h.service.Create(ctx, tenantID, creatorID, header, types.RecordingCreateMeta{
 		ID: strings.TrimSpace(c.PostForm("id")), Title: strings.TrimSpace(c.PostForm("title")),
-		DurationSeconds: duration, Source: strings.TrimSpace(c.PostForm("source")),
-		DeviceID: strings.TrimSpace(c.PostForm("device_id")),
+		DurationSeconds: duration, Source: source,
+		DeviceID: deviceID, CardSN: cardSN,
 	})
 	if err != nil {
 		c.Error(err)

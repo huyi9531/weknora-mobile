@@ -16,6 +16,8 @@ export interface CreateRecordingInput {
   durationSeconds: number;
   source?: 'card' | 'upload';
   deviceId?: string;
+  /** Card serial; the server rejects card audio that is not from an owned card. */
+  cardSn?: string;
 }
 
 export async function createRecording(asset: RecordingUploadAsset, input: CreateRecordingInput): Promise<WkRecording> {
@@ -30,6 +32,10 @@ export async function createRecording(asset: RecordingUploadAsset, input: Create
 
   if (input.deviceId) {
     form.append('device_id', input.deviceId);
+  }
+
+  if (input.cardSn) {
+    form.append('card_sn', input.cardSn);
   }
   const response = await request<WkDataResponse<WkRecording>>(
     '/recordings',

@@ -114,14 +114,24 @@ const bindLabel = (session: PNoteSessionState): string => {
 const confirmForgetCard = (onForgetDevice: () => void): void => {
   Alert.alert('更换录音卡', '解绑后可以绑定另一张卡；当前卡上的录音不会被删除。', [
     { text: '取消', style: 'cancel' },
-    { text: '解除绑定', style: 'destructive', onPress: onForgetDevice },
+    {
+      text: '解除绑定',
+      style: 'destructive',
+      onPress: () => {
+        void onForgetDevice();
+      },
+    },
   ]);
 };
 
-const showForeignCardAlert = (): void => {
-  Alert.alert('这不是你绑定的录音卡', '要换卡请先选择「更换录音卡」解除绑定，再扫描并点选你的卡。', [
-    { text: '知道了' },
-  ]);
+const showForeignCardAlert = (ownedByOther = false): void => {
+  Alert.alert(
+    ownedByOther ? '这张卡已绑定其他账号' : '这不是你绑定的录音卡',
+    ownedByOther
+      ? '只有绑定的账号能使用这张录音卡。如果是你本人换号，请先在原账号里解除绑定。'
+      : '要换卡请先选择「更换录音卡」解除绑定，再扫描并点选你的卡。',
+    [{ text: '知道了' }],
+  );
 };
 
 export function DeviceChip({ session, onPress }: DeviceChipProps): ReactElement {
@@ -275,7 +285,9 @@ export function DeviceSheet({
             {session.devices.length > 0 ? (
               <View className='gap-6'>
                 {session.devices.map((device) => {
-                  const foreign = session.boundDevice !== null && !isBoundCard(session.boundDevice, device);
+                  const ownedByOther = device.cardState === 'other';
+                  const foreign =
+                    ownedByOther || (session.boundDevice !== null && !isBoundCard(session.boundDevice, device));
 
                   return (
                     <AppPressable
@@ -283,12 +295,14 @@ export function DeviceSheet({
                       className={`flex-row items-center justify-between rounded-xl bg-wash px-12 py-10 ${
                         foreign ? 'opacity-50' : 'active:opacity-60'
                       }`}
-                      onPress={() => (foreign ? showForeignCardAlert() : onConnect(device))}>
+                      onPress={() => (foreign ? showForeignCardAlert(ownedByOther) : onConnect(device))}>
                       <View className='gap-2'>
                         <AppText className='text-sm font-medium'>{device.name}</AppText>
                         <AppText className='text-xs text-ink-muted'>{device.address}</AppText>
                       </View>
-                      <AppText className='text-sm text-brand-primary'>{foreign ? '未绑定' : '连接'}</AppText>
+                      <AppText className='text-sm text-brand-primary'>
+                        {ownedByOther ? '其他账号' : foreign ? '未绑定' : '连接'}
+                      </AppText>
                     </AppPressable>
                   );
                 })}

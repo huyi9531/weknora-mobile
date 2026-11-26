@@ -41,6 +41,7 @@ export interface IngestRecordingInput {
   durationSeconds: number;
   title?: string;
   deviceId?: string;
+  cardSn?: string;
   cardFileName?: string;
   source?: 'card' | 'upload';
   createdAt?: string;
@@ -120,6 +121,7 @@ export class RecordingEngine {
       audioUri: input.audioUri,
       audioBytes: input.audioBytes,
       deviceId: input.deviceId,
+      cardSn: input.cardSn,
       cardFileName: input.cardFileName,
       source: input.source ?? 'card',
       status: 'recorded',
@@ -365,6 +367,7 @@ export class RecordingEngine {
           durationSeconds: local.durationSeconds,
           source: local.source,
           deviceId: local.deviceId,
+          cardSn: local.cardSn,
         },
       );
     } catch (error) {

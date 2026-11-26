@@ -119,6 +119,7 @@ func (s *recordingService) Create(
 		ID: id, TenantID: tenantID, CreatorID: creatorID,
 		Title: title, Status: types.RecordingStatusTranscribing,
 		Source: source, DeviceID: strings.TrimSpace(meta.DeviceID),
+		CardSN: strings.TrimSpace(meta.CardSN),
 		DurationSeconds: meta.DurationSeconds,
 		FileName:        fileName, MimeType: file.Header.Get("Content-Type"),
 		FileSize: file.Size, ResourceRef: resourceRef,

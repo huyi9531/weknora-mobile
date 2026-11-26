@@ -1,4 +1,5 @@
 import { appStorageService } from '@open-webui-react-native/shared/data-access/storage';
+import { bindCard, lookupCard, unbindCard } from '@open-webui-react-native/shared/data-access/weknora';
 
 import { pnote, subscribePNote } from './native';
 import { PNoteSession } from './session';
@@ -54,6 +55,13 @@ jest.mock('@open-webui-react-native/shared/data-access/storage', () => ({
   },
 }));
 
+jest.mock('@open-webui-react-native/shared/data-access/weknora', () => ({
+  bindCard: jest.fn(),
+  lookupCard: jest.fn(),
+  unbindCard: jest.fn(),
+  weknoraAuth$: { peek: jest.fn(() => ({ user: { id: 'user-1' }, tenant: { id: 1 } })) },
+}));
+
 const subscriptionHandlers = (): {
   onEvent: (event: unknown) => void;
   onProgress: (progress: unknown) => void;
@@ -75,6 +83,13 @@ describe('PNoteSession', () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(undefined);
+    (lookupCard as jest.Mock).mockResolvedValue('unbound');
+    (bindCard as jest.Mock).mockImplementation(async (input: { sn?: string | null; mac: string; name?: string }) => ({
+      sn: input.sn ?? '',
+      mac: input.mac,
+      device_name: input.name ?? '',
+      bound_at: new Date().toISOString(),
+    }));
   });
 
   afterEach(() => {
@@ -95,7 +110,7 @@ describe('PNoteSession', () => {
     expect(pnote.closeConnect).toHaveBeenCalledTimes(1);
   });
 
-  it('marks a device as connected and persists its address', () => {
+  it('shows a freshly connected card as binding until the server registers it', async () => {
     const session = new PNoteSession();
     const release = session.acquire();
 
@@ -106,7 +121,13 @@ describe('PNoteSession', () => {
     });
 
     expect(session.getSnapshot().device).toEqual({ name: 'CB08', address: 'D1:A1:D6:00:00:01' });
-    expect(session.getSnapshot().phase).toBe('connected');
+    expect(session.getSnapshot().phase).toBe('binding');
+    expect(bindCard).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(3001);
+
+    expect(bindCard).toHaveBeenCalledWith({ sn: null, mac: 'D1:A1:D6:00:00:01', name: 'CB08' });
+    expect(['connected', 'listing']).toContain(session.getSnapshot().phase);
     expect(appStorageService.pnoteLastDevice.set).toHaveBeenCalled();
 
     release();
@@ -140,7 +161,7 @@ describe('PNoteSession', () => {
     release();
   });
 
-  it('persists name, address and sn when a connection succeeds', () => {
+  it('writes sn and owner into the local binding after registration', async () => {
     const session = new PNoteSession();
     const release = session.acquire();
 
@@ -149,17 +170,17 @@ describe('PNoteSession', () => {
       state: '0',
       data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
     });
+    subscriptionHandlers().onEvent({ cmd: '7', state: '0', data: { sn: 'SN-NEW' } });
+    await jest.advanceTimersByTimeAsync(0);
 
-    expect(appStorageService.pnoteLastDevice.set).toHaveBeenCalledWith(
-      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: null }),
-    );
-    expect(session.getSnapshot().boundDevice).toEqual({
+    const lastWrite = (appStorageService.pnoteLastDevice.set as jest.Mock).mock.calls.at(-1);
+    expect(JSON.parse(String(lastWrite?.[0]))).toMatchObject({
       name: 'CB08',
       address: 'D1:A1:D6:00:00:01',
-      sn: null,
-      ownerUserId: undefined,
-      boundAt: undefined,
+      sn: 'SN-NEW',
+      ownerUserId: 'user-1',
     });
+    expect(session.getSnapshot().boundDevice).toMatchObject({ sn: 'SN-NEW', ownerUserId: 'user-1' });
 
     release();
   });
@@ -281,7 +302,7 @@ describe('PNoteSession', () => {
     release();
   });
 
-  it('binds a card on the first explicit connection', () => {
+  it('registers a card on the first explicit connection', async () => {
     const session = new PNoteSession();
     const release = session.acquire();
 
@@ -294,14 +315,17 @@ describe('PNoteSession', () => {
       data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
     });
 
-    expect(session.getSnapshot().boundDevice).toEqual({
+    // Not usable until the server confirms ownership.
+    expect(session.getSnapshot().phase).toBe('binding');
+
+    await jest.advanceTimersByTimeAsync(3001);
+
+    expect(bindCard).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().boundDevice).toMatchObject({
       name: 'CB08',
       address: 'D1:A1:D6:00:00:01',
-      sn: null,
-      ownerUserId: undefined,
-      boundAt: undefined,
+      ownerUserId: 'user-1',
     });
-    expect(session.getSnapshot().phase).toBe('connected');
 
     release();
   });
@@ -326,7 +350,7 @@ describe('PNoteSession', () => {
     release();
   });
 
-  it('back-fills the SN when a new card is bound', () => {
+  it('registers with the SN the card reports', async () => {
     const session = new PNoteSession();
     const release = session.acquire();
     const handlers = subscriptionHandlers();
@@ -338,11 +362,10 @@ describe('PNoteSession', () => {
       data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
     });
     handlers.onEvent({ cmd: '7', state: '0', data: { sn: 'SN-NEW' } });
+    await jest.advanceTimersByTimeAsync(0);
 
+    expect(bindCard).toHaveBeenCalledWith({ sn: 'SN-NEW', mac: 'D1:A1:D6:00:00:01', name: 'CB08' });
     expect(session.getSnapshot().boundDevice?.sn).toBe('SN-NEW');
-    expect(appStorageService.pnoteLastDevice.set).toHaveBeenLastCalledWith(
-      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN-NEW' }),
-    );
 
     release();
   });
@@ -464,15 +487,16 @@ describe('PNoteSession', () => {
     release();
   });
 
-  it('clears the binding when the user changes cards', () => {
+  it('releases the card on the server before clearing it locally', async () => {
     (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
       JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
     );
     const session = new PNoteSession();
     const release = session.acquire();
 
-    session.forgetDevice();
+    await session.forgetDevice();
 
+    expect(unbindCard).toHaveBeenCalledWith({ sn: 'SN1', mac: 'D1:A1:D6:00:00:01' });
     expect(appStorageService.pnoteLastDevice.remove).toHaveBeenCalled();
     expect(session.getSnapshot().boundDevice).toBeNull();
     expect(session.getSnapshot().notice).toContain('已解除绑定');
@@ -480,7 +504,7 @@ describe('PNoteSession', () => {
     release();
   });
 
-  it('refuses to unbind while a recording is running', () => {
+  it('refuses to unbind while a recording is running', async () => {
     (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
       JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
     );
@@ -494,10 +518,117 @@ describe('PNoteSession', () => {
     });
     subscriptionHandlers().onEvent({ cmd: '3', state: '0', data: { record_state: '1' } });
 
-    session.forgetDevice();
+    await session.forgetDevice();
 
     expect(session.getSnapshot().boundDevice).not.toBeNull();
     expect(session.getSnapshot().error).toContain('请先停止录音');
+
+    release();
+  });
+
+  it('resolves card ownership from the server after scanning', async () => {
+    (lookupCard as jest.Mock).mockResolvedValue('mine');
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    await session.startScan(false);
+    subscriptionHandlers().onEvent({
+      cmd: '1',
+      state: '0',
+      data: { name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    await jest.advanceTimersByTimeAsync(400);
+
+    expect(lookupCard).toHaveBeenCalledWith('D1:A1:D6:00:00:01');
+    expect(session.getSnapshot().devices[0]?.cardState).toBe('mine');
+
+    release();
+  });
+
+  it('never connects to a card bound to another account', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:02', cardState: 'other' });
+
+    expect(pnote.connectDevice).not.toHaveBeenCalled();
+    expect(session.getSnapshot().error).toContain('已绑定其他账号');
+
+    release();
+  });
+
+  it('disconnects when registration reports the card belongs to someone else', async () => {
+    (bindCard as jest.Mock).mockRejectedValue(Object.assign(new Error('card_bound_to_other'), { status: 409 }));
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    subscriptionHandlers().onEvent({
+      cmd: '2',
+      state: '0',
+      data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+    });
+    subscriptionHandlers().onEvent({ cmd: '7', state: '0', data: { sn: 'SN-X' } });
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(pnote.closeConnect).toHaveBeenCalled();
+    expect(session.getSnapshot().phase).toBe('error');
+    expect(session.getSnapshot().error).toContain('已绑定其他账号');
+    expect(session.getSnapshot().boundDevice).toBeNull();
+
+    release();
+  });
+
+  it('allows the remembered card when the ownership lookup fails offline', () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:01', cardState: 'unknown' });
+
+    expect(pnote.connectDevice).toHaveBeenCalledWith('CB08', 'D1:A1:D6:00:00:01');
+
+    release();
+  });
+
+  it('refuses an unknown card offline when nothing is bound', () => {
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:01', cardState: 'unknown' });
+
+    expect(pnote.connectDevice).not.toHaveBeenCalled();
+    expect(session.getSnapshot().error).toContain('需要联网');
+
+    release();
+  });
+
+  it('keeps the local binding when the server refuses to release it', async () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    (unbindCard as jest.Mock).mockRejectedValue(Object.assign(new Error('boom'), { status: 500 }));
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    await expect(session.forgetDevice()).resolves.toBe(false);
+    expect(session.getSnapshot().boundDevice).not.toBeNull();
+    expect(session.getSnapshot().error).toContain('解除绑定失败');
+
+    release();
+  });
+
+  it('treats an already released card as unbound', async () => {
+    (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' }),
+    );
+    (unbindCard as jest.Mock).mockRejectedValue(Object.assign(new Error('gone'), { status: 404 }));
+    const session = new PNoteSession();
+    const release = session.acquire();
+
+    await expect(session.forgetDevice()).resolves.toBe(true);
+    expect(session.getSnapshot().boundDevice).toBeNull();
 
     release();
   });

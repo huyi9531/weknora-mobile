@@ -303,7 +303,8 @@ export function PNoteImportContent({
         <View className='gap-6'>
           <AppText className='text-xs text-text-secondary'>发现的设备</AppText>
           {devices.map((device) => {
-            const foreign = session.boundDevice !== null && !isBoundCard(session.boundDevice, device);
+            const ownedByOther = device.cardState === 'other';
+            const foreign = ownedByOther || (session.boundDevice !== null && !isBoundCard(session.boundDevice, device));
 
             return (
               <AppPressable
@@ -316,7 +317,9 @@ export function PNoteImportContent({
                   <AppText className='text-sm font-medium'>{device.name}</AppText>
                   <AppText className='text-xs text-text-secondary'>{device.address}</AppText>
                 </View>
-                <AppText className='text-sm text-brand-primary'>{foreign ? '未绑定' : '连接'}</AppText>
+                <AppText className='text-sm text-brand-primary'>
+                  {ownedByOther ? '其他账号' : foreign ? '未绑定' : '连接'}
+                </AppText>
               </AppPressable>
             );
           })}

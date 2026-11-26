@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { appStorageService } from '@open-webui-react-native/shared/data-access/storage';
+import { bindCard, lookupCard, unbindCard, weknoraAuth$ } from '@open-webui-react-native/shared/data-access/weknora';
 
 import {
   isPNoteAvailable,
@@ -38,7 +39,8 @@ import {
   type PNoteGain,
 } from './pure';
 
-export type PNotePhase = 'idle' | 'permission-required' | 'scanning' | 'connecting' | 'connected' | 'listing' | 'error';
+export type PNotePhase =
+  'idle' | 'permission-required' | 'scanning' | 'connecting' | 'binding' | 'connected' | 'listing' | 'error';
 
 export type PNoteRecordingState = 'idle' | 'recording' | 'paused' | 'saving';
 
@@ -160,6 +162,10 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
 const isRecordingActive = (state: PNoteRecordingState): boolean =>
   state === 'recording' || state === 'paused' || state === 'saving';
 
+/** WkApiError carries the HTTP status; keep this module free of its class import. */
+const hasApiStatus = (error: unknown, status: number): boolean =>
+  typeof error === 'object' && error !== null && (error as { status?: number }).status === status;
+
 const IDLE_FOREGROUND_MS = 5 * 60 * 1000;
 const IDLE_BACKGROUND_MS = 60 * 1000;
 
@@ -224,6 +230,15 @@ export class PNoteSession {
 
   private bindingCheck: { timer: ReturnType<typeof setTimeout> } | null = null;
 
+  /**
+   * True while the card that just connected still needs to be registered on the
+   * server. Until registration succeeds the session stays in 'binding' so audio
+   * cannot be recorded against a card that may belong to someone else.
+   */
+  private pendingRegistration = false;
+
+  private cardLookupTimer: ReturnType<typeof setTimeout> | null = null;
+
   private foreground = true;
 
   private lastActivityAt = Date.now();
@@ -273,6 +288,7 @@ export class PNoteSession {
     this.stopSearch();
     this.cancelPendingTransfer('页面已关闭');
     this.clearBindingCheck();
+    this.clearCardLookup();
     this.sendAppShowState(2);
     this.closeIfUnused();
   };
@@ -328,11 +344,13 @@ export class PNoteSession {
     const device = parseDevice(event);
 
     if (device) {
+      const alreadyListed = this.state.devices.some((item) => item.address === device.address);
+
       this.setState({
-        devices: this.state.devices.some((item) => item.address === device.address)
-          ? this.state.devices
-          : [...this.state.devices, device],
+        devices: alreadyListed ? this.state.devices : [...this.state.devices, { ...device, cardState: 'unknown' }],
       });
+
+      this.scheduleCardLookup();
 
       const bound = this.state.boundDevice ?? readBoundDevice();
 
@@ -386,13 +404,21 @@ export class PNoteSession {
           return;
         }
 
+        this.pendingRegistration = !matched;
+
         if (deviceInfo.address) {
-          this.saveBoundDevice(deviceInfo, matched && bound ? bound.sn : null);
+          this.saveBoundDevice(
+            deviceInfo,
+            matched && bound ? bound.sn : null,
+            matched && bound ? bound.ownerUserId : undefined,
+          );
         }
 
         this.setState({
           device: deviceInfo,
-          phase: 'connected',
+          // A card that still needs server registration is not usable yet: stay in
+          // 'binding' so startRecording stays closed.
+          phase: this.pendingRegistration ? 'binding' : 'connected',
           files: [],
           error: '',
           notice: '',
@@ -769,8 +795,14 @@ export class PNoteSession {
     }
   };
 
-  private saveBoundDevice = (device: PNoteDevice, sn: string | null): void => {
-    const bound: PNoteBoundDevice = { name: device.name, address: device.address, sn };
+  private saveBoundDevice = (device: PNoteDevice, sn: string | null, ownerUserId?: string): void => {
+    const bound: PNoteBoundDevice = {
+      name: device.name,
+      address: device.address,
+      sn,
+      ownerUserId,
+      boundAt: new Date().toISOString(),
+    };
 
     try {
       appStorageService.pnoteLastDevice.set(JSON.stringify(bound));
@@ -791,11 +823,107 @@ export class PNoteSession {
     this.setState({ boundDevice: null });
   };
 
+  /**
+   * Ownership is checked before connecting, so a card bound to another account
+   * never gets a BLE connection. Debounced because the card reports one event per
+   * advertisement.
+   */
+  private scheduleCardLookup = (): void => {
+    if (this.cardLookupTimer) {
+      return;
+    }
+
+    this.cardLookupTimer = setTimeout(() => {
+      this.cardLookupTimer = null;
+      void this.resolveCardStates();
+    }, 300);
+  };
+
+  private resolveCardStates = async (): Promise<void> => {
+    const pending = this.state.devices.filter((item) => (item.cardState ?? 'unknown') === 'unknown');
+
+    if (pending.length === 0) {
+      return;
+    }
+
+    const resolved = await Promise.all(
+      pending.map(async (device) => {
+        try {
+          return { address: device.address, state: await lookupCard(device.address) } as const;
+        } catch {
+          // Offline or server error: stay 'unknown' and let connect() fall back to
+          // the locally remembered binding.
+          return { address: device.address, state: 'unknown' as const };
+        }
+      }),
+    );
+
+    this.setState({
+      devices: this.state.devices.map((item) => {
+        const hit = resolved.find((entry) => entry.address === item.address);
+
+        return hit ? { ...item, cardState: hit.state } : item;
+      }),
+    });
+  };
+
+  /**
+   * Registers the card on the server. Until this succeeds the session stays in
+   * 'binding' so a card that may belong to someone else never accepts a recording.
+   * A null SN means the firmware never answered getSn(); the server then keys the
+   * binding on the MAC.
+   */
+  private registerCard = async (sn: string | null): Promise<void> => {
+    const device = this.state.device;
+
+    if (!device?.address) {
+      this.pendingRegistration = false;
+
+      return;
+    }
+
+    try {
+      const binding = await bindCard({ sn, mac: device.address, name: device.name });
+      const ownerUserId = weknoraAuth$.peek().user?.id;
+
+      this.pendingRegistration = false;
+      this.saveBoundDevice({ name: device.name, address: device.address }, binding.sn || sn || null, ownerUserId);
+      this.setState({ phase: 'connected', notice: '' });
+      this.refreshFiles();
+    } catch (error) {
+      this.pendingRegistration = false;
+
+      try {
+        pnote.closeConnect();
+      } catch {
+        // Best-effort disconnect.
+      }
+
+      this.clearBoundDevice();
+      this.setState({
+        device: null,
+        files: [],
+        phase: 'error',
+        recordingState: 'idle',
+        error: hasApiStatus(error, 409)
+          ? '这张录音卡已绑定其他账号，已断开连接。'
+          : '需要联网完成录音卡绑定，请检查网络后重试。',
+      });
+    }
+  };
+
   private armBindingCheck = (): void => {
     this.clearBindingCheck();
 
     const timer = setTimeout(() => {
       this.bindingCheck = null;
+
+      if (this.pendingRegistration) {
+        // Firmware that never answers getSn(): register by MAC so the card stays usable.
+        void this.registerCard(null);
+
+        return;
+      }
 
       if (this.state.phase === 'connected' || this.state.phase === 'listing') {
         this.setState({ notice: '未能核验录音卡身份，请确认这是你的卡。' });
@@ -814,6 +942,15 @@ export class PNoteSession {
     this.bindingCheck = null;
   };
 
+  private clearCardLookup = (): void => {
+    if (!this.cardLookupTimer) {
+      return;
+    }
+
+    clearTimeout(this.cardLookupTimer);
+    this.cardLookupTimer = null;
+  };
+
   /**
    * Runs once per connection, inside the verify window. Never interrupts an
    * active recording: the card has already been trusted by then and dropping it
@@ -822,13 +959,25 @@ export class PNoteSession {
   private verifyBinding = (sn: string): void => {
     const bound = this.state.boundDevice;
 
-    if (!this.bindingCheck || !bound) {
-      this.clearBindingCheck();
-
+    if (!this.bindingCheck) {
       return;
     }
 
     if (isRecordingActive(this.state.recordingState)) {
+      this.clearBindingCheck();
+      this.pendingRegistration = false;
+
+      return;
+    }
+
+    if (this.pendingRegistration) {
+      this.clearBindingCheck();
+      void this.registerCard(sn);
+
+      return;
+    }
+
+    if (!bound) {
       this.clearBindingCheck();
 
       return;
@@ -839,7 +988,7 @@ export class PNoteSession {
     const verdict = verifyCardSn(bound, sn);
 
     if (verdict === 'unverified') {
-      this.saveBoundDevice({ name: bound.name, address: bound.address }, sn);
+      this.saveBoundDevice({ name: bound.name, address: bound.address }, sn, bound.ownerUserId);
       this.setState({ notice: '已绑定这张录音卡。' });
 
       return;
@@ -1041,11 +1190,35 @@ export class PNoteSession {
 
     const bound = this.state.boundDevice ?? readBoundDevice();
 
+    // The server says this card belongs to another account: never open a BLE
+    // connection to it, regardless of what the phone remembers locally.
+    if (device.cardState === 'other') {
+      this.setState({
+        phase: 'error',
+        device: null,
+        error: '这张录音卡已绑定其他账号，不能连接。',
+      });
+
+      return;
+    }
+
     if (bound && !isBoundCard(bound, device)) {
       this.setState({
         phase: 'error',
         device: null,
         error: '这不是你绑定的录音卡。要换卡，请在设备页选择「更换录音卡」。',
+      });
+
+      return;
+    }
+
+    // Offline and nothing remembered locally: we cannot tell whose card this is,
+    // so it must not be connected.
+    if (device.cardState === 'unknown' && !bound) {
+      this.setState({
+        phase: 'error',
+        device: null,
+        error: '需要联网验证这张录音卡，请检查网络后重试。',
       });
 
       return;
@@ -1108,6 +1281,7 @@ export class PNoteSession {
     this.clearScanTimers();
     this.clearIdleTimer();
     this.clearBindingCheck();
+    this.clearCardLookup();
     this.stopSearch();
     this.stopRecordTimer();
     this.receivedFiles = false;
@@ -1143,16 +1317,37 @@ export class PNoteSession {
    * Releases the bound card so another one can be bound. Local only for now; the
    * server-side unbind arrives with the binding registry.
    */
-  public forgetDevice = (): void => {
+  /**
+   * Releases the card on the server and then locally. A 404 means it was already
+   * released elsewhere, which is success for the user. Anything else keeps the
+   * local binding so the card stays usable instead of silently half-unbound.
+   */
+  public forgetDevice = async (): Promise<boolean> => {
     if (isRecordingActive(this.state.recordingState)) {
       this.setState({ error: '录音进行中，请先停止录音再更换录音卡。' });
 
-      return;
+      return false;
+    }
+
+    const bound = this.state.boundDevice ?? readBoundDevice();
+
+    if (bound) {
+      try {
+        await unbindCard({ sn: bound.sn, mac: bound.address });
+      } catch (error) {
+        if (!hasApiStatus(error, 404)) {
+          this.setState({ error: '解除绑定失败，请检查网络后重试。' });
+
+          return false;
+        }
+      }
     }
 
     this.clearBoundDevice();
     this.disconnect();
     this.setState({ devices: [], notice: '已解除绑定，点选你的录音卡即可重新绑定。' });
+
+    return true;
   };
 
   public refreshFiles = (): void => {

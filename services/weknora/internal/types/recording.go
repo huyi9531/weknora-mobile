@@ -50,6 +50,7 @@ type Recording struct {
 	Status             string         `json:"status" gorm:"type:varchar(20);not null;index"`
 	Source             string         `json:"source" gorm:"type:varchar(20);not null;default:'card'"`
 	DeviceID           string         `json:"device_id" gorm:"type:varchar(128);not null;default:''"`
+	CardSN             string         `json:"card_sn" gorm:"type:varchar(64);not null;default:''"`
 	DurationSeconds    int            `json:"duration_seconds" gorm:"not null;default:0"`
 	FileName           string         `json:"file_name" gorm:"type:varchar(1024);not null;default:''"`
 	MimeType           string         `json:"mime_type" gorm:"type:varchar(255);not null;default:''"`
@@ -217,6 +218,9 @@ type RecordingCreateMeta struct {
 	DurationSeconds int
 	Source          string
 	DeviceID        string
+	// CardSN is the recording card serial. Card-sourced uploads must carry it
+	// (or the MAC in DeviceID) and pass the ownership check.
+	CardSN string
 }
 
 // RecordingSaveOptions controls what is written into the knowledge base.

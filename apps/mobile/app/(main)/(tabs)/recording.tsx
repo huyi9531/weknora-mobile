@@ -139,6 +139,7 @@ export default function RecordingScreen(): ReactElement {
         audioBytes: cached.bytes,
         durationSeconds: file.time,
         deviceId: deviceAddress,
+        cardSn: pnoteSession.getSnapshot().sn ?? undefined,
         cardFileName: file.name,
       });
       setFileStatus(file.name, { state: 'done', progress: 1 });
@@ -529,7 +530,9 @@ export default function RecordingScreen(): ReactElement {
               onScan={scanDevice}
               onConnect={(device) => pnoteSession.connect(device)}
               onDisconnect={() => pnoteSession.disconnect()}
-              onForgetDevice={() => pnoteSession.forgetDevice()}
+              onForgetDevice={() => {
+                void pnoteSession.forgetDevice();
+              }}
               onRefresh={() => pnoteSession.refreshFiles()}
               onSetGain={(gain) => pnoteSession.setGain(gain)}
               onSync={(file) => void syncPendingFile(file)}

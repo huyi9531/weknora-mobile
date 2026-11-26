@@ -60,7 +60,7 @@ func TestRecordingHandlerCreateReadsMultipartMetadata(t *testing.T) {
 		ctx := context.WithValue(c.Request.Context(), types.TenantIDContextKey, uint64(7))
 		ctx = context.WithValue(ctx, types.UserIDContextKey, "user-1")
 		c.Request = c.Request.WithContext(ctx)
-		NewRecordingHandler(service, nil, nil, nil).Create(c)
+		NewRecordingHandler(service, nil, nil, nil, nil).Create(c)
 	})
 
 	var body bytes.Buffer
@@ -68,6 +68,8 @@ func TestRecordingHandlerCreateReadsMultipartMetadata(t *testing.T) {
 	require.NoError(t, writer.WriteField("id", "9f3b7c1e-3e77-4f0e-b6b8-8d4ecb1f5a2d"))
 	require.NoError(t, writer.WriteField("title", "客户拜访"))
 	require.NoError(t, writer.WriteField("duration_seconds", "90"))
+	// Manual upload: no card serial to verify, so the ownership check is skipped.
+	require.NoError(t, writer.WriteField("source", "upload"))
 	part, err := writer.CreateFormFile("audio", "note.ogg")
 	require.NoError(t, err)
 	_, err = part.Write([]byte("ogg"))

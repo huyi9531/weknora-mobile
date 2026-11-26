@@ -16,6 +16,7 @@ export interface LocalRecording {
   audioUri: string;
   audioBytes?: number;
   deviceId?: string;
+  cardSn?: string;
   cardFileName?: string;
   source: 'card' | 'upload';
   status: LocalRecordingStatus;
