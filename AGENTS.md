@@ -38,8 +38,8 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
 | `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 52 条单测                       |
-| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定 72 条单测                         |
-| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 29 条单测                             |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定 81 条单测                         |
+| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 31 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
@@ -81,7 +81,7 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的�
 - **新增引用来源**：改 `references.ts` 的 `referencesFromToolResult`/`referencesFromAgentSteps`；实时流与历史消息共用同一套逻辑。
 - **新增 SSE 事件**：改 `sse/parser.ts`（如需）与 `sse/reducer.ts`，补 `reducer.spec.ts`；不要在 UI 里解析帧。
 - **录音卡相关**：UI 日常用 `npm run android:mock`，不要连真机卡；涉及 BLE、真实传输、音频质量才上真机。
-- **录音 AI 纪要**：录音停止后自动写入本地 `recording:*` 并上传 `/api/v1/recordings`，不要回到“先选 KB 再导入”的旧流程；保存 KB 在详情页一键完成。分享默认只带纪要，逐字稿需显式选择。
+- **录音 AI 纪要**：录音停止后自动写入本地 `recording:*` 并上传 `/api/v1/recordings`，不要回到“先选 KB 再导入”的旧流程；保存 KB 在详情页一键完成。分享默认只带纪要，逐字稿需显式选择。纪要调用（`service/recording.go`）走 `collectChatStream` 流式 + `ReasoningEffort: high` + `MaxTokens: 65536`，**思考只能走流式**：qwen3.8 的 compat 是 `thinking_always_send` + `thinking_disable_on_non_stream`，改回 `model.Chat()` 会静默关掉思考。`RECORDING_SUMMARY_REASONING_EFFORT` 可覆盖（空=high，off=关，xhigh=最强；qwen3.8 的 high 会被映射成厂商 medium），纪要任务超时 30 分钟。思考分块（`ResponseTypeThinking`）绝不能拼进正文——正文要当 JSON 解析。
 - **改品牌图标**：logo 只有五柱音波，没有外环。三个源在 `apps/mobile/assets/brand/`：`icon.svg`（白底 + 图形 72%）、`icon-foreground.svg`（自适应前景，图形 47%）、`icon-dark.svg`（深色底专用，透明 + 亮蓝 `#3391FE`，配 `#222526` 深底）；改完跑 `cd apps/mobile && npm run brand:assets` 重生成 `icon.png`、`adaptive-icon.png`、`splash*.png`、`ai-logo*.png`（脚本用系统 Chrome 无头渲染，无 npm 依赖，`CHROME_BIN` 可覆盖）。所有派生图保持等比，禁止把非方形主体直接 `resize` 成正方形；自适应前景墨迹不要超过画布 50%，因为系统只露出中间的 66%。换完 PNG 后，登录/注册/启动页的 `AppImage` 必须保留 `cachePolicy='none'`；否则 expo-image 会按稳定的资源 URI 命中旧磁盘缓存，真机仍显示旧 Logo（2026-11-24 已踩）。
 - **文件上传**：必须用 `expo-file-system` 的 `File`，`form.append('file', new File(uri), name)`；不要用 RN 的 `{uri,name,type}`（Expo 全局 fetch 会报 `Unsupported FormDataPart implementation`）。
 - **新建 KB 的模型**：App 不再让用户选模型，自动取平台内置 Embedding/ASR；`listModels(type)` 仍会在客户端再过滤，服务端 `?type=` 不可靠，别删这个过滤，也不要重新加模型选择 UI。
@@ -119,7 +119,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 9 个 suite / 52 条测试 + 录音卡 mock/事件/会话/缓存/绑定 4 个 suite / 72 条测试 + 录音记录 4 个 suite / 29 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 9 个 suite / 52 条测试 + 录音卡 mock/事件/会话/缓存/绑定 4 个 suite / 81 条测试 + 录音记录 4 个 suite / 31 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -137,7 +137,7 @@ go build ./cmd/server
 ./scripts/test-go.sh ./docs ./internal/router -count=1
 ```
 
-直接 `go test` 在 Git Bash 会先加载 Git 自带的 `libstdc++-6.dll`，导致 `gojieba` cgo 崩溃；`scripts/test-go.sh` 会把当前编译器目录放到 `PATH` 最前。已验证 `docs` / `internal/router` / `internal/types` 通过。
+直接 `go test` 在 Git Bash 会先加载 Git 自带的 `libstdc++-6.dll`，导致 `gojieba` cgo 崩溃；`scripts/test-go.sh` 会把当前编译器目录放到 `PATH` 最前。已验证 `docs` / `internal/router` / `internal/types` / `internal/application/service` / `internal/application/repository` 通过；`./internal/handler` 有 4 条与本仓库改动无关的既有失败（`TestDataSourceScheduleAPIRejectsInvalidCron`、`TestDeploymentCapabilityKeysMatchFrontend`、两条 `TestBatchDownloadKnowledge*`），不要当成回归。
 
 单测通过不等于 UI/真机通过；没有设备时明确报告“未做真机验证”，不要用构建成功代替。
 
@@ -227,8 +227,10 @@ go build ./cmd/server
 
 - 本地绑定：`pnoteLastDevice` 存 `{name,address,sn}`，首次连接是 TOFU（用户点选即绑定），之后 `autoConnect` 只连该地址；扫到别的卡不自动连，手动点也会被 `connect()` 拒绝。连上 3 秒内 `getSn()` 与绑定 SN 比对，不一致立即断开，超时放行（老固件不一定回 SN），录音中不校验。换卡走「更换录音卡」→ `forgetDevice()`。**不要恢复「扫到第一台就自动连」**——那会把同事的卡连上并传进错账号。
 - 服务端登记：`card_bindings` 表 + `/api/v1/cards`（`GET /lookup?mac=` 只返回 mine/other/unbound、不泄露属主；`POST /bind` 幂等、他人已绑 409；`DELETE /bind?sn=|mac=`；`GET /cards`）。这些路由**只走 JWT、不进 apiKeyGroup**，不能让 API key 抢卡。
-- 扫描到设备后 debounce 300ms 调 `lookupCard` → `devices[].cardState`；`connect()` 遇 `other` 不发 BLE 连接，离线 lookup 失败时也拒绝。首次连接 `phase` 先停 `binding`，`bindCard` 成功才 `connected`（所以登记完成前开不了录音），409/网络失败会断开并清本地绑定，不回 SN 时 3 秒后用 MAC 登记。
-- 本地绑定 ≠ 服务端登记：`matched` 为真会跳过 `bindCard`，结果是手机能用但服务端查不到这张卡。修法是 `pendingRegistration = !matched || cardState === 'unbound'`，`unknown`（离线）仍放行。
+- 扫描到设备后 debounce 300ms 调 `lookupCard` → `devices[].cardState`；`connect()` 遇 `other` 不发 BLE 连接，离线 lookup 失败时也拒绝。**本机第一次见这张卡**时 `phase` 先停 `binding`，`bindCard` 成功才 `connected`（登记完成前开不了录音）；`unknown`（离线且本地已匹配）仍放行。
+- **本地绑定只是离线缓存，不是服务端登记的证明**：每次连接后（3 秒绑定校验窗口内，拿到 SN 就带 SN、拿不到就按 MAC）都做一次幂等 `bindCard`。409 → 立刻断开 + 清本地绑定 + 明确文案；网络错误 → 保留离线兜底、不阻塞录音，下次连接自动补登记。`matched` 只决定"离线是否放行连接"，**不再决定是否登记**——旧实现用 `pendingRegistration = !matched || cardState === 'unbound'` 跳过登记，导致本地能用但服务端查不到这张卡。
+- 换账号即解绑：`acquire()` 比对本地绑定的 `ownerUserId` 与当前登录用户，不一致直接清掉并提示。`logout()` 本身不清 `pnoteLastDevice`，这层比对是唯一防线，不要删。
+- 身份键规范化（`normalizeMAC`：去 `:`/`-`/`.`/空格 后大写）：同一张卡的 `D1:A1:D6:00:00:01` 与 `d1a1d6000001` 曾写成两行、各属一个账号，于是两个人都能通过上传校验。`Bind` 同时按 SN 与 MAC 查并交叉校验：任一命中他人 → 409；同账号拆成两行时合并到 `bound_at` 最早的一行，跨账号拆行则拒绝（交人工）。存量数据由迁移 `000140`/`000056` 去重并规范化，down 不可逆。
 - 上传 `source=card` 必须带 `card_sn`（无则用 `device_id` MAC），服务端 `VerifyOwnership` 校验；`source=upload` 的手工上传不校验。
 - 固件不加鉴权，非果核客户端仍能连卡读原件——已知且接受，不要在文案里声称「他人无法连接」。
 
@@ -237,6 +239,11 @@ go build ./cmd/server
 **固件怪癖**：空闲会自动关机（表现是 `BTA_GATTC_Open` 后等不到 `connection state=2`，12 秒被我们的超时断开；排查顺序：卡是否关机 → 侧键 2 秒让指示灯常亮 → 有没有别的手机连着）；连接成功事件可能是 `connect_state:"true"` 而非 `"1"`；文件列表会先发真实文件再发空 `finish:1`，空包不能覆盖已有列表；重连时 `name/address` 可能是字符串 `"null"`，解析层要过滤、设备名坏了用「录音卡」兜底；扫描不到 CB08 先查并停掉系统 `com.milink.service`。真机确实回 SN（`sD1A1D6000001` 形式，小写 `s` + MAC 主体），UI 只显示尾 6 位，所以 MAC 兜底路径正常走不到。
 
 **页面与生命周期**：录音 Tab 通过 `(tabs)/_layout.tsx` 持有 session，切 Tab 不重连（先试上次地址 5 秒，失败再扫 15 秒）。空闲按前后台 5 分钟 / 60 秒休眠，**停止录音后同样按前后台判定**（写死 60 秒会让前台一分钟就掉线）；录音、传输、上传、灵敏度写入中不断开。`acquire()` 引用计数，最后一个使用者释放才断开（录音中除外）。
+
+**息屏同步（2026-12-07 修）**：RN 在 Activity `onPause` 时清掉 JS 定时器的帧回调（`JavaTimerManager.onHostPause`），所以熄屏期间所有 `setTimeout`/`setInterval` 冻结、回前台一次性补跑。配合 `setForeground(false)` 那 60 秒原生 idle 断连，「停止录音 → 等卡回文件 → 传输」这段窗口一熄屏就断。三条不可回退的约束：
+- `setBackgroundSync(true)` 必须同时 `clearIdleTimer()`；`setForeground(false)` 与 `scheduleIdleDisconnect` 的守卫都要看 `backgroundSync`，否则前台的 60 秒休眠会杀掉后台同步。
+- `closeConnection` / `disconnect` / 设备断开事件必须 **reject** 在途传输。只把 `pendingTransfer` 置空会让 `await` 永远悬挂，重入锁 `autoIngestPending` 就永远不放，之后任何自动同步都不再触发。
+- `waitForCardFile` 超时后要问 `session.wasBackgroundedSince(startedAt)`：期间进过后台说明定时器被冻结过，是"中断"不是"卡没回应"——不弹错误、保留同步意图，由「卡重新连上 + 卡上确有待同步文件」的恢复 effect 续跑（最多 2 次）。`AppState active` 时同时跑 `recordingEngine.resume()` 与 `autoRetryUploadFailures()`（后者兜 Doze 造成的上传失败，每行每次启动只自动重试一次）。
 - 录音 Tab 不要求先选 KB：录完自动进本地「最近录音」并上传整理，只有详情页「存知识库」才选 KB（记住上次选择）。主页只有最近录音 + 底部录音条；设备参数/待同步文件/灵敏度收进右上角 Sheet，缓存与 SN 不上主页；详情页只有「分享纪要 + 更多」，逐字稿折叠。
 - 逐条删除：列表与设备 Sheet 都支持（确认后清本地/服务端草稿，已存 KB 的文档不动），传输/上传中禁用，调 `pnoteSession.deleteFiles`。
 
