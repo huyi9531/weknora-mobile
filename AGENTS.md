@@ -312,7 +312,11 @@ go build ./cmd/server
 - 无语音录音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 应视为空转写而不是任务失败。
 - `PNoteImportContent` 的清理由共享会话的 `acquire/release` 负责，不要自己订阅 native 事件；不要用 RN `Modal`。
 - 自动化/诊断可用 native `startRecord`/`stopRecord` 发起卡片录音；正式 UI 只通过录音 Tab 或设备物理键录音。
-- 厂商 SDK 资料在 `docs/pnote-android-sdk/` 与 `docs/android|iOS SDK开发文档*.md`；AAR 运行时副本仍在 `apps/mobile/modules/pnote/android/libs/`，两处都要保留。
+- 厂商 SDK 资料在 `docs/pnote-android-sdk/`（AAR）、`docs/pnote-ios-sdk/`（`libPNote.a` + `PNode.h`）与 `docs/android|iOS SDK开发文档*.md`；AAR 运行时副本仍在 `apps/mobile/modules/pnote/android/libs/`，两处都要保留。iOS 端的 Windows 零支出开发方案见 `docs/ios-development-plan.md`，签名材料准备步骤见 `docs/ios-signing.md`。
+- **iOS 桥在 `apps/mobile/modules/pnote/ios/`**：`PNote.podspec`（vendored `libPNote.a`，运行时副本在 `ios/libs/`，与 Android AAR 一样两处保留）、`PNoteModule.swift`（33 个函数 + 4 个事件，逐条端口自 `PNoteModule.kt`）、`PNoteShim.m`（`PNode` 单例的 ObjC 出口，避免猜 Swift 导入名）。Ogg 封装写成 C（`OggOpus.c`）不是 Swift，因为它是整条桥里唯一的纯逻辑，C 才能在 Windows 上用 `bash apps/mobile/modules/pnote/tools/test-ogg-opus.sh` 验（CRC 对 `mock-note.ogg` 自校 + ffprobe 认容器），不用等 CI。两个平台必须产出同一种容器：40 字节裸 Opus 帧 → OpusHead/OpusTags + 每帧一页，granule 960，最后一页 EOS。
+- **iOS SDK 与 Android 不逐字段对齐**：`startGetFile`/`startGetFileByFromToEnd` 的偏移量与结束位置是 `NSString`（Android 是 int），`setDeviceGain`/`sendAppShowState` 是 `int`；`PNode.h` **没有**传输封装与 `RecordingSyncService` 的等价物，这两块必须在 Swift 里自己实现。
+- **本地 Expo 模块的 iOS 侧要登记对**：`expo-module.config.json` 用 `platforms: ['android', 'apple']` + `apple.modules`，podspec 放 `ios/<名字>.podspec`；漏登记时 `pod install` 静默不报，构建日志里根本找不到该 pod。另外根 `.gitignore` 的 `ios` 规则会连带忽略 `modules/*/ios`，已有 `!apps/mobile/modules/pnote/ios/**` 例外，别删。
+- **iOS SDK 只能真机跑**：`docs/pnote-ios-sdk/libPNote.a` 是 26 个 arm64 目标文件（`LC_VERSION_MIN_IPHONEOS 11.0`，无 x86_64 / arm64-simulator 切片），iOS 模拟器链不上，只能真机；头文件 `PNode.h` 暴露 `PNode` 单例 + `WindBleDelegate`（`deviceDataEvent` / `deviceRecordData` / `deviceFileData` / `logInfo`），方法集与 Android 侧 `native.ts` 一一对应，底层是内嵌的 BabyBluetooth。**没有同步等价的 `RecordingSyncService`**，后台传输要自己用 `bluetooth-central` 后台模式 + `CBCentralManager` 状态恢复实现。
 
 ### 知识库
 
