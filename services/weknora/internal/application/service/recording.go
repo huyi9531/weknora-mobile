@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/asr"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -24,8 +26,18 @@ import (
 
 const (
 	recordingSummaryPromptVersion = "recording_summary_v1"
-	recordingSummaryMaxTokens     = 4096
-	recordingSummaryTimeout       = 10 * time.Minute
+	// 64k covers the JSON plus whatever the model spends thinking before it
+	// answers; the model's own output ceiling is 131072.
+	recordingSummaryMaxTokens = 65_536
+	// Thinking adds latency on top of ASR-length transcripts, and the other
+	// summary tasks on this queue already use 30 minutes.
+	recordingSummaryTimeout = 30 * time.Minute
+	// Default thinking level for the summary call. qwen3.8 maps "high" to its
+	// vendor value "medium"; raise it with the override below if needed.
+	recordingSummaryDefaultEffort = api.ReasoningHigh
+	// recordingSummaryEffortEnv overrides the level per deployment: empty keeps
+	// the default, "off" disables thinking, any graded level is accepted.
+	recordingSummaryEffortEnv = "RECORDING_SUMMARY_REASONING_EFFORT"
 )
 
 var recordingExtensions = map[string]struct{}{
@@ -530,13 +542,17 @@ func (s *recordingService) generateSummary(
 		{Role: "system", Content: system},
 		{Role: "user", Content: user},
 	}
-	response, err := model.Chat(ctx, messages, &chat.ChatOptions{
-		Temperature: 0.2, MaxTokens: recordingSummaryMaxTokens,
+	// Thinking only happens on the streaming path: the compat layer forces the
+	// switch off for non-streaming calls (Qwen3 rejects thinking without
+	// stream), so a synchronous Chat() would silently summarize with thinking
+	// disabled.
+	reasoning := recordingSummaryReasoningEffort(ctx)
+	raw, err := collectChatStream(ctx, model, messages, &chat.ChatOptions{
+		Temperature: 0.2, MaxTokens: recordingSummaryMaxTokens, ReasoningEffort: reasoning,
 	})
 	if err != nil {
 		return nil, "", err
 	}
-	raw := response.Content
 	summary, parseErr := parseRecordingSummary(raw, recording.DurationSeconds)
 	if parseErr == nil {
 		summary.Model = model.GetModelName()
@@ -550,19 +566,78 @@ func (s *recordingService) generateSummary(
 		chat.Message{Role: "user", Content: "上一次输出不能通过校验：" + parseErr.Error() +
 			"。请只返回严格 JSON object，不要 markdown 代码围栏，字段与要求不变。"},
 	)
-	repaired, repairErr := model.Chat(ctx, repairMessages, &chat.ChatOptions{
-		Temperature: 0, MaxTokens: recordingSummaryMaxTokens,
+	repaired, repairErr := collectChatStream(ctx, model, repairMessages, &chat.ChatOptions{
+		Temperature: 0, MaxTokens: recordingSummaryMaxTokens, ReasoningEffort: reasoning,
 	})
 	if repairErr != nil {
 		return nil, raw, parseErr
 	}
-	summary, parseErr = parseRecordingSummary(repaired.Content, recording.DurationSeconds)
+	summary, parseErr = parseRecordingSummary(repaired, recording.DurationSeconds)
 	if parseErr != nil {
-		return nil, repaired.Content, parseErr
+		return nil, repaired, parseErr
 	}
 	summary.Model = model.GetModelName()
 	summary.GeneratedAt = time.Now().UTC().Format(time.RFC3339)
-	return summary, repaired.Content, nil
+	return summary, repaired, nil
+}
+
+// recordingSummaryReasoningEffort resolves the thinking level for the summary
+// call: the env override when it is a valid level, otherwise the default.
+func recordingSummaryReasoningEffort(ctx context.Context) api.ReasoningEffort {
+	raw := strings.TrimSpace(os.Getenv(recordingSummaryEffortEnv))
+	if raw == "" {
+		return recordingSummaryDefaultEffort
+	}
+
+	if level := chat.SanitizeReasoningEffort(ctx, raw, recordingSummaryEffortEnv); level != "" {
+		return level
+	}
+
+	return recordingSummaryDefaultEffort
+}
+
+// collectChatStream drains a streaming completion into its answer text.
+//
+// Thinking chunks are dropped: the caller parses the result as JSON, so
+// reasoning text must never be appended. Streaming is also the only mode where
+// hybrid thinking models such as qwen3.8 think at all.
+func collectChatStream(
+	ctx context.Context, model chat.Chat, messages []chat.Message, opts *chat.ChatOptions,
+) (string, error) {
+	stream, err := model.ChatStream(ctx, messages, opts)
+	if err != nil {
+		return "", err
+	}
+	if stream == nil {
+		return "", fmt.Errorf("chat stream returned nil channel")
+	}
+
+	var answer strings.Builder
+	for {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case chunk, ok := <-stream:
+			if !ok {
+				return answer.String(), nil
+			}
+
+			switch chunk.ResponseType {
+			case types.ResponseTypeThinking:
+				continue
+			case types.ResponseTypeError:
+				if chunk.Content != "" {
+					return "", fmt.Errorf("summary stream: %s", chunk.Content)
+				}
+
+				return "", fmt.Errorf("summary stream failed")
+			}
+
+			if chunk.Content != "" {
+				answer.WriteString(chunk.Content)
+			}
+		}
+	}
 }
 
 func (s *recordingService) enqueueTranscribe(ctx context.Context, tenantID uint64, creatorID, id string) error {
