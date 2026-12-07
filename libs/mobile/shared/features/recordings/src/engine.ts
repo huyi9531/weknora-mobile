@@ -68,6 +68,13 @@ const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => set
 export class RecordingEngine {
   private readonly inFlight = new Map<string, Promise<LocalRecording>>();
 
+  /**
+   * Rows whose background upload failure was already retried once automatically.
+   * Memory-only: a fresh launch may try again, but a flapping network inside one
+   * session must not spin on the same recording.
+   */
+  private readonly autoRetried = new Set<string>();
+
   private readonly listeners = new Set<() => void>();
 
   private readonly pollIntervalMs: number;
@@ -419,6 +426,46 @@ export class RecordingEngine {
     }
 
     return this.poll(id, scope);
+  }
+
+  /**
+   * Retries uploads that failed while the phone was asleep. Doze defers the
+   * network for background apps, so the upload step (unlike the card transfer)
+   * genuinely can fail with a transient error; the user should not have to open
+   * the recording and tap 重试 for that.
+   *
+   * Only the upload stage is covered: a transcribe/sync failure is a server-side
+   * verdict that needs the user's attention, not a retry loop.
+   */
+  public async autoRetryUploadFailures(): Promise<void> {
+    const scope = this.store.getScope();
+
+    if (!scope) {
+      return;
+    }
+
+    for (const row of this.store.list()) {
+      const item = this.store.get(row.id);
+
+      if (!item || item.status !== 'failed' || item.error?.stage !== 'upload') {
+        continue;
+      }
+
+      const key = `${scope}:${item.id}`;
+
+      if (this.autoRetried.has(key)) {
+        continue;
+      }
+
+      this.autoRetried.add(key);
+
+      try {
+        await this.retry(item.id);
+      } catch {
+        // Still failing: the row keeps its error state and the detail page
+        // offers the manual retry.
+      }
+    }
   }
 
   private async poll(id: string, scope: string | null = this.store.getScope()): Promise<LocalRecording> {

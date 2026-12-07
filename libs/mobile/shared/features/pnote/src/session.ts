@@ -170,6 +170,13 @@ const hasApiStatus = (error: unknown, status: number): boolean =>
 const IDLE_FOREGROUND_MS = 5 * 60 * 1000;
 const IDLE_BACKGROUND_MS = 60 * 1000;
 
+/**
+ * Message carried by a transfer that a teardown path had to abandon. The phone
+ * may still hold a partial file, so the caller must be able to retry instead of
+ * waiting on a promise that can never settle.
+ */
+const CARD_DISCONNECTED_MESSAGE = '录音卡连接已断开，请重新连接后再同步';
+
 // A card recording transfers roughly ten times faster than real time, so a total
 // transfer budget would cap the usable recording length (the old 180 s ceiling
 // rejected anything longer than about 30 minutes). Watch for silence instead and
@@ -249,6 +256,15 @@ export class PNoteSession {
   private cardLookupTimer: ReturnType<typeof setTimeout> | null = null;
 
   private foreground = true;
+
+  /**
+   * Wall-clock time of the last background transition. JS timers stop while the
+   * app is in the background (React Native's JavaTimerManager clears its frame
+   * callback on pause), so a timeout that fired after a wake-up cannot tell
+   * "the card was silent" from "we were asleep". Callers compare against this
+   * instead of trusting the timer that just ran.
+   */
+  private lastBackgroundAt = 0;
 
   private lastActivityAt = Date.now();
 
@@ -485,6 +501,7 @@ export class PNoteSession {
           recordingState: 'idle',
           recordingSeconds: 0,
           recordingFileName: null,
+          transfer: null,
           sn: null,
           deviceVersion: null,
           gain: null,
@@ -493,6 +510,7 @@ export class PNoteSession {
           error: idleDisconnect ? '' : '录音卡连接已断开，请重新连接。',
         });
         this.resolvePendingDelete(false);
+        this.failPendingTransfer(CARD_DISCONNECTED_MESSAGE);
         this.closeIfUnused();
       }
     }
@@ -1078,6 +1096,23 @@ export class PNoteSession {
     this.setState({ transfer: null });
   };
 
+  /**
+   * Abandons an in-flight transfer without touching the rest of the state: the
+   * teardown paths set their own snapshot. The promise must reject here, or an
+   * `await`ed ingest hangs forever and the retry gate never opens again.
+   */
+  private failPendingTransfer = (message: string): void => {
+    const pending = this.pendingTransfer;
+
+    if (!pending) {
+      return;
+    }
+
+    this.pendingTransfer = null;
+    this.clearTransferWatchdog(pending);
+    pending.reject(new Error(message));
+  };
+
   private clearTransferWatchdog = (pending: PendingTransfer): void => {
     if (pending.timer) {
       clearTimeout(pending.timer);
@@ -1322,6 +1357,7 @@ export class PNoteSession {
     }
 
     this.resolvePendingDelete(false);
+    this.failPendingTransfer(CARD_DISCONNECTED_MESSAGE);
     this.setState({
       device: null,
       files: [],
@@ -1620,12 +1656,21 @@ export class PNoteSession {
    */
   public setBackgroundSync = (active: boolean): void => {
     this.backgroundSync = active;
+
+    if (active) {
+      // A background transition may already have armed the native idle
+      // disconnect (physical-key stop). The card must stay reachable for the
+      // whole sync window, so cancel it here instead of waiting for the next
+      // transfer call.
+      this.clearIdleTimer();
+    }
   };
 
   public setForeground = (foreground: boolean): void => {
     this.foreground = foreground;
 
     if (!foreground) {
+      this.lastBackgroundAt = Date.now();
       this.clearTimer('scan');
       this.clearTimer('connect');
       this.clearTimer('list');
@@ -1651,7 +1696,12 @@ export class PNoteSession {
         this.sendAppShowState(2);
       }
 
-      if (this.state.device && !isRecordingActive(this.state.recordingState) && !this.state.transfer) {
+      if (
+        !this.backgroundSync &&
+        this.state.device &&
+        !isRecordingActive(this.state.recordingState) &&
+        !this.state.transfer
+      ) {
         this.scheduleIdleDisconnect(IDLE_BACKGROUND_MS);
       }
 
@@ -1703,6 +1753,14 @@ export class PNoteSession {
     });
   };
 
+  /**
+   * True when the app was in the background at or after `sinceMs`. Used by the
+   * card ingest to tell a real timeout apart from a timer that only ran after a
+   * wake-up, where JS timers fire late in one batch.
+   */
+  public wasBackgroundedSince = (sinceMs: number): boolean =>
+    this.lastBackgroundAt > 0 && this.lastBackgroundAt >= sinceMs;
+
   public touch = (): void => {
     this.lastActivityAt = Date.now();
     this.scheduleIdleDisconnect();
@@ -1726,6 +1784,7 @@ export class PNoteSession {
 
     if (
       !this.state.device ||
+      this.backgroundSync ||
       this.state.sleeping ||
       isRecordingActive(this.state.recordingState) ||
       this.state.transfer ||
@@ -1739,6 +1798,7 @@ export class PNoteSession {
 
       if (
         !this.state.device ||
+        this.backgroundSync ||
         this.state.sleeping ||
         isRecordingActive(this.state.recordingState) ||
         this.state.transfer ||
@@ -1769,6 +1829,7 @@ export class PNoteSession {
     this.clearIdleTimer();
     this.clearScanTimers();
     this.stopSearch();
+    this.failPendingTransfer(CARD_DISCONNECTED_MESSAGE);
 
     try {
       pnote.closeConnect();

@@ -66,6 +66,16 @@ export default function RecordingScreen(): ReactElement {
   const newestCardFileAtStart = useRef<string>('');
   const autoIngestPending = useRef(false);
   const sawRecording = useRef(false);
+  /**
+   * "A recording that just stopped still has to reach the phone." Survives a
+   * backgrounded/frozen JS pass so the resume effect can pick the sync up again;
+   * cleared on success and when the card genuinely has nothing for us.
+   */
+  const ingestIntent = useRef<{
+    matches: (file: PNoteFile) => boolean;
+    attempts: number;
+    lastAttemptAt: number;
+  } | null>(null);
 
   useEffect(() => {
     pnoteAudioCache.prune();
@@ -113,17 +123,20 @@ export default function RecordingScreen(): ReactElement {
     void pnoteSession.startScan(false);
   };
 
-  const ingestCardFile = async (file: PNoteFile): Promise<void> => {
+  const ingestCardFile = async (file: PNoteFile): Promise<boolean> => {
     const deviceAddress = pnoteSession.getSnapshot().device?.address;
 
     if (recordingStore.findByCardFile(deviceAddress, file.name)) {
       setCardSync(null);
 
-      return;
+      return false;
     }
 
     setFileStatus(file.name, { state: 'queued', progress: 0 });
     setCardSync({ phase: 'transferring', progress: 0 });
+    // One protected window for the whole import: a background transition must
+    // neither idle-disconnect the card nor cancel the BLE transfer half way.
+    pnoteSession.setBackgroundSync(true);
 
     try {
       const cached = await pnoteAudioCache.ensure(file, pnoteSession, {
@@ -145,36 +158,54 @@ export default function RecordingScreen(): ReactElement {
         cardFileName: file.name,
       });
       setFileStatus(file.name, { state: 'done', progress: 1 });
+      // From here the native worker owns the foreground service.
       pnote.startRecordingSync(local.id, getBaseUrl(), getAccessToken() ?? '');
-      pnoteSession.setBackgroundSync(true);
       void recordingEngine.startProcessing(local.id).catch(() => {
         // The local card and error state already exist; the detail page offers
         // retry and the audio is never discarded. The native service keeps
         // polling only when the server accepted the recording; on upload
         // failure it stops after its missing-row grace period.
       });
-      pnoteSession.setBackgroundSync(false);
+
+      return true;
     } finally {
+      pnoteSession.setBackgroundSync(false);
       setCardSync(null);
     }
   };
 
   const syncStoppedRecording = async (matches: (file: PNoteFile) => boolean): Promise<void> => {
+    const waitStartedAt = Date.now();
+
     try {
       const file = await waitForCardFile(pnoteSession, { matches });
 
       if (!file) {
         pnote.stopRecordingSync();
-        pnoteSession.setBackgroundSync(false);
-        ToastService.showError('录音已停止，但录音卡还没返回文件。可在设备页手动同步。');
+
+        // JS timers stop while the screen is off, so a wait that expires right
+        // after a wake-up says nothing about the card. Keep the intent and stay
+        // quiet: the resume effect takes over once the card is back.
+        if (!pnoteSession.wasBackgroundedSince(waitStartedAt)) {
+          ingestIntent.current = null;
+          ToastService.showError('录音已停止，但录音卡还没返回文件。可在设备页手动同步。');
+        }
 
         return;
       }
 
-      await ingestCardFile(file);
+      const handedOff = await ingestCardFile(file);
+
+      if (!handedOff) {
+        pnote.stopRecordingSync();
+      }
+
+      ingestIntent.current = null;
     } catch (error) {
+      pnote.stopRecordingSync();
       ToastService.showError(error instanceof Error ? error.message : '录音同步失败，文件仍在录音卡里。');
     } finally {
+      pnoteSession.setBackgroundSync(false);
       setCardSync(null);
     }
   };
@@ -242,6 +273,9 @@ export default function RecordingScreen(): ReactElement {
       manualStopRef.current = false;
     }
 
+    // A fresh recording gets a fresh intent: the previous marker is stale.
+    ingestIntent.current = null;
+
     // Same entry point as a physical-key stop: one ingest at a time, otherwise
     // two transfers race on the card's single channel and cancel each other.
     ingestStoppedRecording();
@@ -260,26 +294,65 @@ export default function RecordingScreen(): ReactElement {
     pnote.startRecordingSync('', '', '');
     pnoteSession.setBackgroundSync(true);
 
-    // Match on "the card has a file we never imported", the same rule the
-    // device sheet's 同步 button uses. Name snapshots miss files when the card
-    // renames or delays listing them, which is exactly how the stop path used
-    // to end up doing nothing at all.
-    const deviceAddress = pnoteSession.getSnapshot().device?.address;
-    const startMarker = newestCardFileAtStart.current;
+    if (!ingestIntent.current) {
+      // Match on "the card has a file we never imported", the same rule the
+      // device sheet's 同步 button uses. Name snapshots miss files when the card
+      // renames or delays listing them, which is exactly how the stop path used
+      // to end up doing nothing at all.
+      const deviceAddress = pnoteSession.getSnapshot().device?.address;
+      const startMarker = newestCardFileAtStart.current;
 
-    const justRecorded = (file: PNoteFile): boolean => {
-      if (recordingStore.findByCardFile(deviceAddress, file.name)) {
-        return false;
-      }
+      const justRecorded = (file: PNoteFile): boolean => {
+        if (recordingStore.findByCardFile(deviceAddress, file.name)) {
+          return false;
+        }
 
-      // No marker (state event missed): fall back to "newest untracked file".
-      return startMarker ? file.name > startMarker : true;
-    };
+        // No marker (state event missed): fall back to "newest untracked file".
+        return startMarker ? file.name > startMarker : true;
+      };
 
-    void syncStoppedRecording(justRecorded).finally(() => {
+      ingestIntent.current = { matches: justRecorded, attempts: 0, lastAttemptAt: Date.now() };
+    }
+
+    void syncStoppedRecording(ingestIntent.current.matches).finally(() => {
       autoIngestPending.current = false;
     });
   }, []);
+
+  // Resume path: intent + card back in place + a file that matches it.
+  // Screen-on and card reconnection both land here, so a sync interrupted by a
+  // sleep, a BLE drop or a Doze-stalled upload continues without a tap.
+  useEffect(() => {
+    if (session.phase !== 'connected' || !session.device) {
+      return;
+    }
+
+    const intent = ingestIntent.current;
+
+    if (!intent || autoIngestPending.current || manualStopRef.current) {
+      return;
+    }
+
+    // Give the failed attempt's own cleanup a moment before trying again.
+    if (Date.now() - intent.lastAttemptAt < 5_000) {
+      return;
+    }
+
+    if (!session.files.some(intent.matches)) {
+      return;
+    }
+
+    if (intent.attempts >= 2) {
+      ingestIntent.current = null;
+      ToastService.showError('录音还没同步完，可到设备面板手动同步。');
+
+      return;
+    }
+
+    intent.attempts += 1;
+    intent.lastAttemptAt = Date.now();
+    ingestStoppedRecording();
+  }, [session.phase, session.device?.address, session.files, ingestStoppedRecording]);
 
   useEffect(() => {
     const previous = previousRecordingState.current;

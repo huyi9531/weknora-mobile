@@ -427,4 +427,58 @@ describe('RecordingEngine', () => {
     expect(store.isLegacyAdopted()).toBe(true);
     expect(legacy.id).toBe('legacy-recording');
   });
+
+  it('automatically retries a background upload failure once per launch', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api: jest.Mocked<RecordingApi> = {
+      // The upload fails while the phone is asleep (Doze defers the network).
+      create: jest.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValue(remoteRecording('summarizing')),
+      get: jest.fn().mockRejectedValue(new Error('offline')),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 1 });
+
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+
+    await expect(engine.startProcessing(local.id)).rejects.toThrow('network');
+    expect(store.get(local.id)?.error?.stage).toBe('upload');
+    expect(api.create).toHaveBeenCalledTimes(1);
+
+    await engine.autoRetryUploadFailures();
+    expect(api.create).toHaveBeenCalledTimes(2);
+
+    // Once per launch: a flapping network must not spin on the user's data.
+    await engine.autoRetryUploadFailures();
+    expect(api.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves non-upload failures to the explicit retry button', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockResolvedValue(remoteRecording('summarizing')),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 1 });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+
+    store.upsert({
+      ...store.get(local.id)!,
+      status: 'failed',
+      error: { stage: 'sync', code: 'poll_failed', message: '录音整理失败' },
+    });
+
+    await engine.autoRetryUploadFailures();
+
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.retry).not.toHaveBeenCalled();
+  });
 });

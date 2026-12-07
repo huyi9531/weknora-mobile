@@ -46,6 +46,12 @@ export default function TabsLayout(): ReactElement {
       pnoteSession.setForeground(active);
 
       if (active) {
+        // A background pass can leave rows half-processed: the JS timers that
+        // drive upload/poll freeze while the screen is off, and Doze can fail an
+        // upload outright. Re-drive both without a tap.
+        void recordingEngine.resume();
+        void recordingEngine.autoRetryUploadFailures();
+
         const phase = pnoteSession.getSnapshot().phase;
 
         if (phase === 'idle' || phase === 'error') {

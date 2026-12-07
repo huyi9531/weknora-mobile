@@ -39,6 +39,8 @@ jest.mock('./native', () => ({
     stopRecord: jest.fn(),
     startTransfer: jest.fn(),
     stopTransfer: jest.fn(),
+    scheduleIdleDisconnect: jest.fn(),
+    cancelIdleDisconnect: jest.fn(),
     deleteFile: jest.fn(),
     deleteAllFiles: jest.fn(),
     syncTime: jest.fn(),
@@ -921,5 +923,97 @@ describe('PNoteSession', () => {
     expect(session.getSnapshot().phase).toBe('scanning');
 
     release();
+  });
+
+  describe('card sync while the app is in the background', () => {
+    const boundCard = JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1' });
+
+    const connectBoundCard = (session: PNoteSession): void => {
+      session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:01', cardState: 'mine' });
+      subscriptionHandlers().onEvent({
+        cmd: '2',
+        state: '0',
+        data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+      });
+    };
+
+    beforeEach(() => {
+      (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(boundCard);
+    });
+
+    it('does not arm the idle disconnect while a card sync owns the connection', () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      connectBoundCard(session);
+
+      session.setBackgroundSync(true);
+      (pnote.scheduleIdleDisconnect as jest.Mock).mockClear();
+      session.setForeground(false);
+
+      expect(pnote.scheduleIdleDisconnect).not.toHaveBeenCalled();
+      expect(pnote.cancelIdleDisconnect).toHaveBeenCalled();
+
+      release();
+    });
+
+    it('still arms the idle disconnect when the background is not a card sync', () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      connectBoundCard(session);
+
+      session.setForeground(false);
+
+      expect(pnote.scheduleIdleDisconnect).toHaveBeenCalledWith(60_000);
+
+      release();
+    });
+
+    it('rejects the in-flight transfer when the card disconnects', async () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      connectBoundCard(session);
+
+      const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+      const settled = promise.catch((error: Error) => error.message);
+
+      subscriptionHandlers().onEvent({ cmd: '2', state: '1', data: { connect_state: 'false' } });
+
+      await expect(settled).resolves.toBe('录音卡连接已断开，请重新连接后再同步');
+      expect(session.getSnapshot().transfer).toBeNull();
+
+      release();
+    });
+
+    it('rejects the in-flight transfer when the user disconnects', async () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      connectBoundCard(session);
+
+      const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+      const settled = promise.catch((error: Error) => error.message);
+
+      session.disconnect();
+
+      await expect(settled).resolves.toBe('录音卡连接已断开，请重新连接后再同步');
+
+      release();
+    });
+
+    it('reports whether the app went to the background since a timestamp', () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      const startedAt = Date.now();
+
+      expect(session.wasBackgroundedSince(startedAt)).toBe(false);
+
+      session.setForeground(false);
+      expect(session.wasBackgroundedSince(startedAt)).toBe(true);
+
+      jest.advanceTimersByTime(5_000);
+      session.setForeground(true);
+      expect(session.wasBackgroundedSince(Date.now())).toBe(false);
+
+      release();
+    });
   });
 });
