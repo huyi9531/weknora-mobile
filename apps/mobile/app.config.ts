@@ -1,11 +1,16 @@
-import { ExpoConfig } from '@expo/config';
-import { EASConfig } from 'expo-manifests';
+import type { ExpoConfig } from '@expo/config';
+import type { EASConfig } from 'expo-manifests';
 import { AppEnv } from '../../libs/shared/utils/app-env/src/env';
-import { AppEnvName } from '../../libs/shared/utils/app-env/src/app-env';
+// Type-only on purpose: `eas-cli` evaluates this file with its own TS loader,
+// which only transpiles files inside the app directory. A value import of
+// `app-env.ts` (outside the app) makes every `eas build`/`eas init` fail with
+// "Cannot find module .../src/app-env". `env.js` next to it is plain JS and
+// resolves everywhere.
+import type { AppEnvName } from '../../libs/shared/utils/app-env/src/app-env';
 import { compact } from 'lodash-es';
 
 const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig } & typeof extra } => {
-  const projectId = process.env.EXPO_PUBLIC_PROJECT_ID;
+  const projectId = process.env.EXPO_PUBLIC_PROJECT_ID || 'd06a0f39-ec0a-43c5-b90f-3d71fc4f441c';
   const appEnv = new AppEnv((process.env.EXPO_PUBLIC_APP_ENV as AppEnvName) || 'development');
 
   const appId = process.env.EXPO_PUBLIC_APP_ID || 'com.guohe.mobile';
