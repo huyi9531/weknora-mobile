@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
@@ -22,7 +23,7 @@ const (
 	testCardMA = "D1:A1:D6:00:00:01"
 )
 
-func newCardBindingServiceForTest(t *testing.T) interfaces.CardBindingService {
+func newCardBindingTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
 	db, err := gorm.Open(sqlite.Open("file:card-binding-test?mode=memory&cache=shared"), &gorm.Config{})
@@ -35,7 +36,13 @@ func newCardBindingServiceForTest(t *testing.T) interfaces.CardBindingService {
 		}
 	})
 
-	return NewCardBindingService(repository.NewCardBindingRepository(db))
+	return db
+}
+
+func newCardBindingServiceForTest(t *testing.T) interfaces.CardBindingService {
+	t.Helper()
+
+	return NewCardBindingService(repository.NewCardBindingRepository(newCardBindingTestDB(t)))
 }
 
 func appErrCode(t *testing.T, err error) (string, int) {
@@ -108,10 +115,10 @@ func TestCardBindingFollowsMainboardSwap(t *testing.T) {
 	require.NoError(t, err)
 
 	// Same serial, new MAC: the card must not become someone else's just
-	// because the radio address changed.
+	// because the radio address changed. Stored in canonical form.
 	updated, err := svc.Bind(ctx, testOwner, 1, testCardSN, "D1:A1:D6:00:00:09", "CB08")
 	require.NoError(t, err)
-	assert.Equal(t, "D1:A1:D6:00:00:09", updated.MAC)
+	assert.Equal(t, "D1A1D6000009", updated.MAC)
 
 	state, err := svc.Lookup(ctx, testOwner, "D1:A1:D6:00:00:09")
 	require.NoError(t, err)
@@ -203,4 +210,93 @@ func TestCardVerifyOwnershipRejectsStrangersAndUnregistered(t *testing.T) {
 	require.Error(t, err)
 	code, _ = appErrCode(t, err)
 	assert.Equal(t, types.CardErrNotBound, code)
+}
+
+// The firmware reports the same card with different MAC shapes (with colons, with
+// dashes, bare hex depending on phone/OS). Those must land on one row, otherwise
+// a second account can bind the same physical card.
+func TestCardBindTreatsMacFormatVariantsAsOneCard(t *testing.T) {
+	svc := newCardBindingServiceForTest(t)
+	ctx := context.Background()
+
+	binding, err := svc.Bind(ctx, testOwner, 1, testCardSN, "d1-a1-d6-00-00-01", "CB08")
+	require.NoError(t, err)
+	require.Equal(t, "D1A1D6000001", binding.MAC)
+
+	_, err = svc.Bind(ctx, testOther, 2, "", testCardMA, "CB08")
+	require.Error(t, err)
+	code, status := appErrCode(t, err)
+	assert.Equal(t, types.CardErrBoundToOther, code)
+	assert.Equal(t, http.StatusConflict, status)
+
+	state, err := svc.Lookup(ctx, testOther, "d1:a1:d6:00:00:01")
+	require.NoError(t, err)
+	assert.Equal(t, types.CardStateOther, state)
+
+	require.NoError(t, svc.VerifyOwnership(ctx, testOwner, "", "D1-A1-D6-00-00-01"))
+
+	err = svc.VerifyOwnership(ctx, testOther, "", "D1A1D6000001")
+	require.Error(t, err)
+	code, _ = appErrCode(t, err)
+	assert.Equal(t, types.CardErrBoundToOther, code)
+}
+
+// Historical split: one row keyed by MAC, another keyed by the serial, both owned
+// by the same account. A bind that carries both identifiers merges them instead
+// of leaving the card double-registered.
+func TestCardBindMergesOwnSplitRows(t *testing.T) {
+	db := newCardBindingTestDB(t)
+	repo := repository.NewCardBindingRepository(db)
+	svc := NewCardBindingService(repo)
+	ctx := context.Background()
+
+	_, err := svc.Bind(ctx, testOwner, 1, "", testCardMA, "CB08")
+	require.NoError(t, err)
+
+	serial := testCardSN
+	require.NoError(t, repo.Create(ctx, &types.CardBinding{
+		ID:            "split-row",
+		SN:            &serial,
+		MAC:           "D1:A1:D6:00:00:09",
+		DeviceName:    "CB08",
+		OwnerUserID:   testOwner,
+		OwnerTenantID: 1,
+		BoundAt:       time.Now().UTC().Add(time.Minute),
+	}))
+
+	_, err = svc.Bind(ctx, testOwner, 1, testCardSN, testCardMA, "CB08")
+	require.NoError(t, err)
+
+	rows, err := repo.ListByOwner(ctx, testOwner)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "D1A1D6000001", rows[0].MAC)
+}
+
+// A split that spans two accounts is a data problem the service must refuse to
+// resolve on its own: merging would silently hand one user's card to the other.
+func TestCardBindRefusesCrossAccountSplit(t *testing.T) {
+	db := newCardBindingTestDB(t)
+	repo := repository.NewCardBindingRepository(db)
+	svc := NewCardBindingService(repo)
+	ctx := context.Background()
+
+	_, err := svc.Bind(ctx, testOwner, 1, "", testCardMA, "CB08")
+	require.NoError(t, err)
+
+	serial := testCardSN
+	require.NoError(t, repo.Create(ctx, &types.CardBinding{
+		ID:            "other-row",
+		SN:            &serial,
+		MAC:           "D1:A1:D6:00:00:09",
+		DeviceName:    "CB08",
+		OwnerUserID:   testOther,
+		OwnerTenantID: 2,
+		BoundAt:       time.Now().UTC().Add(time.Minute),
+	}))
+
+	_, err = svc.Bind(ctx, testOwner, 1, testCardSN, testCardMA, "CB08")
+	require.Error(t, err)
+	code, _ := appErrCode(t, err)
+	assert.Equal(t, types.CardErrBoundToOther, code)
 }

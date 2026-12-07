@@ -21,8 +21,20 @@ func NewCardBindingService(repo interfaces.CardBindingRepository) interfaces.Car
 
 // normalizeMAC keeps the registry stable across firmware that reports the same
 // address in a different case.
+// normalizeMAC collapses the spellings a firmware or phone can report for one
+// address. The identity key used to be the raw string, so `D1:A1:D6:00:00:01` and
+// `d1a1d6000001` became two rows — one per account — and both passed the upload
+// ownership check. Migration 000056 canonicalizes the rows written before this.
 func normalizeMAC(mac string) string {
-	return strings.ToUpper(strings.TrimSpace(mac))
+	return strings.NewReplacer(":", "", "-", "", ".", "", " ", "").Replace(
+		strings.ToUpper(strings.TrimSpace(mac)),
+	)
+}
+
+// normalizeSN trims the serial. Case is left alone: the firmware's form is stable
+// per device, and the MAC check below still blocks a second owner either way.
+func normalizeSN(sn string) string {
+	return strings.TrimSpace(sn)
 }
 
 func (s *cardBindingService) Lookup(
@@ -53,35 +65,62 @@ func (s *cardBindingService) Lookup(
 func (s *cardBindingService) Bind(
 	ctx context.Context, userID string, tenantID uint64, sn, mac, name string,
 ) (*types.CardBinding, error) {
-	sn = strings.TrimSpace(sn)
+	sn = normalizeSN(sn)
 	mac = normalizeMAC(mac)
 
 	if sn == "" && mac == "" {
 		return nil, werrors.NewBadRequestError(types.CardErrMissingID)
 	}
 
-	// The serial is the stable identity: prefer it, then fall back to the MAC
-	// for firmware that never answers getSn().
-	if sn != "" {
-		existing, err := s.repo.GetBySN(ctx, sn)
-		if err != nil {
-			return nil, err
-		}
+	var (
+		bySN  *types.CardBinding
+		byMAC *types.CardBinding
+		err   error
+	)
 
-		if existing != nil {
-			return s.refreshOwnBinding(ctx, existing, userID, sn, mac, name)
+	// Both identifiers are checked. Looking at only one is how one physical card
+	// ended up with two rows: a row keyed on the serial plus a row keyed on the
+	// MAC never collided.
+	if sn != "" {
+		if bySN, err = s.repo.GetBySN(ctx, sn); err != nil {
+			return nil, err
 		}
 	}
 
 	if mac != "" {
-		existing, err := s.repo.GetByMAC(ctx, mac)
-		if err != nil {
+		if byMAC, err = s.repo.GetByMAC(ctx, mac); err != nil {
+			return nil, err
+		}
+	}
+
+	if bySN != nil && byMAC != nil && bySN.ID != byMAC.ID {
+		if bySN.OwnerUserID != userID || byMAC.OwnerUserID != userID {
+			// The two identifiers point at rows owned by different accounts (or by
+			// someone else): a historical split we must not resolve by picking a
+			// winner. Someone has to decide, so refuse.
+			return nil, werrors.NewConflictError(types.CardErrBoundToOther)
+		}
+
+		// Same account, two rows for one card: drop the later one so the card stops
+		// being double-registered, then refresh what is left.
+		keep, drop := bySN, byMAC
+		if byMAC.BoundAt.Before(bySN.BoundAt) {
+			keep, drop = byMAC, bySN
+		}
+
+		if err := s.repo.DeleteByID(ctx, drop.ID); err != nil {
 			return nil, err
 		}
 
-		if existing != nil {
-			return s.refreshOwnBinding(ctx, existing, userID, sn, mac, name)
-		}
+		return s.refreshOwnBinding(ctx, keep, userID, sn, mac, name)
+	}
+
+	if bySN != nil {
+		return s.refreshOwnBinding(ctx, bySN, userID, sn, mac, name)
+	}
+
+	if byMAC != nil {
+		return s.refreshOwnBinding(ctx, byMAC, userID, sn, mac, name)
 	}
 
 	binding := &types.CardBinding{
@@ -172,7 +211,7 @@ func (s *cardBindingService) reconcileAfterCreateConflict(
 }
 
 func (s *cardBindingService) Unbind(ctx context.Context, userID, sn, mac string) error {
-	sn = strings.TrimSpace(sn)
+	sn = normalizeSN(sn)
 	mac = normalizeMAC(mac)
 	if sn == "" && mac == "" {
 		return werrors.NewBadRequestError(types.CardErrMissingID)
@@ -206,7 +245,7 @@ func (s *cardBindingService) List(ctx context.Context, userID string) ([]*types.
 }
 
 func (s *cardBindingService) VerifyOwnership(ctx context.Context, userID, sn, mac string) error {
-	sn = strings.TrimSpace(sn)
+	sn = normalizeSN(sn)
 
 	var (
 		existing *types.CardBinding
