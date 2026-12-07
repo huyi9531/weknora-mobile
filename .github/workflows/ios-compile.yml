@@ -69,7 +69,7 @@ jobs:
 
       - name: pod install
         working-directory: apps/mobile/ios
-        run: pod install --deployment=false
+        run: pod install
 
       # -quiet keeps the log to warnings and errors; a failure still prints the
       # compiler diagnostics, which is the whole point of this job.
