@@ -214,6 +214,15 @@ go build ./cmd/server
 - 生成物：`docs/docs.go`、`docs/swagger.{json,yaml}`、`internal/models/catalog/data/models.generated.json` 不要手改，分别用 `make docs`、`make model-catalog-generate` 重生成。
 - 前端：页面在 `frontend/src/views/`，路由在 `frontend/src/router/`；文案进 `frontend/src/i18n/locales/*.ts`，改完跑 `npm run check-i18n`；构建用 `cd frontend && npm ci && npm run build`。
 - 测试：后端单测用 `./scripts/test-go.sh`；完整 `go test ./...` 需要 Linux/CI 和数据库依赖，不要拿本机 `go build` 冒充测试通过。
+### 线上环境（mh 演示机）
+
+- 主机：`mh.sgszai.com` = `116.62.139.105`（阿里云杭州）。**这是轻量应用服务器 SWAS，不是 ECS**：`ecs.aliyuncs.com` 的 `DescribeInstances` 看不到它，要用 `swas.cn-hangzhou.aliyuncs.com` + `Version=2020-06-01`（`ListInstances` / `RebootInstance` / `StopInstance` / `StartInstance`）。规格 2C / 3.4G / 40G，**没有 swap**。
+- SSH：本机 `~/.ssh/config` 里的 `ecs` 别名（root）。**凭据不入库**，AK/SK 只走后环境变量。
+- 部署形态：`/opt/weknora-lite`（WeKnora Lite，单进程、SQLite、无 Redis/docreader/Postgres）；systemd 单元 `weknora-lite.service`（`WorkingDirectory=/opt/weknora-lite`、`EnvironmentFile=/opt/weknora-lite/.env.lite`、`ExecStart=/opt/weknora-lite/WeKnora-lite`）；数据库 `/opt/weknora-lite/data/weknora.db`；迁移目录 `/opt/weknora-lite/migrations/sqlite`。
+- **禁止在这台机器上编译**。2026-12-07 实测：把 `services/weknora` 源码传上去跑 `go build`（cgo + gojieba）直接把内存吃满，SSH banner 与 80/443 全部无响应，ping 仍通，重启前无法自愈，生产 API 挂了约 20 分钟。正确做法：本地 WSL（8 核 4G）`CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -o weknora-lite ./cmd/server`，scp 二进制后只做 `systemctl restart`，编译不落生产机。
+- 机器卡死后的恢复顺序：`RebootInstance`（SWAS 会先 stop 再 start，状态 `Stopping` → `Running`，约 3–5 分钟）→ 不行再 `StopInstance` + `StartInstance`。别指望 ACPI 优雅重启，卡死的机器只认真断电。
+- 线上数据库没有 `sqlite3` CLI，用 `python3 -c "import sqlite3..."` 查；改动前先 `cp weknora.db weknora.db.bak-<ts>`。
+- **线上版本落后于仓库**（2026-12-07 核对）：二进制是 Nov 21 构建，`migrations/sqlite` 只到 `000053_recordings`，没有 `card_bindings` 表，也没有 `/api/v1/cards/*` 路由（App 请求得到 404）。所以"一张卡一个账号"在线上目前只有本地 TOFU，没有任何服务端裁决。无 token 时任何路径都返回 401（鉴权中间件先跑），**不能用 401 判断路由是否存在**。
 - 本机环境：`.env` 从 `.env.example` 生成且不入库；`JWT_SECRET`、`SYSTEM_AES_KEY`、模型 Key 只在服务端。cgo 构建用 `CGO_ENABLED=1 CGO_LDFLAGS=-lsqlite3`（SQLite 头/库在 mingw 默认路径）；启动加 `DUCKDB_SKIP_EXTENSION_LOAD=1`，避免 DuckDB 扩展联网挂起。
 - `builtin-smart-reasoning` 必须同时绑定 KnowledgeQA chat 模型和 Rerank 模型；缺 chat 报 `chat model is not configured`，缺 rerank 报 `rerank model is not configured`。App 的 `ensurePlatformAgentModels()` 会自动绑定所有可选内置 Agent；Web/手工调用仍需遵守这条。
 - App 不保存模型 API Key；模型由服务端 `/api/v1/models` 配置，客户端只读模型列表。
