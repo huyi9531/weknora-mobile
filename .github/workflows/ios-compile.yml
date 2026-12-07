@@ -43,7 +43,19 @@ jobs:
           xcodebuild -version
           node --version
 
+      # node_modules is the single biggest cost per iteration (~2.5 min) and it
+      # only changes when the lockfile does.
+      - name: Cache node_modules
+        id: node_modules_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install JS dependencies
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Ogg Opus wrapper tests
@@ -82,7 +94,6 @@ jobs:
             -target PNote \
             -configuration Debug \
             -sdk iphoneos \
-            -derivedDataPath build-pod \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
