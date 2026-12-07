@@ -66,6 +66,12 @@ export interface PNoteSessionState {
    */
   boundDevice: PNoteBoundDevice | null;
   files: Array<PNoteFile>;
+  /**
+   * False while the card is still streaming its file list. The firmware has been
+   * observed to report files it already deleted and then correct itself, so the
+   * UI must not render a half-sent list as "待同步".
+   */
+  filesSettled: boolean;
   recordingState: PNoteRecordingState;
   recordingSeconds: number;
   recordingFileName: string | null;
@@ -123,6 +129,7 @@ const initialState: PNoteSessionState = {
   devices: [],
   device: null,
   boundDevice: null,
+  filesSettled: false,
   files: [],
   recordingState: 'idle',
   recordingSeconds: 0,
@@ -211,6 +218,12 @@ const CARD_DISCONNECTED_MESSAGE = '录音卡连接已断开，请重新连接后
 export const TRANSFER_STALL_TIMEOUT_MS = 60 * 1000;
 
 /**
+ * How long to wait for the card's `finish:1` marker before treating the list as
+ * complete. Firmware that never sends it must not hide the pending files forever.
+ */
+const FILES_SETTLE_TIMEOUT_MS = 2 * 1000;
+
+/**
  * How long after a connection we trust an incoming SN as “this is the card we
  * just connected to”. The goal is catching a wrong card, not blocking the
  * firmware of older models that never answer `getSn()`.
@@ -242,6 +255,8 @@ export class PNoteSession {
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
 
   private listTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private filesSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
   private recordTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -548,6 +563,7 @@ export class PNoteSession {
 
     if (files) {
       this.clearTimer('list');
+      const finished = event.finish === '1';
 
       if (files.length > 0) {
         this.receivedFiles = true;
@@ -556,15 +572,24 @@ export class PNoteSession {
           phase: 'connected',
           error: '',
           notice: '',
+          filesSettled: finished,
         });
-      } else if (event.finish === '1' && !this.receivedFiles) {
+
+        if (!finished) {
+          this.armFilesSettle();
+        } else {
+          this.clearFilesSettle();
+        }
+      } else if (finished) {
         // The card sends the real rows first and then an empty finish packet.
-        // Never let that terminal packet erase the list.
-        this.setState({
-          files: [],
-          phase: 'connected',
-          notice: '录音卡里还没有录音文件。',
-        });
+        // Never let that terminal packet erase the list, but do take it as the
+        // "list is complete" signal.
+        this.clearFilesSettle();
+        this.setState(
+          this.receivedFiles
+            ? { filesSettled: true }
+            : { files: [], phase: 'connected', notice: '录音卡里还没有录音文件。', filesSettled: true },
+        );
       }
     }
 
@@ -1224,6 +1249,24 @@ export class PNoteSession {
     pending.reject(new Error(message));
   };
 
+  private clearFilesSettle = (): void => {
+    if (this.filesSettleTimer) {
+      clearTimeout(this.filesSettleTimer);
+      this.filesSettleTimer = null;
+    }
+  };
+
+  private armFilesSettle = (): void => {
+    this.clearFilesSettle();
+    this.filesSettleTimer = setTimeout(() => {
+      this.filesSettleTimer = null;
+
+      if (!this.state.filesSettled) {
+        this.setState({ filesSettled: true });
+      }
+    }, FILES_SETTLE_TIMEOUT_MS);
+  };
+
   private clearTransferWatchdog = (pending: PendingTransfer): void => {
     if (pending.timer) {
       clearTimeout(pending.timer);
@@ -1536,7 +1579,8 @@ export class PNoteSession {
     this.touch();
     this.clearTimer('list');
     this.receivedFiles = false;
-    this.setState({ phase: 'listing', error: '', notice: '' });
+    this.clearFilesSettle();
+    this.setState({ phase: 'listing', error: '', notice: '', filesSettled: false });
 
     this.listTimer = setTimeout(() => {
       if (this.state.phase === 'listing') {

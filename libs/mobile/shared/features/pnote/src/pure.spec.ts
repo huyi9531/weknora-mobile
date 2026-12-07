@@ -244,4 +244,10 @@ describe('card binding', () => {
     expect(verifyCardSn(bound, '')).toBe('unverified');
     expect(verifyCardSn({ ...bound, sn: null }, 'SN9')).toBe('unverified');
   });
+
+  it('never surfaces the firmware literal "null" as a device name', () => {
+    const device = parseDevice({ cmd: '1', state: '0', data: { name: 'null', address: 'D1:A1:D6:00:00:01' } });
+
+    expect(device).toEqual({ name: '录音卡', address: 'D1:A1:D6:00:00:01', productType: undefined });
+  });
 });

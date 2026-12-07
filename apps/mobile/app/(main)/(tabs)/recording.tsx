@@ -569,9 +569,13 @@ export default function RecordingScreen(): ReactElement {
   // known. Either way every file would look unsynced and the sheet flashes the
   // already-imported recordings, so claim nothing while the answer is unknown.
   const cardFilesComparable = recordingStore.getScope() !== null && Boolean(deviceAddress);
-  const pendingFiles = cardFilesComparable
-    ? session.files.filter((file) => !recordingStore.findByCardFile(deviceAddress, file.name))
-    : [];
+  // Wait for the card's own "list complete" marker: firmware has been observed to
+  // report files it already deleted and then correct itself, which used to flash
+  // five stale rows for about a second on every connect.
+  const pendingFiles =
+    cardFilesComparable && session.filesSettled
+      ? session.files.filter((file) => !recordingStore.findByCardFile(deviceAddress, file.name))
+      : [];
   const now = new Date();
   const todayLabel = `${now.getMonth() + 1}月${now.getDate()}日`;
 

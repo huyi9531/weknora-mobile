@@ -110,15 +110,17 @@ export function parseDevice(event: PNoteEvent): PNoteDevice | null {
   }
 
   const data = asRecord(event.data);
-  const name = asString(data?.name);
-  const address = asString(data?.address);
+  // The firmware has reported the literal strings "null"/"undefined" as the name
+  // on reconnect; a card without a usable name is still a card.
+  const name = asMeaningfulString(data?.name);
+  const address = asMeaningfulString(data?.address);
 
-  if (!name || !address) {
+  if (!address) {
     return null;
   }
 
   return {
-    name,
+    name: name ?? '录音卡',
     address,
     productType: asString(data?.productType),
   };
