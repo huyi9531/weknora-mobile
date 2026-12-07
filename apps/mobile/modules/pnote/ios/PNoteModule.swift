@@ -306,8 +306,9 @@ public final class PNoteModule: Module {
 
     // The vendor SDK takes the offset as a string, unlike the Android AAR.
     let startOffset = offset > 0 ? String(Int(offset)) : "0"
+    // The importer splits this selector into `startGetFileByFrom(toEnd:_:_:)`.
     if let end, end > offset {
-      node.startGetFileByFromToEnd(name, startOffset, String(Int(end)))
+      node.startGetFileByFrom(toEnd: name, startOffset, String(Int(end)))
     } else {
       node.startGetFile(name, startOffset)
     }
