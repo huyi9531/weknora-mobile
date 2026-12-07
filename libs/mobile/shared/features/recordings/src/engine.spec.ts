@@ -428,6 +428,30 @@ describe('RecordingEngine', () => {
     expect(legacy.id).toBe('legacy-recording');
   });
 
+  it('uploads a row that never reached the upload stage on resume', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockResolvedValue(remoteRecording('ready')),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 1 });
+
+    // A row with local audio whose upload never started (the app died, or the
+    // foreground handoff threw before startProcessing ran).
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+    expect(store.get(local.id)?.status).toBe('recorded');
+
+    await engine.resume();
+    await Promise.resolve();
+
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
   it('automatically retries a background upload failure once per launch', async () => {
     const store = new RecordingStore(new MemoryBackend());
     store.setScope('tenant-1:user-a');

@@ -346,7 +346,10 @@ export class RecordingEngine {
     }
 
     for (const item of this.store.hydrate()) {
-      if (item.status === 'uploading') {
+      if (item.status === 'recorded' || item.status === 'uploading') {
+        // 'recorded' means the audio is on the phone but the upload never began
+        // (the app died between ingest and the first request, or the foreground
+        // handoff threw). Such a row has no other retry path.
         void this.startProcessing(item.id);
       } else if (item.status === 'transcribing' || item.status === 'summarizing') {
         void this.poll(item.id);
@@ -506,7 +509,13 @@ export class RecordingEngine {
     for (const row of this.store.list()) {
       const item = this.store.get(row.id);
 
-      if (!item || item.status !== 'uploading' || Date.now() - item.updatedAt < stallMs) {
+      if (!item) {
+        continue;
+      }
+
+      const uploading = item.status === 'uploading' && Date.now() - item.updatedAt >= stallMs;
+
+      if (item.status !== 'recorded' && !uploading) {
         continue;
       }
 
