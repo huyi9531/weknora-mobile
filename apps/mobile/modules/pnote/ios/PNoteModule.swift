@@ -1,5 +1,8 @@
 import ExpoModulesCore
 import Foundation
+// The vendor SDK's Objective-C header, exposed as a clang module by
+// libs/module.modulemap (a bridging header is illegal in framework targets).
+import PNoteSDK
 
 /// The vendor SDK holds its delegate weakly, so the module owns a strong one and
 /// funnels every callback through a single object.

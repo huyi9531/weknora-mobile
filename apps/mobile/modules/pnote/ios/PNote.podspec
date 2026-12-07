@@ -22,14 +22,18 @@ Pod::Spec.new do |s|
   # the two collide ("libraries with conflicting names: libpnote.a"). A static
   # archive does not care about its own filename, so the rename is inert.
   s.vendored_libraries = 'libs/libPNoteSDK.a'
-  s.preserve_paths     = 'libs/PNode.h'
+  s.preserve_paths     = 'libs/**'
   # AudioToolbox/AVFoundation come from the vendor's ESCAudioStreamPlayer,
   # Security from its keychain helper.
   s.frameworks         = 'CoreBluetooth', 'Foundation', 'UIKit', 'AVFoundation', 'AudioToolbox', 'Security'
 
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
-    # Swift cannot import the vendor's Objective-C header on its own.
-    'SWIFT_OBJC_BRIDGING_HEADER' => '${PODS_TARGET_SRCROOT}/PNote-Bridging-Header.h',
+    # libs/module.modulemap exposes PNode.h + PNoteShim.h as the `PNoteSDK`
+    # clang module. A bridging header cannot be used here: this pod contains
+    # Swift, so CocoaPods builds it as a framework target, and framework targets
+    # reject bridging headers outright.
+    'SWIFT_INCLUDE_PATHS' => '${PODS_TARGET_SRCROOT}/libs',
+    'HEADER_SEARCH_PATHS' => '${PODS_TARGET_SRCROOT}/libs',
   }
 end

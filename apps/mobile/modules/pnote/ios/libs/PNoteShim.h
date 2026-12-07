@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "libs/PNode.h"
+#import "PNode.h"
 
 NS_ASSUME_NONNULL_BEGIN
 

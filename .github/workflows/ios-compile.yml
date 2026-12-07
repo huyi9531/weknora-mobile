@@ -71,6 +71,23 @@ jobs:
         working-directory: apps/mobile/ios
         run: pod install
 
+      # Fast feedback: our pod is the only thing that changes most of the time,
+      # so a failure here costs a few minutes instead of a full app build.
+      - name: Compile PNote pod target
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Pods/Pods.xcodeproj \
+            -target PNote \
+            -configuration Debug \
+            -sdk iphoneos \
+            -derivedDataPath build-pod \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build -quiet
+
       # -quiet keeps the log to warnings and errors; a failure still prints the
       # compiler diagnostics, which is the whole point of this job.
       - name: xcodebuild (code signing disabled)

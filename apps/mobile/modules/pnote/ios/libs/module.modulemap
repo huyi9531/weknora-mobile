@@ -1,0 +1,10 @@
+// Swift cannot see the vendor's bare Objective-C header on its own, and a
+// bridging header is forbidden in framework targets ("using bridging headers
+// with framework targets is unsupported"). A small hand-written module map is
+// the supported way in: `import PNoteSDK` in Swift sees both PNode and the
+// PNoteSharedNode() accessor declared in PNoteShim.h.
+module PNoteSDK {
+  header "PNode.h"
+  header "PNoteShim.h"
+  export *
+}
