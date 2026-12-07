@@ -40,9 +40,9 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
     experiments: {
       reactCompiler: true,
     },
-    updates: {
-      url: `https://u.expo.dev/${projectId}`,
-    },
+    // Without an EAS project id the URL would be literal "undefined", which
+    // expo-updates would retry on every launch.
+    updates: projectId ? { url: `https://u.expo.dev/${projectId}` } : undefined,
     ios: {
       bundleIdentifier: appId,
       appStoreUrl: `https://apps.apple.com/app/id${iosAppStoreId}`,
@@ -60,6 +60,12 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
         NSAppTransportSecurity: {
           NSAllowsArbitraryLoads: true,
         },
+        // The recording card is a BLE peripheral. Without this string iOS never
+        // shows the prompt and CoreBluetooth stays unauthorized.
+        NSBluetoothAlwaysUsageDescription: '果核需要蓝牙权限，用于连接录音卡、开始录音以及把卡里的录音同步到手机。',
+        // Keep the BLE session alive when the app is backgrounded mid-transfer.
+        // The vendor SDK drives CoreBluetooth itself.
+        UIBackgroundModes: ['bluetooth-central'],
       },
     },
     android: {
@@ -89,7 +95,16 @@ const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig }
         },
       ],
       'expo-asset',
-      'expo-notifications',
+      [
+        'expo-notifications',
+        {
+          // An ad hoc provisioning profile grants `aps-environment: production`,
+          // and signing fails when the app requests `development`. This project
+          // is only ever signed with an ad hoc profile (no Mac, no Xcode), so
+          // the release value is the correct one for every build.
+          mode: 'production',
+        },
+      ],
       './tools/plugins/withPnoteRepo',
       './tools/plugins/withBuildPerf',
       'expo-secure-store',
