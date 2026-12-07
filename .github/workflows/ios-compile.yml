@@ -1,0 +1,100 @@
+# Compile-only iOS check: no certificates, no Apple account, no device.
+#
+# Purpose: prove the PNote Swift/ObjC bridge builds before spending any signing
+# effort. `CODE_SIGNING_ALLOWED=NO` lets xcodebuild build a real arm64 app
+# without a provisioning profile, so this is the cheapest way to find out
+# whether libPNote.a links and the Swift code compiles.
+# See .agents/plans/2026-12-07T01-57-30-072Z-ios.md (T4).
+name: ios-compile
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/ios-pnote-bridge]
+    paths:
+      - 'apps/mobile/modules/pnote/ios/**'
+      - 'apps/mobile/app.config.ts'
+      - 'apps/mobile/eas.json'
+      - '.github/workflows/ios-compile.yml'
+
+concurrency:
+  group: ios-compile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      # No Sentry token on CI; without this the upload step fails the build.
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Toolchain versions
+        run: |
+          xcodebuild -version
+          node --version
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Ogg Opus wrapper tests
+        run: bash apps/mobile/modules/pnote/tools/test-ogg-opus.sh
+
+      - name: Generate iOS project
+        working-directory: apps/mobile
+        run: npx expo prebuild -p ios --no-install
+
+      - name: Ensure CocoaPods
+        run: |
+          if ! command -v pod >/dev/null 2>&1; then
+            gem install cocoapods --no-document
+          fi
+          pod --version
+
+      - name: Cache CocoaPods specs
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: cocoapods-${{ runner.os }}-${{ hashFiles('apps/mobile/package.json') }}
+          restore-keys: cocoapods-${{ runner.os }}-
+
+      - name: pod install
+        working-directory: apps/mobile/ios
+        run: pod install --deployment=false
+
+      # -quiet keeps the log to warnings and errors; a failure still prints the
+      # compiler diagnostics, which is the whole point of this job.
+      - name: xcodebuild (code signing disabled)
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace app.xcworkspace \
+            -scheme app \
+            -configuration Debug \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build -quiet
+
+      - name: Upload build artefacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs
+          path: |
+            apps/mobile/ios/build/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7
