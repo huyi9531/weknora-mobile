@@ -1016,4 +1016,79 @@ describe('PNoteSession', () => {
       release();
     });
   });
+
+  describe('one card, one account', () => {
+    const boundCard = (ownerUserId?: string): string =>
+      JSON.stringify({ name: 'CB08', address: 'D1:A1:D6:00:00:01', sn: 'SN1', ownerUserId });
+
+    const connectBoundCard = (session: PNoteSession): void => {
+      session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:01', cardState: 'mine' });
+      subscriptionHandlers().onEvent({
+        cmd: '2',
+        state: '0',
+        data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+      });
+    };
+
+    it('forgets a card another account bound on this phone', () => {
+      (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(boundCard('user-2'));
+      const session = new PNoteSession();
+      const release = session.acquire();
+
+      expect(appStorageService.pnoteLastDevice.remove).toHaveBeenCalled();
+      expect(session.getSnapshot().boundDevice).toBeNull();
+
+      release();
+    });
+
+    it('re-registers a locally bound card on every connection', async () => {
+      (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(boundCard('user-1'));
+      const session = new PNoteSession();
+      const release = session.acquire();
+      connectBoundCard(session);
+
+      expect(session.getSnapshot().phase).toBe('connected');
+      expect(bindCard).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(3001);
+
+      // A local binding is an offline cache, never proof the server knows it.
+      expect(bindCard).toHaveBeenCalledTimes(1);
+      expect(session.getSnapshot().boundDevice).toMatchObject({ ownerUserId: 'user-1' });
+
+      release();
+    });
+
+    it('drops the card when the server says it belongs to another account', async () => {
+      (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(boundCard('user-1'));
+      (bindCard as jest.Mock).mockRejectedValue(Object.assign(new Error('已绑定其他账号'), { status: 409 }));
+      const session = new PNoteSession();
+      const release = session.acquire();
+      connectBoundCard(session);
+
+      await jest.advanceTimersByTimeAsync(3001);
+
+      expect(pnote.closeConnect).toHaveBeenCalled();
+      expect(session.getSnapshot().boundDevice).toBeNull();
+      expect(session.getSnapshot().phase).toBe('error');
+
+      release();
+    });
+
+    it('keeps a locally bound card usable when the registration is offline', async () => {
+      (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(boundCard('user-1'));
+      (bindCard as jest.Mock).mockRejectedValue(new Error('network unavailable'));
+      const session = new PNoteSession();
+      const release = session.acquire();
+      connectBoundCard(session);
+
+      await jest.advanceTimersByTimeAsync(3001);
+
+      expect(pnote.closeConnect).not.toHaveBeenCalled();
+      expect(['connected', 'listing']).toContain(session.getSnapshot().phase);
+      expect(session.getSnapshot().boundDevice).not.toBeNull();
+
+      release();
+    });
+  });
 });

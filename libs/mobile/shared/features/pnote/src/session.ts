@@ -33,7 +33,6 @@ import {
   transferErrorMessage,
   verifyCardSn,
   type PNoteBoundDevice,
-  type PNoteCardState,
   type PNoteDevice,
   type PNoteEvent,
   type PNoteFile,
@@ -245,13 +244,8 @@ export class PNoteSession {
    */
   private pendingRegistration = false;
 
-  /**
-   * Ownership state of the card we are connecting, captured when connect() runs.
-   * A locally bound card can still be unknown to the server (fresh account, or a
-   * phone that bound it before the registry existed), so being bound locally is
-   * not enough to skip registration.
-   */
-  private pendingCardState: PNoteCardState | null = null;
+  /** One registration request at a time; a connect storm must not spam /cards/bind. */
+  private registerInFlight = false;
 
   private cardLookupTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -294,6 +288,7 @@ export class PNoteSession {
     }
 
     this.setState({ boundDevice: readBoundDevice() });
+    this.dropForeignBinding();
 
     if (options?.autoConnect) {
       void this.autoConnect();
@@ -434,7 +429,7 @@ export class PNoteSession {
         // fresh account has no row at all. Register whenever the server does not
         // already report this card as ours. 'unknown' (offline) stays usable
         // because a matched local binding is the offline fallback.
-        this.pendingRegistration = !matched || this.pendingCardState === 'unbound';
+        this.pendingRegistration = !matched;
 
         if (deviceInfo.address) {
           this.saveBoundDevice(
@@ -856,6 +851,24 @@ export class PNoteSession {
   };
 
   /**
+   * A card is bound to an account, not to the install. When another account logs
+   * in on the same phone the previous binding must not be inherited: otherwise
+   * the new user connects to someone else's card and the server refusal only
+   * surfaces later, as an unexplained upload failure.
+   */
+  private dropForeignBinding = (): void => {
+    const bound = readBoundDevice();
+    const userId = weknoraAuth$.peek().user?.id;
+
+    if (!bound?.ownerUserId || !userId || bound.ownerUserId === userId) {
+      return;
+    }
+
+    this.clearBoundDevice();
+    this.setState({ notice: '上一个账号绑定的录音卡已解除，请重新绑定你的卡。' });
+  };
+
+  /**
    * Ownership is checked before connecting, so a card bound to another account
    * never gets a BLE connection. Debounced because the card reports one event per
    * advertisement.
@@ -913,12 +926,21 @@ export class PNoteSession {
   };
 
   /**
-   * Registers the card on the server. Until this succeeds the session stays in
-   * 'binding' so a card that may belong to someone else never accepts a recording.
+   * Registers the card on the server. Idempotent, and called after every
+   * connection: a local binding is an offline cache, never proof that the server
+   * knows this card (an install can predate the registry, or a neighbour account
+   * can have bound it).
+   *
+   * `blocking` keeps the session in 'binding' until the server answers — used when
+   * this install has no local binding yet, so a card that may belong to someone
+   * else never accepts a recording. For an already-bound card the call is a
+   * background refresh: only a refusal (409) tears the card down, a network error
+   * leaves the offline fallback usable.
+   *
    * A null SN means the firmware never answered getSn(); the server then keys the
    * binding on the MAC.
    */
-  private registerCard = async (sn: string | null): Promise<void> => {
+  private registerCard = async (sn: string | null, blocking = true): Promise<void> => {
     const device = this.state.device;
 
     if (!device?.address) {
@@ -927,16 +949,35 @@ export class PNoteSession {
       return;
     }
 
+    if (this.registerInFlight) {
+      return;
+    }
+
+    this.registerInFlight = true;
+
     try {
       const binding = await bindCard({ sn, mac: device.address, name: device.name });
       const ownerUserId = weknoraAuth$.peek().user?.id;
 
       this.pendingRegistration = false;
       this.saveBoundDevice({ name: device.name, address: device.address }, binding.sn || sn || null, ownerUserId);
-      this.setState({ phase: 'connected', notice: '' });
-      this.refreshFiles();
+
+      if (blocking) {
+        this.setState({ phase: 'connected', notice: '' });
+        this.refreshFiles();
+      } else {
+        this.setState({ notice: '' });
+      }
     } catch (error) {
       this.pendingRegistration = false;
+
+      if (!blocking && !hasApiStatus(error, 409)) {
+        // Offline: the matched local binding is the fallback, and the next
+        // connection retries the registration.
+        this.setState({ notice: '这张录音卡还没和服务器同步，联网后会自动补登记。' });
+
+        return;
+      }
 
       try {
         pnote.closeConnect();
@@ -954,6 +995,8 @@ export class PNoteSession {
           ? '这张录音卡已绑定其他账号，已断开连接。'
           : '需要联网完成录音卡绑定，请检查网络后重试。',
       });
+    } finally {
+      this.registerInFlight = false;
     }
   };
 
@@ -972,6 +1015,8 @@ export class PNoteSession {
 
       if (this.state.phase === 'connected' || this.state.phase === 'listing') {
         this.setState({ notice: '未能核验录音卡身份，请确认这是你的卡。' });
+        // Already usable locally: make sure the server has this card too.
+        void this.registerCard(null, false);
       }
     }, BINDING_VERIFY_TIMEOUT_MS);
 
@@ -1035,6 +1080,7 @@ export class PNoteSession {
     if (verdict === 'unverified') {
       this.saveBoundDevice({ name: bound.name, address: bound.address }, sn, bound.ownerUserId);
       this.setState({ notice: '已绑定这张录音卡。' });
+      void this.registerCard(sn, false);
 
       return;
     }
@@ -1053,7 +1099,13 @@ export class PNoteSession {
         recordingState: 'idle',
         error: '这张卡不是已绑定的录音卡，已断开连接。',
       });
+
+      return;
     }
+
+    // Same card: still re-register, because the server row may be missing on an
+    // install that bound the card before the registry existed.
+    void this.registerCard(sn, false);
   };
 
   private startRecordTimer = (reset = false): void => {
@@ -1289,7 +1341,6 @@ export class PNoteSession {
     this.clearScanTimers();
     this.clearIdleTimer();
     this.stopSearch();
-    this.pendingCardState = device.cardState ?? null;
     this.setState({
       device,
       phase: 'connecting',
