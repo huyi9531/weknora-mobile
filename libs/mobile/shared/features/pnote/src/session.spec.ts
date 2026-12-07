@@ -1075,6 +1075,62 @@ describe('PNoteSession', () => {
       release();
     });
 
+    it('still binds a new card when the server has no card registry yet', async () => {
+      // An app update can reach users before the backend does; a 404 on /cards/*
+      // must not brick card binding.
+      (lookupCard as jest.Mock).mockRejectedValue(Object.assign(new Error('404'), { status: 404 }));
+      (bindCard as jest.Mock).mockRejectedValue(Object.assign(new Error('404'), { status: 404 }));
+      const session = new PNoteSession();
+      const release = session.acquire();
+
+      await session.startScan(false);
+      subscriptionHandlers().onEvent({
+        cmd: '1',
+        state: '0',
+        data: { name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+      });
+      await jest.advanceTimersByTimeAsync(400);
+
+      expect(session.getSnapshot().devices[0]?.cardState).toBe('unknown');
+      session.connect(session.getSnapshot().devices[0]);
+      expect(session.getSnapshot().phase).toBe('connecting');
+
+      subscriptionHandlers().onEvent({
+        cmd: '2',
+        state: '0',
+        data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+      });
+      await jest.advanceTimersByTimeAsync(3001);
+
+      expect(session.getSnapshot().phase).not.toBe('error');
+      expect(session.getSnapshot().boundDevice).toMatchObject({ address: 'D1:A1:D6:00:00:01' });
+      expect(session.getSnapshot().registrationUnverified).toBe(true);
+
+      release();
+    });
+
+    it('refuses a new card when the registry is broken rather than missing', async () => {
+      (lookupCard as jest.Mock).mockRejectedValue(Object.assign(new Error('boom'), { status: 500 }));
+      const session = new PNoteSession();
+      const release = session.acquire();
+
+      await session.startScan(false);
+      subscriptionHandlers().onEvent({
+        cmd: '1',
+        state: '0',
+        data: { name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+      });
+      await jest.advanceTimersByTimeAsync(400);
+
+      session.connect(session.getSnapshot().devices[0]);
+
+      expect(session.getSnapshot().phase).toBe('error');
+      expect(session.getSnapshot().error).toContain('HTTP 500');
+      expect(session.getSnapshot().registrationUnverified).toBe(false);
+
+      release();
+    });
+
     it('keeps a locally bound card usable when the registration is offline', async () => {
       (appStorageService.pnoteLastDevice.get as jest.Mock).mockReturnValue(boundCard('user-1'));
       (bindCard as jest.Mock).mockRejectedValue(new Error('network unavailable'));

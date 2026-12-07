@@ -83,6 +83,12 @@ export interface PNoteSessionState {
   gain: PNoteGain | null;
   gainSaving: boolean;
   sleeping: boolean;
+  /**
+   * True when the server has no card registry (old deployment), so ownership is
+   * only enforced on this phone. Surfaced in the device sheet because "one card,
+   * one account" silently degrades to "whoever binds first" in that mode.
+   */
+  registrationUnverified: boolean;
   error: string;
   notice: string;
 }
@@ -130,6 +136,7 @@ const initialState: PNoteSessionState = {
   gain: null,
   gainSaving: false,
   sleeping: false,
+  registrationUnverified: false,
   error: '',
   notice: '',
 };
@@ -165,6 +172,27 @@ const isRecordingActive = (state: PNoteRecordingState): boolean =>
 /** WkApiError carries the HTTP status; keep this module free of its class import. */
 const hasApiStatus = (error: unknown, status: number): boolean =>
   typeof error === 'object' && error !== null && (error as { status?: number }).status === status;
+
+/**
+ * The card registry is optional at runtime: an app update reaches users before the
+ * backend does, and an older server answers 404/405/501 under /cards. Refusing to
+ * connect then would brick card binding for everyone, and such a server cannot
+ * arbitrate ownership anyway. A real 5xx is different: it means the registry
+ * exists but is broken, so stop instead of guessing.
+ */
+const isCardRegistryMissing = (error: unknown): boolean =>
+  hasApiStatus(error, 404) || hasApiStatus(error, 405) || hasApiStatus(error, 501);
+
+/** Diagnostic tag for a failed ownership lookup: status code, never the device id. */
+const lookupFailureReason = (error: unknown): string => {
+  const status = (error as { status?: number } | null)?.status;
+
+  if (typeof status === 'number' && status > 0) {
+    return `HTTP ${status}`;
+  }
+
+  return '网络异常';
+};
 
 const IDLE_FOREGROUND_MS = 5 * 60 * 1000;
 const IDLE_BACKGROUND_MS = 60 * 1000;
@@ -248,6 +276,12 @@ export class PNoteSession {
   private registerInFlight = false;
 
   private cardLookupTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Why the last ownership lookup failed, so the refusal message can say it. */
+  private cardLookupFailure: string | null = null;
+
+  /** The server has no /cards routes (old deployment): local bindings are the only authority. */
+  private cardRegistryMissing = false;
 
   private foreground = true;
 
@@ -895,13 +929,27 @@ export class PNoteSession {
       pending.map(async (device) => {
         try {
           return { address: device.address, state: await lookupCard(device.address) } as const;
-        } catch {
+        } catch (error) {
           // Offline or server error: stay 'unknown' and let connect() fall back to
-          // the locally remembered binding.
+          // the locally remembered binding. Keep the reason: "check your network"
+          // is a lie when the server answered with 500.
+          this.cardLookupFailure = lookupFailureReason(error);
+          this.cardRegistryMissing = isCardRegistryMissing(error);
+
+          if (this.cardRegistryMissing) {
+            this.setState({ registrationUnverified: true });
+          }
+
           return { address: device.address, state: 'unknown' as const };
         }
       }),
     );
+
+    if (resolved.some((entry) => entry.state !== 'unknown')) {
+      this.cardLookupFailure = null;
+      this.cardRegistryMissing = false;
+      this.setState({ registrationUnverified: false });
+    }
 
     // The server is the authority: if our own card now belongs to another
     // account (released elsewhere, transferred by support), drop the local
@@ -970,6 +1018,17 @@ export class PNoteSession {
       }
     } catch (error) {
       this.pendingRegistration = false;
+
+      if (isCardRegistryMissing(error)) {
+        // Old deployment: record the binding locally so the card stays usable and
+        // say so, instead of failing a feature the server never had.
+        this.cardRegistryMissing = true;
+        this.saveBoundDevice({ name: device.name, address: device.address }, sn, weknoraAuth$.peek().user?.id);
+        this.setState({ phase: 'connected', notice: '', registrationUnverified: true });
+        this.refreshFiles();
+
+        return;
+      }
 
       if (!blocking && !hasApiStatus(error, 409)) {
         // Offline: the matched local binding is the fallback, and the next
@@ -1327,12 +1386,16 @@ export class PNoteSession {
     }
 
     // Offline and nothing remembered locally: we cannot tell whose card this is,
-    // so it must not be connected.
-    if (device.cardState === 'unknown' && !bound) {
+    // so it must not be connected. A deployment without the registry is the one
+    // exception: there is nothing to ask, and blocking would make the card
+    // unusable on that server instead of merely unverified.
+    if (device.cardState === 'unknown' && !bound && !this.cardRegistryMissing) {
       this.setState({
         phase: 'error',
         device: null,
-        error: '需要联网验证这张录音卡，请检查网络后重试。',
+        error: this.cardLookupFailure
+          ? `需要联网验证这张录音卡（${this.cardLookupFailure}），请重试。`
+          : '需要联网验证这张录音卡，请检查网络后重试。',
       });
 
       return;

@@ -218,6 +218,10 @@ export function DeviceSheet({
 
       {session.error ? <AppText className='text-xs text-status-danger'>{session.error}</AppText> : null}
 
+      {session.registrationUnverified ? (
+        <AppText className='text-xs text-ink-muted'>服务器暂不支持录音卡归属校验，这张卡目前只在本机生效。</AppText>
+      ) : null}
+
       <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={{ gap: 12 }}>
         {session.device ? (
           <View className='gap-12'>
