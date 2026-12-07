@@ -50,8 +50,8 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
 | `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 52 条单测                       |
-| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定 70 条单测                         |
-| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 28 条单测                             |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定 72 条单测                         |
+| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 29 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
@@ -169,7 +169,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 9 个 suite / 52 条测试 + 录音卡 mock/事件/会话/缓存/绑定 4 个 suite / 70 条测试 + 录音记录 4 个 suite / 28 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 9 个 suite / 52 条测试 + 录音卡 mock/事件/会话/缓存/绑定 4 个 suite / 72 条测试 + 录音记录 4 个 suite / 29 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -212,7 +212,7 @@ go build ./cmd/server
 ## 提交与 PR 规范
 
 - `origin` 是 `huyi9531/weknora-mobile`；`upstream` 是 `RonasIT/open-webui-react-native`。只 push origin，绝不 push upstream。
-- 当前功能分支是 `feat/pnote-recording-card`；遵循全局 Git 规则：显式路径 `git add`，不 `git add -A`；每个验证通过的小目标单独提交；默认不 push，用户明确要求时才推。
+- 功能分支按任务新建，不把无关改动混进同一分支（例：`feat/pnote-recording-card`、`feat/ios-pnote-bridge`）；遵循全局 Git 规则：显式路径 `git add`，不 `git add -A`；每个验证通过的小目标单独提交；默认不 push，用户明确要求时才推。
 - `.agents/`（方案/ledger）随仓库版本化，便于追溯；只放文本记录，不放密钥、截图或临时产物。
 
 ## 架构概览与关键机制
@@ -237,8 +237,8 @@ go build ./cmd/server
 - **租户不能管理模型（2026-11-26 起）**：`CreateModel` / `CopyModel` / `UpdateModel` / `PatchModel` / `DeleteModel` 统一走 `ensureModelManagementAllowed`，非 SystemAdmin 返回 403「模型由平台统一配置，租户不能创建、修改或删除模型」。开关是环境变量 `WEKNORA_TENANT_MODEL_MANAGEMENT`，**默认 false**；只有需要租户自助配模型的部署才设 `true`。改模型集只能由部署方（SystemAdmin 或直接改库）完成。
 - `PickDefaultModel` 现在**优先 `is_builtin && is_default` 的同类型模型**，再退回租户默认、最后 first。租户管理员仍可 `POST /models` 自建模型，但**不能把内置模型改掉或删掉**（改 403 / 删 400，2026-11-26 实测），也拿不到内置的默认位，所以「平台固定一套模型」不会被单个租户覆盖。
 - e2e/本地验证环境复现同一套内置：`paraformer-v2`(ASR)、`qwen3.8-flash`(KnowledgeQA)、`text-embedding-v4`(Embedding)、`qwen3-rerank`(Rerank)，四个都 `is_builtin=1, is_default=1`。
-- 本次生产库改动：把 tenant 1 的四个模型标记 `is_builtin=1,is_default=1`，并给已有租户写入同一组 `default_settings`；SQLite 备份在 `/opt/weknora-lite/data/weknora.db.bak-20261124-models`。不要再把模型改回租户私有。
-- AI 对用户自称**小果**，由**果核**开发；`config/prompt_templates/` 的 `agent_system_prompt.yaml`、`fallback.yaml`、`intent_prompts.yaml`、`system_prompt.yaml` 已把 WeKnora/Tencent 身份文案改为小果/果核。改品牌或提示词时要四个文件一起改并重启服务，不要恢复 WeKnora/腾讯自称。服务器改前备份：`/opt/weknora-lite/config/prompt_templates.bak-20261124-brand.tar.gz`。
+- 本次生产库改动：把 tenant 1 的四个模型标记 `is_builtin=1,is_default=1`，并给已有租户写入同一组 `default_settings`（改库前备份 `<部署数据目录>/weknora.db.bak`）。不要再把模型改回租户私有。
+- AI 对用户自称**小果**，由**果核**开发；`config/prompt_templates/` 的 `agent_system_prompt.yaml`、`fallback.yaml`、`intent_prompts.yaml`、`system_prompt.yaml` 已把 WeKnora/Tencent 身份文案改为小果/果核。改品牌或提示词时要四个文件一起改并重启服务，不要恢复 WeKnora/腾讯自称。服务器改前备份提示词目录与数据库（见部署备忘），不要恢复 WeKnora/腾讯自称。
 
 ### 聊天 SSE
 
@@ -313,13 +313,14 @@ go build ./cmd/server
 - `PNoteImportContent` 的清理由共享会话的 `acquire/release` 负责，不要自己订阅 native 事件；不要用 RN `Modal`。
 - 自动化/诊断可用 native `startRecord`/`stopRecord` 发起卡片录音；正式 UI 只通过录音 Tab 或设备物理键录音。
 - 厂商 SDK 资料在 `docs/pnote-android-sdk/`（AAR）、`docs/pnote-ios-sdk/`（`libPNote.a` + `PNode.h`）与 `docs/android|iOS SDK开发文档*.md`；AAR 运行时副本仍在 `apps/mobile/modules/pnote/android/libs/`，两处都要保留。iOS 端的 Windows 零支出开发方案见 `docs/ios-development-plan.md`，签名材料准备步骤见 `docs/ios-signing.md`。
-- **iOS 桥在 `apps/mobile/modules/pnote/ios/`**：`PNote.podspec`（vendored `libPNote.a`，运行时副本在 `ios/libs/`，与 Android AAR 一样两处保留）、`PNoteModule.swift`（33 个函数 + 4 个事件，逐条端口自 `PNoteModule.kt`）、`PNoteShim.m`（`PNode` 单例的 ObjC 出口，避免猜 Swift 导入名）。Ogg 封装写成 C（`OggOpus.c`）不是 Swift，因为它是整条桥里唯一的纯逻辑，C 才能在 Windows 上用 `bash apps/mobile/modules/pnote/tools/test-ogg-opus.sh` 验（CRC 对 `mock-note.ogg` 自校 + ffprobe 认容器），不用等 CI。两个平台必须产出同一种容器：40 字节裸 Opus 帧 → OpusHead/OpusTags + 每帧一页，granule 960，最后一页 EOS。
+- **iOS 桥在 `apps/mobile/modules/pnote/ios/`**：`PNote.podspec`（vendored 静态库，运行时副本是 `ios/libs/libPNoteSDK.a`，与 Android AAR 一样两处保留）、`PNoteModule.swift`（33 个函数 + 4 个事件，逐条端口自 `PNoteModule.kt`）、`PNoteShim.m`（`PNode` 单例的 ObjC 出口，避免猜 Swift 导入名）。Ogg 封装写成 C（`OggOpus.c`）不是 Swift，因为它是整条桥里唯一的纯逻辑，C 才能在 Windows 上用 `bash apps/mobile/modules/pnote/tools/test-ogg-opus.sh` 验（CRC 对 `mock-note.ogg` 自校 + ffprobe 认容器），不用等 CI。两个平台必须产出同一种容器：40 字节裸 Opus 帧 → OpusHead/OpusTags + 每帧一页，granule 960，最后一页 EOS。
 - **iOS SDK 与 Android 不逐字段对齐**：`startGetFile`/`startGetFileByFromToEnd` 的偏移量与结束位置是 `NSString`（Android 是 int），`setDeviceGain`/`sendAppShowState` 是 `int`；`PNode.h` **没有**传输封装与 `RecordingSyncService` 的等价物，这两块必须在 Swift 里自己实现。
 - **iOS 模块不能用 bridging header**：含 Swift 的 pod 会被 CocoaPods 编成 framework 目标，而 framework 拒绝 bridging header（`using bridging headers with framework targets is unsupported`）。做法是手写 `ios/libs/module.modulemap` 把厂商头文件与 `PNoteShim.h` 暴露成 clang 模块 `PNoteSDK`，Swift 侧 `import PNoteSDK`，podspec 里给 `SWIFT_INCLUDE_PATHS` / `HEADER_SEARCH_PATHS` 指到 `libs`。
 - **vendored 静态库不能跟 pod 产物同名**：厂商原件叫 `libPNote.a`，而 CocoaPods 也会把 `PNote` 这个 pod 编成 `libPNote.a`，macOS 大小写不敏感 → `pod install` 报 `libraries with conflicting names: libpnote.a`。运行时副本改名 `libs/libPNoteSDK.a`（归档不关心自己的文件名），`docs/pnote-ios-sdk/` 里保留原名。
 - **ObjC 选择器不等于 Swift 导入名**：`deviceRecordData:` 导入成 `deviceRecord(_:)`，`startGetFileByFromToEnd:::` 导入成 `startGetFileByFrom(ToEnd:_:_:)`。写 Swift 桥时照编译器的 `has been renamed to` 提示改，不要照头文件猜；`definition()` 里其余直通方法名与选择器一致。
 - **iOS 编译验证走 CI**：`.github/workflows/ios-compile.yml` 用 `CODE_SIGNING_ALLOWED=NO` 跑真机 arm64 编译，不需要证书/账号/设备；推 `feat/ios-pnote-bridge` 触发。里面先单编 `PNote` target（几分钟出 Swift 错误），再整包编（约 20 分钟）。已实测：pod install、`libPNoteSDK.a` 链接、Swift 全部编译、整包构建均通过。
-- **iOS SDK 只能真机跑**：`docs/pnote-ios-sdk/libPNote.a` 是 26 个 arm64 目标文件（`LC_VERSION_MIN_IPHONEOS 11.0`，无 x86_64 / arm64-simulator 切片），iOS 模拟器链不上，只能真机；头文件 `PNode.h` 暴露 `PNode` 单例 + `WindBleDelegate`（`deviceDataEvent` / `deviceRecordData` / `deviceFileData` / `logInfo`），方法集与 Android 侧 `native.ts` 一一对应，底层是内嵌的 BabyBluetooth。**没有同步等价的 `RecordingSyncService`**，后台传输要自己用 `bluetooth-central` 后台模式 + `CBCentralManager` 状态恢复实现。
+- **EAS 已绑定**：项目 `@onductor/guohe-mobile`，projectId 写在 `app.config.ts`（`EXPO_PUBLIC_PROJECT_ID` 仍可覆盖）。`eas-cli` 自己带 TS 加载器读 `app.config.ts`，只转译 app 目录内的文件——配置里任何跨目录的**值**导入（如 `libs/shared/utils/app-env/src/app-env`）都会让 `eas init`/`eas build` 报 `Cannot find module`，只能写成 `import type`。另：`npx eas` 跑不起来，包名是 `eas-cli`；`device:create` 是纯交互式命令（要登苹果账号，无任何非交互参数）。首次操作步骤见 `docs/ios-first-run-guide.md`。
+- **iOS SDK 只能真机跑**：`docs/pnote-ios-sdk/libPNote.a` 是 26 个 arm64 目标文件（`LC_VERSION_MIN_IPHONEOS 11.0`，无 x86_64 / arm64-simulator 切片），iOS 模拟器链不上，只能真机；头文件 `PNode.h` 暴露 `PNode` 单例 + `WindBleDelegate`（`deviceDataEvent` / `deviceRecordData` / `deviceFileData` / `logInfo`），方法集与 Android 侧 `native.ts` 一一对应，底层是内嵌的 BabyBluetooth。**没有同步等价的 `RecordingSyncService`**：iOS 侧 `startRecordingSync` 目前是 no-op，只有前台传输可靠。`libPNote.a` 里含 `CBCentralManagerOptionRestoreIdentifierKey` 与 `willRestoreState:`，`bluetooth-central` 后台模式已在 `app.config.ts` 声明，但后台能撑多久尚未真机实测。
 
 ### 知识库
 
@@ -360,11 +361,7 @@ go build ./cmd/server
 - 构建开关：`SENTRY_DISABLE_AUTO_UPLOAD=true`（本机无 Sentry token）。
 - 不要读取/提交 `.env`、`.env.local`；模板见 `apps/mobile/.env.template`。
 
-## 文档维护约定（常驻，不删除）
-
-当本文档缺失/过时导致你走弯路时，在任务收尾顺手更新对应章节，只改受影响的最小范围。公共接口、命令、目录约定变化必须同步更新；一次性的会话经验不写入，只收下次还会踩的坑。
-
-### 模拟器与 PNote mock（日常 UI 测试）
+## 模拟器与 PNote mock（日常 UI 测试）
 
 真机只用于 BLE/录音卡/音频质量和发布验收，不再作为每次 UI 改动的门禁。
 
@@ -394,3 +391,7 @@ maestro test -e APP_ID=com.guohe.mobile \
 - mock 由 `EXPO_PUBLIC_PNOTE_MOCK=1` 编译开启，入口在 `libs/mobile/shared/features/pnote/src/mock.ts`；生产包不要设置该变量。
 - 模拟器可测录音状态、文件列表、传输进度、试听、导入 UI；**不能**验证 BLE 扫描/连接、物理按键、真实麦克风/降噪和真实卡文件传输。
 - 详细说明见 `docs/testing/android-emulator.md`；CI 仍使用 `.github/workflows/e2e.yml` 的 API 34 emulator + Maestro。
+
+## 文档维护约定（常驻，不删除）
+
+当本文档缺失/过时导致你走弯路时，在任务收尾顺手更新对应章节，只改受影响的最小范围。公共接口、命令、目录约定变化必须同步更新；一次性的会话经验不写入，只收下次还会踩的坑。
