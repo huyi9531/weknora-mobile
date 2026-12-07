@@ -6,6 +6,10 @@ tmp
 out-tsc
 ios
 android
+# The PNote Expo module's own iOS sources are project code, not prebuild
+# output: the generic `ios` rule above would otherwise silently drop them.
+!apps/mobile/modules/pnote/ios/
+!apps/mobile/modules/pnote/ios/**
 
 # dependencies
 node_modules
@@ -60,7 +64,6 @@ npm-debug.*
 *.orig.*
 web-build/
 cache/
-eas.json
 
 .env.local
 .eslintcache
