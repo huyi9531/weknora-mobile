@@ -10,6 +10,8 @@ import type { AppEnvName } from '../../libs/shared/utils/app-env/src/app-env';
 import { compact } from 'lodash-es';
 
 const createConfig = (): Omit<ExpoConfig, 'extra'> & { extra: { eas: EASConfig } & typeof extra } => {
+  // EAS project @onductor/guohe-mobile. The id is a public identifier that ends up
+  // inside every build artefact, so committing it is fine; the env var still wins.
   const projectId = process.env.EXPO_PUBLIC_PROJECT_ID || 'd06a0f39-ec0a-43c5-b90f-3d71fc4f441c';
   const appEnv = new AppEnv((process.env.EXPO_PUBLIC_APP_ENV as AppEnvName) || 'development');
 
