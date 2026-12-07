@@ -5,6 +5,16 @@ import type {
   WkRecordingTranscript,
 } from '@open-webui-react-native/shared/data-access/weknora';
 
+/**
+ * Identity of one file on one card: the address without separators or case, plus
+ * the firmware's file name. Used only for comparison, never for display.
+ */
+const normalizeCardKey = (deviceId: string | undefined, fileName: string | null | undefined): string =>
+  `${(deviceId ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/gu, '')}\u0000${(fileName ?? '').trim()}`;
+
 export type LocalRecordingStatus =
   'recorded' | 'uploading' | 'transcribing' | 'summarizing' | 'ready' | 'archived' | 'failed';
 
@@ -112,10 +122,15 @@ export class RecordingStore {
   }
 
   public findByCardFile(deviceId: string | undefined, fileName: string): LocalRecording | null {
+    // The firmware has reported the same card with different address spelling
+    // (case, separators) and "null" strings over time, so compare a normalized
+    // form. A miss here makes an already-imported file look unsynced.
+    const wanted = normalizeCardKey(deviceId, fileName);
+
     for (const item of this.list()) {
       const recording = this.get(item.id);
 
-      if (recording?.cardFileName === fileName && (recording.deviceId ?? '') === (deviceId ?? '')) {
+      if (recording && normalizeCardKey(recording.deviceId, recording.cardFileName) === wanted) {
         return recording;
       }
     }

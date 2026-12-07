@@ -564,7 +564,14 @@ export default function RecordingScreen(): ReactElement {
     isSaving || cardSync ? 'saving' : isRecording ? 'recording' : isPaused ? 'paused' : 'idle';
   const savingLabel = cardSync ? cardSyncDisplay(cardSync.phase, cardSync.progress).meta : undefined;
   const deviceAddress = session.device?.address;
-  const pendingFiles = session.files.filter((file) => !recordingStore.findByCardFile(deviceAddress, file.name));
+  // Both inputs of the subtraction can be transiently unavailable: the store has no
+  // scope until auth hydrates, and the card list can arrive before its address is
+  // known. Either way every file would look unsynced and the sheet flashes the
+  // already-imported recordings, so claim nothing while the answer is unknown.
+  const cardFilesComparable = recordingStore.getScope() !== null && Boolean(deviceAddress);
+  const pendingFiles = cardFilesComparable
+    ? session.files.filter((file) => !recordingStore.findByCardFile(deviceAddress, file.name))
+    : [];
   const now = new Date();
   const todayLabel = `${now.getMonth() + 1}月${now.getDate()}日`;
 

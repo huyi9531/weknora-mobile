@@ -160,4 +160,29 @@ describe('RecordingStore', () => {
     store.setScope('tenant-1:new-user');
     expect(store.list()).toEqual([]);
   });
+
+  it('matches a card file across address spellings', () => {
+    const backend = new MemoryBackend();
+    const store = new RecordingStore(backend);
+    store.setScope('tenant-1:user-a');
+    store.upsert({
+      id: 'r1',
+      title: '会议',
+      createdAt: '2026-12-07T10:00:00Z',
+      durationSeconds: 60,
+      audioUri: 'file:///audio/note.opus',
+      source: 'card',
+      deviceId: 'D1:A1:D6:00:00:01',
+      cardFileName: 'note20261207-104729.opus',
+      status: 'ready',
+      exports: [],
+      updatedAt: 1,
+    });
+
+    // Same file reported with a lower-case, separator-free address: it must not
+    // look unsynced, otherwise the card list flashes every imported recording.
+    expect(store.findByCardFile('d1a1d6000001', 'note20261207-104729.opus')?.id).toBe('r1');
+    expect(store.findByCardFile('D1-A1-D6-00-00-01', 'note20261207-104729.opus')?.id).toBe('r1');
+    expect(store.findByCardFile('D1:A1:D6:00:00:01', 'note20261207-999999.opus')).toBeNull();
+  });
 });
