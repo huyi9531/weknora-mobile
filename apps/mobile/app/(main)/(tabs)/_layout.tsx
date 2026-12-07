@@ -51,6 +51,7 @@ export default function TabsLayout(): ReactElement {
         // upload outright. Re-drive both without a tap.
         void recordingEngine.resume();
         void recordingEngine.autoRetryUploadFailures();
+        void recordingEngine.recoverStalledUploads();
 
         const phase = pnoteSession.getSnapshot().phase;
 

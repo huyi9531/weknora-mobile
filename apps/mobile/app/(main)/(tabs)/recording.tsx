@@ -158,8 +158,19 @@ export default function RecordingScreen(): ReactElement {
         cardFileName: file.name,
       });
       setFileStatus(file.name, { state: 'done', progress: 1 });
-      // From here the native worker owns the foreground service.
-      pnote.startRecordingSync(local.id, getBaseUrl(), getAccessToken() ?? '');
+
+      // From here the native worker owns the foreground service. A refused start
+      // (Android 12+ blocks it from the background) must not take the upload down
+      // with it: JS polling still drives the row to its terminal state.
+      let handedOff = false;
+
+      try {
+        pnote.startRecordingSync(local.id, getBaseUrl(), getAccessToken() ?? '');
+        handedOff = true;
+      } catch {
+        handedOff = false;
+      }
+
       void recordingEngine.startProcessing(local.id).catch(() => {
         // The local card and error state already exist; the detail page offers
         // retry and the audio is never discarded. The native service keeps
@@ -167,7 +178,7 @@ export default function RecordingScreen(): ReactElement {
         // failure it stops after its missing-row grace period.
       });
 
-      return true;
+      return handedOff;
     } finally {
       pnoteSession.setBackgroundSync(false);
       setCardSync(null);

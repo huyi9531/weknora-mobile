@@ -61,6 +61,14 @@ export interface RecordingEngineOptions {
   onTerminalStatus?: (recording: LocalRecording) => void;
   deleteAudio?: (uri: string) => Promise<void> | void;
   listServerRecordings?: ListServerRecordings;
+  /**
+   * Whether an upload may start right now. The app wires this to "the UI is
+   * visible": a multipart POST opened while the screen is off can be suspended by
+   * Doze and then never resolves (the row sits at 「正在整理」 for the whole upload
+   * timeout), so the request waits for a foreground window instead. The audio is
+   * already local, so nothing is lost by waiting.
+   */
+  canUpload?: () => boolean;
 }
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -74,6 +82,11 @@ export class RecordingEngine {
    * session must not spin on the same recording.
    */
   private readonly autoRetried = new Set<string>();
+
+  /** Rows whose stalled upload was already re-sent once in this launch. */
+  private readonly recoveredStalls = new Set<string>();
+
+  private readonly canUpload: () => boolean;
 
   private readonly listeners = new Set<() => void>();
 
@@ -100,6 +113,7 @@ export class RecordingEngine {
     this.onTerminalStatus = options.onTerminalStatus;
     this.deleteAudio = options.deleteAudio ?? deleteFile;
     this.listServerRecordings = options.listServerRecordings;
+    this.canUpload = options.canUpload ?? (() => true);
   }
 
   public subscribe = (listener: () => void): (() => void) => {
@@ -391,7 +405,14 @@ export class RecordingEngine {
       return local;
     }
 
+    // Mark the row before deciding, so "waiting for a foreground window" is a
+    // resumable state (`resume()` re-runs uploading rows) rather than an idle one.
     local = this.setStatus(local, 'uploading');
+
+    if (!this.canUpload()) {
+      return local;
+    }
+
     let remote: WkRecording;
 
     try {
@@ -465,6 +486,39 @@ export class RecordingEngine {
         // Still failing: the row keeps its error state and the detail page
         // offers the manual retry.
       }
+    }
+  }
+
+  /**
+   * Re-sends uploads that a background pass left hanging. A multipart POST opened
+   * while the screen was off can be suspended by the OS and never settle, which
+   * leaves the row at 「正在整理」 until the 30-minute upload timeout — far longer
+   * than a user will wait. The old promise is abandoned; the server treats create
+   * as idempotent on the client-provided id.
+   */
+  public async recoverStalledUploads(stallMs = 180_000): Promise<void> {
+    const scope = this.store.getScope();
+
+    if (!scope) {
+      return;
+    }
+
+    for (const row of this.store.list()) {
+      const item = this.store.get(row.id);
+
+      if (!item || item.status !== 'uploading' || Date.now() - item.updatedAt < stallMs) {
+        continue;
+      }
+
+      const key = `${scope}:${item.id}`;
+
+      if (this.recoveredStalls.has(key)) {
+        continue;
+      }
+
+      this.recoveredStalls.add(key);
+      this.inFlight.delete(item.id);
+      void this.startProcessing(item.id).catch(() => undefined);
     }
   }
 

@@ -456,6 +456,58 @@ describe('RecordingEngine', () => {
     expect(api.create).toHaveBeenCalledTimes(2);
   });
 
+  it('does not send an upload while the app cannot upload in the background', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockResolvedValue(remoteRecording('summarizing')),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, {
+      sleep: async () => undefined,
+      maxPollAttempts: 1,
+      canUpload: () => false,
+    });
+
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+    const row = await engine.startProcessing(local.id);
+
+    // The audio is safe locally; the upload waits for a foreground window instead
+    // of opening a socket the OS can suspend.
+    expect(api.create).not.toHaveBeenCalled();
+    expect(row.status).toBe('uploading');
+  });
+
+  it('re-sends an upload that stalled while the screen was off', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockResolvedValue(remoteRecording('ready')),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 1 });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+
+    store.upsert({ ...store.get(local.id)!, status: 'uploading', updatedAt: Date.now() - 200_000 });
+
+    await engine.recoverStalledUploads();
+
+    expect(api.create).toHaveBeenCalledTimes(1);
+
+    // Once per launch: a genuinely slow upload must not be re-sent in a loop.
+    store.upsert({ ...store.get(local.id)!, status: 'uploading', updatedAt: Date.now() - 200_000 });
+    await engine.recoverStalledUploads();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves non-upload failures to the explicit retry button', async () => {
     const store = new RecordingStore(new MemoryBackend());
     store.setScope('tenant-1:user-a');

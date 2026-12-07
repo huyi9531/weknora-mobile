@@ -27,24 +27,43 @@ class RecordingSyncService : Service() {
 
   override fun onCreate() {
     super.onCreate()
+    instance = this
     createChannels(this)
     startForeground(SYNC_NOTIFICATION_ID, buildSyncNotification(this))
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    val recordingId = intent?.getStringExtra(EXTRA_RECORDING_ID).orEmpty()
-    val baseUrl = intent?.getStringExtra(EXTRA_BASE_URL).orEmpty()
-    val token = intent?.getStringExtra(EXTRA_TOKEN).orEmpty()
-
-    if (recordingId.isNotBlank() && baseUrl.isNotBlank() && token.isNotBlank()) {
-      worker?.interrupt()
-      worker = Thread({ pollRecording(recordingId, baseUrl.trimEnd('/'), token) }, "recording-sync")
-        .also { it.start() }
-    }
+    startWorker(
+      intent?.getStringExtra(EXTRA_RECORDING_ID),
+      intent?.getStringExtra(EXTRA_BASE_URL),
+      intent?.getStringExtra(EXTRA_TOKEN),
+    )
     return START_STICKY
   }
 
+  /**
+   * Delivers the job in-process. `startForegroundService()` from the background is
+   * refused on Android 12+ (mAllowStartForeground false), which used to drop the
+   * recording id silently: no ready notification, and the ongoing sync
+   * notification stayed until the process died.
+   */
+  private fun startWorker(recordingId: String?, baseUrl: String?, token: String?) {
+    val id = recordingId.orEmpty()
+    val url = baseUrl.orEmpty()
+    val auth = token.orEmpty()
+
+    if (id.isBlank() || url.isBlank() || auth.isBlank()) {
+      return
+    }
+
+    worker?.interrupt()
+    worker = Thread({ pollRecording(id, url.trimEnd('/'), auth) }, "recording-sync").also { it.start() }
+  }
+
   override fun onDestroy() {
+    if (instance === this) {
+      instance = null
+    }
     worker?.interrupt()
     worker = null
     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -139,7 +158,24 @@ class RecordingSyncService : Service() {
     private const val EXTRA_BASE_URL = "base_url"
     private const val EXTRA_TOKEN = "token"
 
+    /**
+     * The service is already in the foreground for the whole transfer window, so a
+     * second call must not try to start it again (that path is blocked from the
+     * background). Reuse the live instance; only fall back to startService when no
+     * instance exists yet.
+     */
+    @Volatile
+    private var instance: RecordingSyncService? = null
+
     fun start(context: Context, recordingId: String? = null, baseUrl: String? = null, token: String? = null) {
+      val running = instance
+
+      if (running != null) {
+        running.startWorker(recordingId, baseUrl, token)
+
+        return
+      }
+
       val intent = Intent(context, RecordingSyncService::class.java).apply {
         putExtra(EXTRA_RECORDING_ID, recordingId)
         putExtra(EXTRA_BASE_URL, baseUrl)
@@ -153,6 +189,14 @@ class RecordingSyncService : Service() {
     }
 
     fun stop(context: Context) {
+      val running = instance
+
+      if (running != null) {
+        running.stopSelf()
+
+        return
+      }
+
       context.stopService(Intent(context, RecordingSyncService::class.java))
     }
 
