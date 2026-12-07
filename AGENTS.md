@@ -12,32 +12,20 @@
 ## 项目结构与模块组织
 
 ```
-apps/mobile/app/                     Expo Router 路由
+apps/mobile/app/                     Expo Router 路由（文件名即路径）
   (auth)/                            登录 / 注册（邮箱密码）
-  (main)/(tabs)/chat.tsx             问答 Tab：新会话页
-  (main)/(tabs)/recording.tsx        录音 Tab：录音卡连接/录音/最近录音
-  (main)/recordings/index.tsx        全部录音列表
-  (main)/recordings/[id].tsx         录音详情：一屏纪要/逐字稿/分享/存 KB
-  (main)/(tabs)/knowledge.tsx        知识库 Tab：KB 列表
-  (main)/chat/[id].tsx               聊天详情（Tab 外，全屏）
-  (main)/chat/list.tsx               历史会话（Tab 外，从问答 header 进入）
-  (main)/knowledge/[id].tsx          KB 详情：文档/上传/预览/搜索
-  (main)/settings.tsx                我的：登录账号 / 关于果核 / 退出登录
-libs/shared/data-access/weknora/     新 WeKnora 数据层（本文档重点）
-  src/auth.ts registration.ts agents.ts sessions.ts messages.ts chat.ts references.ts
-  src/sse/parser.ts reducer.ts       SSE 解析与纯状态机
-  src/documents.ts kb.ts search.ts   KB/文档/搜索
-  src/secure-store.ts http.ts state.ts auth-session.ts auth-policy.ts
+  (main)/(tabs)/{chat,recording,knowledge}.tsx   三个 Tab
+  (main)/{chat,recordings,knowledge}/[id].tsx    Tab 外的全屏详情
+  (main)/chat/list.tsx  (main)/settings.tsx
+libs/shared/data-access/weknora/     WeKnora 数据层（auth/sessions/messages/chat/references/sse/documents/kb/search + http/state/secure-store）
 libs/shared/data-access/api/         旧 Open WebUI 数据层，保留但新页面不用
-libs/mobile/*                        UI kit、主题、markdown、auth/chat 旧 feature
-libs/mobile/shared/features/pnote/   PNote 共享会话、导入面板、事件解析、音频缓存/播放、mock
-libs/mobile/shared/features/recordings/ 录音本地存储、RecordingEngine、分享、通知
-apps/mobile/assets/brand/             果核品牌 SVG 源：icon.svg / icon-foreground.svg / icon-dark.svg
-apps/mobile/tools/gradle/aliyun.init.gradle  Maven 阿里云镜像（应纳入版本控制）
+libs/mobile/*                        UI kit、主题、markdown、旧 auth/chat feature
+libs/mobile/shared/features/pnote/   录音卡共享会话、导入面板、事件解析、音频缓存、mock
+libs/mobile/shared/features/recordings/  录音本地存储、RecordingEngine、分享、通知
+apps/mobile/assets/brand/            品牌 SVG 源（icon / icon-foreground / icon-dark）
+apps/mobile/tools/gradle/            aliyun.init.gradle（Maven 镜像）、fast/build-release.sh
 apps/mobile/android/                 Expo prebuild 产物（.gitignore 忽略）
-services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（独立工程）
-  cmd/ internal/ frontend/ docreader/ migrations/ config/ docker/
-  go.mod Makefile docker-compose.yml
+services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（独立 Go/Vue/Python 工程）
 ```
 
 - 顶层导航有三个真实 Tab：**问答 / 录音 / 知识库**。录音 Tab 是录音卡主入口；聊天详情、KB 详情、设置都在 Tab 外 Stack，避免 Tab 栏压输入框和引用弹层。
@@ -63,52 +51,14 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | `cd services/weknora/frontend && npm ci && npm run build`                                     | 管理前端构建（独立锁文件）                                   |
 | `docker compose -f services/weknora/docker-compose.yml up -d`                                 | 启动本地 WeKnora 依赖（先按 `.env.example` 建 `.env`）       |
 
-### Android 构建提速
+### Android 打包（release APK）
 
-**日常 UI/JS 改动不要每次打 release APK。** 优先用 dev client + Metro 热更新：
+日常改 JS/UI 用 dev client（`npm run android:mock` / `npm run start:mock`），只有真机验收才打 release。完整命令、ABI/Gradle 参数、prebuild 与 `.worktrees` 的坑见 [`docs/android-release.md`](docs/android-release.md)。
 
-```bash
-cd apps/mobile
-npm run android:mock          # 首次构建 dev client
-npm run start:mock            # 后续 JS 改动热更新
-```
-
-必须打 release 时，按改动范围选：
-
-| 场景                        | 命令                                                               | 说明                                                                                  |
-| --------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| 只改 JS/UI                  | `bash apps/mobile/tools/gradle/fast-release.sh`                    | 只 rerun Expo bundle + 重打包；本机实测约 2–4 分钟（整包 `--rerun-tasks` 约 10 分钟） |
-| 改了 native/Kotlin/Manifest | `APP_ABI=arm64-v8a bash apps/mobile/tools/gradle/build-release.sh` | 首次会重编 arm64 native；之后 JS-only 仍用 fast-release                               |
-| 最终分发                    | `bash apps/mobile/tools/gradle/build-release.sh`                   | 不设 `APP_ABI`，构建全部 ABI 的 universal APK                                         |
-
-- **不要对整条 `assembleRelease` 加 `--rerun-tasks`**：它会重跑 1500+ 个 native/Java/Kotlin 任务；`fast-release.sh` 只对 `createBundleReleaseJsAndAssets` 加。
-- **不要为了“打小包”在 JS-only 改动时切 `APP_ABI`**：ABI 集合变化会让 CMake/native 重新编译，反而更慢；固定 ABI 后再打 JS。
-- **模拟器是 x86_64，不是 arm64**：只打 `APP_ABI=arm64-v8a` 的 APK 装模拟器会报 `SoLoaderDSONotFoundError: libreactnative.so`；模拟器验证用不带 `APP_ABI` 的 universal APK，或单独打 `APP_ABI=x86_64`。
-- `tools/plugins/withBuildPerf.js` 在 prebuild 时写入 Gradle caching / JVM 4G / 关闭 release PNG crunch；`prebuild --clean` 会重建 android，非 native 配置变化不要跑。
-- Gradle 使用 daemon、`--build-cache --parallel`；不要再加 `--no-daemon`。需要断网构建可设 `GRADLE_OFFLINE=1`。
-- `prebuild --clean` 前先停止 Gradle daemon（`"$(find "$HOME/.gradle/wrapper/dists/gradle-9.3.1-bin" -path '*/gradle-9.3.1/bin/gradle' | head -1)" --stop`）；否则 Windows 上 `android/app/build/.../classes*.dex` 会被锁住，报 EBUSY。
-
-### Android release 构建（本机验证过的链路）
-
-```bash
-cd apps/mobile/android
-export JAVA_HOME="D:/software/jdk-21.0.12.1+1"
-export ANDROID_HOME="D:/Android/Sdk"
-test -f ../tools/gradle/aliyun.init.gradle
-
-# 本机 gradle wrapper 下载 services.gradle.org 会超时；优先使用已下载的 9.3.1 发行版
-GRADLE_BIN=$(find "$HOME/.gradle/wrapper/dists/gradle-9.3.1-bin" \
-  -path '*/gradle-9.3.1/bin/gradle' | head -1)
-SENTRY_DISABLE_AUTO_UPLOAD=true "$GRADLE_BIN" assembleRelease \
-  -I ../tools/gradle/aliyun.init.gradle --build-cache --parallel
-```
-
-- 产物：`apps/mobile/android/app/build/outputs/apk/release/app-release.apk`。
-- **必须设置 `SENTRY_DISABLE_AUTO_UPLOAD=true`**，否则没有 Sentry token 时 `SentryUpload` 任务会让构建失败。
-- 当前 release 使用 **debug keystore**（`app/build.gradle` 的 `signingConfigs.debug`），仅用于真机联调，不能当正式发布包。
-- 不要在没有确认的情况下改 release keystore / 上架配置。
-- **不要在 `.worktrees/` 里硬跑完整 native release**：本机实测 arm64 的 CMake 任务会报 `ninja: manifest 'build.ninja' still dirty after 100 tries`（`react-native-compressor` / `nitro-*`），用 `subst` 缩短路径也会触发 codegen “different roots”。JS 验收改走主仓 universal APK，替换 `assets/index.android.bundle` 后重签再装；正式 native 包在主仓或 CI 构建。
-- `prebuild --clean` 会删 `android/`，所以 Maven 镜像脚本放 `apps/mobile/tools/gradle/`（受版本控制），不要只放 `android/`。
+- 只改 JS → `bash apps/mobile/tools/gradle/fast-release.sh`（2–4 分钟）；改 native → `APP_ABI=arm64-v8a bash apps/mobile/tools/gradle/build-release.sh`；最终分发用不带 `APP_ABI` 的同一个脚本。
+- 不要对整条 `assembleRelease` 加 `--rerun-tasks`（会重跑 1500+ 任务），也不要加 `--no-daemon`。
+- 模拟器是 x86_64：只打 arm64 的包装模拟器会报 `SoLoaderDSONotFoundError`。
+- 必须 `SENTRY_DISABLE_AUTO_UPLOAD=true`；当前 release 用 debug keystore，只能联调，不是发布包，未确认不要改签名。
 
 ### 真机联调
 
@@ -271,56 +221,44 @@ go build ./cmd/server
 
 ### 录音卡（PNote）
 
-- Android 录音卡 SDK 在 `apps/mobile/modules/pnote/`：AAR 放在 `android/libs/com/wind/pnote/...`（本地 Maven repo）。`apps/mobile/tools/plugins/withPnoteRepo.js` 负责把这些 repo 注入 `android/build.gradle`，否则 `prebuild --clean` 后 app 解析不到 AAR。
-- 正式 JS/UI 在 `libs/mobile/shared/features/pnote/`（`session.ts`、`PNoteImportContent`、事件解析、Ogg 文件名）；旧 `modules/pnote/index.ts` 仅为兼容保留，不要再把业务逻辑写回 native module 目录。
-- 主入口是底部中间 **录音 Tab**（`apps/mobile/app/(main)/(tabs)/recording.tsx`）；知识库详情 → 添加文档 → **录音卡导入** 保留为指定 KB 快捷入口。两个入口必须共用 `pnoteSession`，不要各自 `subscribePNote`/`connectDevice`。
-- AI 整理完成后，若录音标题仍是自动生成的“录音 YYYY-MM-DD HH:mm”，用 `summary.title` 覆盖列表标题；用户手改过的标题不覆盖。
+**代码落点**：Android SDK 在 `apps/mobile/modules/pnote/`（AAR 在 `android/libs/com/wind/pnote/...`，由 `tools/plugins/withPnoteRepo.js` 注入 Maven repo，`prebuild --clean` 后不注入就解析不到）；正式 JS/UI 在 `libs/mobile/shared/features/pnote/`，旧 `modules/pnote/index.ts` 仅兼容用，不要把业务逻辑写回去。主入口是底部中间录音 Tab，知识库详情的「录音卡导入」是旧版快捷入口；两个入口必须共用同一个 `pnoteSession`，不要各自 `subscribePNote`/`connectDevice`。
 
-- **一张卡只绑一个账号（本地绑定）**：`pnoteLastDevice` 存 `{name,address,sn}`。首次连接是 TOFU（用户点选即绑定），之后 `autoConnect` 只连该地址；扫描到别的卡不自动连，手动点也会被 `connect()` 拒绝且不发 `connectDevice`。连上后 3 秒内 `getSn()` 回包与绑定 SN 比对，不一致立即断开，超时放行（老固件不一定回 SN），**录音中不校验**。换卡走设备面板「更换录音卡」→ `forgetDevice()`。不要恢复「扫到第一台就自动连」的写法——那会把同事的卡连上并把录音传进错账号。
-- 服务端归属登记（`card_bindings` 表 + 连接前准入 + 上传校验）：一张卡同一时间只属于一个账号，换手机跟账号走，只有 owner 能解绑。接口在 `/api/v1/cards`：`GET /lookup?mac=`（只返回 mine/other/unbound，不泄露属主）、`POST /bind`（幂等，他人已绑返回 409）、`DELETE /bind?sn=|mac=`、`GET /cards`。这些路由**只走 JWT、不进 apiKeyGroup**，不能让 API key 抢卡。
-- 扫描到设备后 session 会 debounce 300ms 调 `lookupCard`，结果写进 `devices[].cardState`；`connect()` 遇到 `other` 不发起 BLE 连接，无本地绑定且 lookup 失败（离线）时拒绝连接。
-- 首次连接不再直接可用：`phase` 先停在 `binding`，`bindCard` 成功后才是 `connected`（所以 `startRecording` 在登记完成前是关闭的）；服务端 409 或网络失败会断开并清掉本地绑定。固件不回 SN 时 3 秒后用 MAC 登记。
-- 录音上传（`source=card`）必须带 `card_sn`（没有则用 `device_id` MAC），服务端 `VerifyOwnership` 校验不属于当前用户就拒绝入库；`source=upload` 的手工上传不校验。
-- **本地绑定 ≠ 服务端登记**：旧版本地有绑定、服务端没记录（或换新账号）时，`matched` 为真会跳过 `bindCard`，结果整台手机能用但服务端查不到这张卡。修法是 `connect()` 记住 `device.cardState`，连接后 `pendingRegistration = !matched || cardState === 'unbound'`；`unknown`（离线）仍放行，保证没网也能用。
-- **导入本地音频**：录音 Tab「最近录音」右侧有「导入音频」，用 `expo-document-picker` 选文件 → `recordingEngine.ingestUpload()`（`source='upload'`，不走卡片归属校验）→ 复用同一条上传/转写/纪要链路。实现要点：读真实时长用 `readAudioDuration()`（`createAudioPlayer` 轮询 3 秒），并且**必须保留原文件扩展名**（`sourceFileName`）——engine 默认把文件命名成 `${id}.ogg`，导入 mp3 会被服务端按 ogg 解析而失败。
-- **已知 UI 缺陷（2026-11-26 真机发现）**：`AppBottomSheet` 打开时点「更换录音卡」/扫描列表里的「其他账号」，`Alert.alert` 在真机上弹不出来或点不掉（`back` 无效，`uiautomator` 抓不到节点）；**列表页的 Alert 正常**（删除录音的确认框可用），只在 sheet 内失效。官方路径是不要用原生 Alert 做确认，改用 `AppBottomSheet` 里的内嵌确认区。未修，解绑能力目前在 HTTP 层可用。
-- 真机固件**确实回 SN**（实测 `sD1A1D6000001`，小写 `s` 前缀 + MAC 主体），所以 MAC 兜底路径正常情况走不到；UI 只显示尾 6 位。
-- 录音卡空闲一段时间会**自动关机**，表现是 GATT `BTA_GATTC_Open` 之后再也等不到 `connection state=2`（12 秒后被我们的超时断开）。排查顺序：卡片是否关机 → 按侧键 2 秒让指示灯常亮 → 再确认没有别的手机连着它。
-- 固件不会加鉴权，所以**非果核客户端仍能连卡读原件**——这是已知且接受的风险，不要在文案/文档里声称「他人无法连接」。
-- 录音 Tab 通过 `(tabs)/_layout.tsx` 在整个 Tab 容器内持有 `pnoteSession`，切 Tab 不重新连接；优先上次设备地址（5 秒），失败后扫描（15 秒）。停止录音后的传输/上传由 `RecordingSyncService` 前台服务保持，其他情况下后台不保证传输。录音中可保留连接。连接空闲时按 5 分钟（前台）/60 秒（后台）休眠；**停止录音后同样按前后台判定**（不要写死 60 秒，前台会一分钟掉线），录音、传输、上传或灵敏度写入中不断开。休眠后 Chip 显示“已休眠”，点按重新连接。
-- 录音 Tab 不再要求先选知识库。录完自动进入本地“最近录音”并上传整理；只有详情页“存知识库”才选择目标 KB，默认记住上次选择。知识库详情入口的录音卡导入保留为旧版兼容路径。主页面只保留最近录音和底部录音条；设备参数、待同步文件、收音灵敏度收进右上角设备 Sheet，缓存/SN/固件/地址不上主页面。详情页只保留“分享纪要 + 更多”，复制、含逐字稿分享、删除在“更多”里，逐字稿是折叠行。
-- 录音 Tab 最近录音和全部录音列表支持逐条删除（确认后清理本地/服务端草稿，知识库已保存文档不动）；设备 Sheet 的待同步文件也支持逐条删除，传输/上传中禁用，调用 `pnoteSession.deleteFiles`。
-- `pnoteSession.acquire()` 使用引用计数；录音 Tab 和导入面板同时打开时只创建一个 native 订阅。最后一个使用者释放后才停止扫描/关闭连接（录音中除外）。
-- 录音控制：`startRecord`/`pauseRecord`/`continueRecord`/`stopRecord`；`cmd:3 record_state=0/1/2` 同步停止/录音/暂停。`cmd:8` 物理键仍由 native 即时 ack；正式 UI 只保留物理键和录音 Tab。
-- 只做文件同步，不做 BLE 实时音频流。SDK 文件数据是 40 字节裸 Opus 帧；native 在传输完成后用 Ogg Opus 封装，JS 只上传最终 `.ogg`，不在 App 里转写。
-- 本地 `recording:*` 行要等整段音频从卡传到手机后才写入（`ingestFromCard` 需要真实 `audioUri`），所以录音 Tab 在停止后立刻显示「正在等待录音卡文件…/正在从录音卡同步 N%」占位行，底部录音条保持保存态；占位行由页面态 `cardSync` 驱动，不进 store（避免半条记录污染 hydrate/重试）。传输按「60 秒无进度」判超时（`TRANSFER_STALL_TIMEOUT_MS`），不要改回总时长上限——旧 180 秒会把超过约 30 分钟的录音判死。找新文件用 `waitForCardFile`（订阅文件列表 + 2 秒兜底刷新，预算 30 秒），不要回收 polling 5 秒就放弃的写法。
-- 本地录音按 `tenantId:userId` 作用域隔离：`RecordingStore.ownerKey` 只允许当前账号读写，`recordingEngine` 由 `weknoraAuth$` 同步作用域。旧版无 `ownerKey` 的记录默认隐藏，只有服务端 `/recordings` 返回同 ID 时才由 `adoptLegacy` 认领。不要改回读取全部 `recording:*` 的全局列表，否则新注册账号会看到上一账号的录音。
-- 扫描/连接需要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位权限）；连接后调用 `syncTime`/`sendAppShowState(1)`。
-- **录音卡出问题先查文档，别猜**：`docs/android SDK开发文档(最新版本)-*.md`（另有 iOS 版）是唯一事实源，`docs/pnote-android-sdk/` 放 AAR。传输相关：`startGetFile(name, offset)`、状态回调 `cmd:5 record_file_state`（0 传输完成 / 1 文件不存在 / 2 offset 过大 / 3 其他停止 / 4 传输中）、**录音中取文件名用 `getFileNameOnlyRecording()` → `cmd:11 data.recordName`**；文件列表是 `cmd:4`（含 size/time/name，`finish` 0 传输中 1 完成）。遇到「同步 0% / transfer cancelled / 名字为 null」先按这几条对照日志，再改代码。
+**连接与归属（一张卡同一时间只属于一个账号）**
 
-- **停止后取文件：只认卡报的名字，别猜顺序**。`getFileNameOnlyRecording()`（`cmd:11 data.recordName`）**只在录音进行中应答**——App 内停止在 `stopRecording()` 前问一次，物理键停止在检测到 `recordingState === 'recording'` 时问；两者都落到 `session.recordingFileName`，入库时用它精确匹配。按「文件名最大 / 未入库的最新一条」挑选会命中卡上的僵尸条目，表现为 `start` 成功、`bytes=0`、60 秒后超时。
-- **传输是单通道**：`startTransfer` 第一件事是 `cancelTransfer("previous transfer replaced")`。同时发起两个入库会互相取消，界面上就是 `transfer cancelled` + 两条「同步中」。入库入口只能有一个（`ingestStoppedRecording`），停止路径和文件列表监听不要各自触发。
-- **等待期间不要刷文件列表**：`refreshFiles()` 会把 BLE 会话重建，胶囊名称闪烁一次，随后的传输必然 0 字节。等卡上报时只等事件。
-- **Tailwind 的 `size-*` 有洞**：`tailwind.config.js` 的 spacing 只有 0/4/6/8/10/12/14/16/18/20/24/32/40/44/48/64，写 `size-38`、`size-52` 这类不存在的档位会让元素宽高为 0（按钮会「消失」）。自定义尺寸用 `h-[52px] w-[52px]` 或选最近的已有档位。
-- **新增颜色要三处一起加**：`apps/mobile/global.css`（含 `.dark` 覆盖）、`apps/mobile/tailwind.config.js` 的 `colors`、`libs/mobile/shared/ui/styles/src/lib/variables.ts`。本次新增 `text-secondary-strong` / `brand-primary-text` / `status-success-text` / `status-warning-text`：品牌蓝 `#167BF1` 作小字只有 3.6:1，正文级蓝字用 `#0C64D0`。
-- 固件连接成功事件可能是 `connect_state:"true"`，不一定是 `"1"`；文件列表会先发真实文件、再发一条空 `finish:1`，空包不能覆盖已有列表。传输终态用 `onTransferComplete`/`onTransferError`，不要轮询 `getLastTransfer`。
-- 自动重连时固件可能把 `name/address` 发成字符串 `"null"`；解析层必须过滤，设备名保存损坏时用“录音卡”兜底。本机若扫描不到 CB08，先检查/停止系统 `com.milink.service` 是否抢连。
-- 物理录音键 `cmd:8` 需要 App 回应 `startBtnBackRecord`/`stopBtnBackRecord`；后台不保证响应，当前只支持前台导入。
-- 新流程上传到 `/api/v1/recordings`，由 `RecordingEngine` 自动轮询转写/总结；旧的知识库 `uploadDocumentFile` 导入仅保留兼容。导入完成默认保留设备文件，删除需用户手动操作。
-- P0 上限是 **2 小时 / 128MB**（`types.RecordingMaxDurationSeconds` / `RecordingMaxFileSizeBytes`），超限音频保留但不生成纪要；12 小时属于 P1 章节化，不要偷偷放宽。
-- 录音停止后启动 `RecordingSyncService` 前台服务，App 切后台不取消传输；服务在原生侧轮询 `/api/v1/recordings/:id`，ready/failed 时发本地通知，正文不含纪要内容；token 只在内存 Intent 中传递，不落盘。
-- 无语音录音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 应视为空转写而不是任务失败。
-- `PNoteImportContent` 的清理由共享会话的 `acquire/release` 负责，不要自己订阅 native 事件；不要用 RN `Modal`。
-- 自动化/诊断可用 native `startRecord`/`stopRecord` 发起卡片录音；正式 UI 只通过录音 Tab 或设备物理键录音。
-- 厂商 SDK 资料在 `docs/pnote-android-sdk/`（AAR）、`docs/pnote-ios-sdk/`（`libPNote.a` + `PNode.h`）与 `docs/android|iOS SDK开发文档*.md`；AAR 运行时副本仍在 `apps/mobile/modules/pnote/android/libs/`，两处都要保留。iOS 端的 Windows 零支出开发方案见 `docs/ios-development-plan.md`，签名材料准备步骤见 `docs/ios-signing.md`。
-- **iOS 桥在 `apps/mobile/modules/pnote/ios/`**：`PNote.podspec`（vendored 静态库，运行时副本是 `ios/libs/libPNoteSDK.a`，与 Android AAR 一样两处保留）、`PNoteModule.swift`（33 个函数 + 4 个事件，逐条端口自 `PNoteModule.kt`）、`PNoteShim.m`（`PNode` 单例的 ObjC 出口，避免猜 Swift 导入名）。Ogg 封装写成 C（`OggOpus.c`）不是 Swift，因为它是整条桥里唯一的纯逻辑，C 才能在 Windows 上用 `bash apps/mobile/modules/pnote/tools/test-ogg-opus.sh` 验（CRC 对 `mock-note.ogg` 自校 + ffprobe 认容器），不用等 CI。两个平台必须产出同一种容器：40 字节裸 Opus 帧 → OpusHead/OpusTags + 每帧一页，granule 960，最后一页 EOS。
-- **iOS SDK 与 Android 不逐字段对齐**：`startGetFile`/`startGetFileByFromToEnd` 的偏移量与结束位置是 `NSString`（Android 是 int），`setDeviceGain`/`sendAppShowState` 是 `int`；`PNode.h` **没有**传输封装与 `RecordingSyncService` 的等价物，这两块必须在 Swift 里自己实现。
-- **iOS 模块不能用 bridging header**：含 Swift 的 pod 会被 CocoaPods 编成 framework 目标，而 framework 拒绝 bridging header（`using bridging headers with framework targets is unsupported`）。做法是手写 `ios/libs/module.modulemap` 把厂商头文件与 `PNoteShim.h` 暴露成 clang 模块 `PNoteSDK`，Swift 侧 `import PNoteSDK`，podspec 里给 `SWIFT_INCLUDE_PATHS` / `HEADER_SEARCH_PATHS` 指到 `libs`。
-- **vendored 静态库不能跟 pod 产物同名**：厂商原件叫 `libPNote.a`，而 CocoaPods 也会把 `PNote` 这个 pod 编成 `libPNote.a`，macOS 大小写不敏感 → `pod install` 报 `libraries with conflicting names: libpnote.a`。运行时副本改名 `libs/libPNoteSDK.a`（归档不关心自己的文件名），`docs/pnote-ios-sdk/` 里保留原名。
-- **ObjC 选择器不等于 Swift 导入名**：`deviceRecordData:` 导入成 `deviceRecord(_:)`，`startGetFileByFromToEnd:::` 导入成 `startGetFileByFrom(ToEnd:_:_:)`。写 Swift 桥时照编译器的 `has been renamed to` 提示改，不要照头文件猜；`definition()` 里其余直通方法名与选择器一致。
-- **iOS 编译验证走 CI**：`.github/workflows/ios-compile.yml` 用 `CODE_SIGNING_ALLOWED=NO` 跑真机 arm64 编译，不需要证书/账号/设备；推 `feat/ios-pnote-bridge` 触发。里面先单编 `PNote` target（几分钟出 Swift 错误），再整包编（约 20 分钟）。已实测：pod install、`libPNoteSDK.a` 链接、Swift 全部编译、整包构建均通过。
-- **EAS 已绑定**：项目 `@onductor/guohe-mobile`，projectId 写在 `app.config.ts`（`EXPO_PUBLIC_PROJECT_ID` 仍可覆盖）。`eas-cli` 自己带 TS 加载器读 `app.config.ts`，只转译 app 目录内的文件——配置里任何跨目录的**值**导入（如 `libs/shared/utils/app-env/src/app-env`）都会让 `eas init`/`eas build` 报 `Cannot find module`，只能写成 `import type`。另：`npx eas` 跑不起来，包名是 `eas-cli`；`device:create` 是纯交互式命令（要登苹果账号，无任何非交互参数）。首次操作步骤见 `docs/ios-first-run-guide.md`。
-- **iOS SDK 只能真机跑**：`docs/pnote-ios-sdk/libPNote.a` 是 26 个 arm64 目标文件（`LC_VERSION_MIN_IPHONEOS 11.0`，无 x86_64 / arm64-simulator 切片），iOS 模拟器链不上，只能真机；头文件 `PNode.h` 暴露 `PNode` 单例 + `WindBleDelegate`（`deviceDataEvent` / `deviceRecordData` / `deviceFileData` / `logInfo`），方法集与 Android 侧 `native.ts` 一一对应，底层是内嵌的 BabyBluetooth。**没有同步等价的 `RecordingSyncService`**：iOS 侧 `startRecordingSync` 目前是 no-op，只有前台传输可靠。`libPNote.a` 里含 `CBCentralManagerOptionRestoreIdentifierKey` 与 `willRestoreState:`，`bluetooth-central` 后台模式已在 `app.config.ts` 声明，但后台能撑多久尚未真机实测。
+- 本地绑定：`pnoteLastDevice` 存 `{name,address,sn}`，首次连接是 TOFU（用户点选即绑定），之后 `autoConnect` 只连该地址；扫到别的卡不自动连，手动点也会被 `connect()` 拒绝。连上 3 秒内 `getSn()` 与绑定 SN 比对，不一致立即断开，超时放行（老固件不一定回 SN），录音中不校验。换卡走「更换录音卡」→ `forgetDevice()`。**不要恢复「扫到第一台就自动连」**——那会把同事的卡连上并传进错账号。
+- 服务端登记：`card_bindings` 表 + `/api/v1/cards`（`GET /lookup?mac=` 只返回 mine/other/unbound、不泄露属主；`POST /bind` 幂等、他人已绑 409；`DELETE /bind?sn=|mac=`；`GET /cards`）。这些路由**只走 JWT、不进 apiKeyGroup**，不能让 API key 抢卡。
+- 扫描到设备后 debounce 300ms 调 `lookupCard` → `devices[].cardState`；`connect()` 遇 `other` 不发 BLE 连接，离线 lookup 失败时也拒绝。首次连接 `phase` 先停 `binding`，`bindCard` 成功才 `connected`（所以登记完成前开不了录音），409/网络失败会断开并清本地绑定，不回 SN 时 3 秒后用 MAC 登记。
+- 本地绑定 ≠ 服务端登记：`matched` 为真会跳过 `bindCard`，结果是手机能用但服务端查不到这张卡。修法是 `pendingRegistration = !matched || cardState === 'unbound'`，`unknown`（离线）仍放行。
+- 上传 `source=card` 必须带 `card_sn`（无则用 `device_id` MAC），服务端 `VerifyOwnership` 校验；`source=upload` 的手工上传不校验。
+- 固件不加鉴权，非果核客户端仍能连卡读原件——已知且接受，不要在文案里声称「他人无法连接」。
+
+**已知未修**：`AppBottomSheet` 里用 `Alert.alert` 做确认在真机上弹不出来或点不掉（`back` 无效，`uiautomator` 抓不到节点），**列表页的确认框正常**，只在 sheet 内失效——换卡与「其他账号」提示目前只在 HTTP 层可用，官方路径是改用 sheet 内嵌确认区。
+
+**固件怪癖**：空闲会自动关机（表现是 `BTA_GATTC_Open` 后等不到 `connection state=2`，12 秒被我们的超时断开；排查顺序：卡是否关机 → 侧键 2 秒让指示灯常亮 → 有没有别的手机连着）；连接成功事件可能是 `connect_state:"true"` 而非 `"1"`；文件列表会先发真实文件再发空 `finish:1`，空包不能覆盖已有列表；重连时 `name/address` 可能是字符串 `"null"`，解析层要过滤、设备名坏了用「录音卡」兜底；扫描不到 CB08 先查并停掉系统 `com.milink.service`。真机确实回 SN（`sD1A1D6000001` 形式，小写 `s` + MAC 主体），UI 只显示尾 6 位，所以 MAC 兜底路径正常走不到。
+
+**页面与生命周期**：录音 Tab 通过 `(tabs)/_layout.tsx` 持有 session，切 Tab 不重连（先试上次地址 5 秒，失败再扫 15 秒）。空闲按前后台 5 分钟 / 60 秒休眠，**停止录音后同样按前后台判定**（写死 60 秒会让前台一分钟就掉线）；录音、传输、上传、灵敏度写入中不断开。`acquire()` 引用计数，最后一个使用者释放才断开（录音中除外）。
+- 录音 Tab 不要求先选 KB：录完自动进本地「最近录音」并上传整理，只有详情页「存知识库」才选 KB（记住上次选择）。主页只有最近录音 + 底部录音条；设备参数/待同步文件/灵敏度收进右上角 Sheet，缓存与 SN 不上主页；详情页只有「分享纪要 + 更多」，逐字稿折叠。
+- 逐条删除：列表与设备 Sheet 都支持（确认后清本地/服务端草稿，已存 KB 的文档不动），传输/上传中禁用，调 `pnoteSession.deleteFiles`。
+
+**录音控制与权限**：`startRecord`/`pauseRecord`/`continueRecord`/`stopRecord`，`cmd:3 record_state` 0/1/2 = 停止/录音/暂停；`cmd:8` 物理键由 native 即时 ack，但后台不保证响应，只支持前台，正式 UI 只保留物理键和录音 Tab。扫描/连接要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位），连上后调 `syncTime` + `sendAppShowState(1)`。自动化/诊断可直接调 native `startRecord`/`stopRecord`。
+- 只做文件同步，不做 BLE 实时音频流。SDK 给的是 40 字节裸 Opus 帧，native 在传输完成后封成 Ogg Opus，JS 只上传最终 `.ogg`，不在 App 里转写。
+
+**本地存储**：`recording:*` 行要等整段音频传到手机后才写（`ingestFromCard` 需要真实 `audioUri`），停止后先用页面态 `cardSync` 显示占位行（不进 store，避免半条记录污染 hydrate/重试）。传输按「60 秒无进度」判超时（`TRANSFER_STALL_TIMEOUT_MS`），不要改回总时长上限——旧 180 秒会把超过约 30 分钟的录音判死；找新文件用 `waitForCardFile`（订阅事件 + 2 秒兜底刷新，预算 30 秒），不要用 5 秒就放弃的轮询。录音按 `tenantId:userId` 隔离（`RecordingStore.ownerKey`），旧版无 ownerKey 的记录默认隐藏、只在服务端 `/recordings` 返回同 ID 时由 `adoptLegacy` 认领；不要改回读全部 `recording:*` 的全局列表，否则新账号会看到上一账号的录音。
+
+**cmd 对照表（出问题先查厂商文档，别猜）**：`docs/android SDK开发文档(最新版本)-*.md`（另有 iOS 版）是唯一事实源，`docs/pnote-android-sdk/` 放 AAR。`cmd:4` 文件列表（含 size/time/name，`finish` 0 传输中 1 完成）；`cmd:5 record_file_state` 0 传输完成 / 1 文件不存在 / 2 offset 过大 / 3 其他停止 / 4 传输中；`cmd:11 recordName` 只在录音进行中应答。传输终态用 `onTransferComplete`/`onTransferError`，不要轮询 `getLastTransfer`。遇到「同步 0% / transfer cancelled / 名字为 null」先照这张表对日志，再改代码。
+
+**传输三条铁律**
+- 文件名只认卡报的：`getFileNameOnlyRecording()`（`cmd:11`）只在录音中应答——App 内停止在 `stopRecording()` 前问一次，物理键停止在检测到 `recordingState==='recording'` 时问，落到 `session.recordingFileName` 精确匹配。按「文件名最大 / 未入库的最新一条」挑选会命中卡上的僵尸条目，表现为 `start` 成功、`bytes=0`、60 秒后超时。
+- 单通道：`startTransfer` 第一件事是 `cancelTransfer("previous transfer replaced")`；同时发起两个入库会互相取消（界面就是 `transfer cancelled` + 两条「同步中」），入库入口只能有一个（`ingestStoppedRecording`）。
+- 等待期间不要 `refreshFiles()`：它会重建 BLE 会话（胶囊名字闪一次），后续传输必然 0 字节；只等事件。
+
+**上传与纪要**：上传走 `/api/v1/recordings`，`RecordingEngine` 自动轮询转写/总结（旧 KB `uploadDocumentFile` 只保留兼容）；录完默认保留卡上的文件，删除需手动。P0 上限 2 小时 / 128MB（`RecordingMaxDurationSeconds` / `RecordingMaxFileSizeBytes`），超限保留音频但不生成纪要；12 小时属于 P1 章节化，不要偷偷放宽。停止后 `RecordingSyncService` 前台服务保持传输与轮询（`/api/v1/recordings/:id`，ready/failed 发本地通知、正文不含纪要，token 只在内存 Intent），其他情况后台不保证传输。AI 整理后若标题仍是「录音 YYYY-MM-DD HH:mm」，用 `summary.title` 覆盖列表标题（用户手改过的不覆盖）。无语音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 视为空转写，不是失败。
+- 导入本地音频：录音 Tab「最近录音」右侧「导入音频」→ `expo-document-picker` → `recordingEngine.ingestUpload()`（`source='upload'`，不走卡片归属校验）→ 复用同一条上传链路；`PNoteImportContent` 的清理交给共享会话的 `acquire/release`。时长用 `readAudioDuration()`（`createAudioPlayer` 轮询 3 秒），**必须保留原扩展名**（`sourceFileName`）：engine 默认命名 `${id}.ogg`，导入 mp3 会被服务端按 ogg 解析而失败。
+- 厂商 SDK 资料：`docs/pnote-ios-sdk/`（`libPNote.a` + `PNode.h`）、`docs/pnote-android-sdk/`（AAR）、`docs/android|iOS SDK开发文档*.md`；运行时副本在 `apps/mobile/modules/pnote/{android,ios}/libs/`，两处都保留。
+- **iOS 桥**在 `apps/mobile/modules/pnote/ios/`：`PNote.podspec`（vendored 静态库，副本 `libs/libPNoteSDK.a`）、`PNoteModule.swift`（33 函数 + 4 事件，逐条端口自 Kotlin）、`PNoteShim.m`（`PNode` 单例出口）。Ogg 封装写成 C（`OggOpus.c`）而不是 Swift——它是唯一纯逻辑，C 才能在 Windows 上验：`bash apps/mobile/modules/pnote/tools/test-ogg-opus.sh`（CRC 对 `mock-note.ogg` 自校 + ffprobe 认容器）。两端必须产出同一种容器：40 字节裸 Opus 帧 → OpusHead/OpusTags + 每帧一页，granule 960，末页 EOS。
+- **iOS 三个必踩的坑**：含 Swift 的 pod 被编成 framework 目标，**禁用 bridging header**（改用 `libs/module.modulemap` 暴露 clang 模块 `PNoteSDK` + `SWIFT_INCLUDE_PATHS`）；vendored 静态库不能与 pod 产物同名（`libPNote.a` → `libPNoteSDK.a`）；ObjC 选择器 ≠ Swift 导入名（`deviceRecordData:` → `deviceRecord(_:)`、`startGetFileByFromToEnd:::` → `startGetFileByFrom(ToEnd:_:_:)`），照编译器的 `has been renamed to` 提示改。
+- **iOS 与 Android 的差异**：`startGetFile*` 的 offset/end 是 `NSString`，`setDeviceGain`/`sendAppShowState` 是 `int`；**没有 `RecordingSyncService` 等价物**，`startRecordingSync` 目前 no-op，只有前台传输可靠。SDK 是 26 个 arm64 目标文件、**只能真机**（无模拟器切片），底层 BabyBluetooth 含 `CBCentralManagerOptionRestoreIdentifierKey` + `willRestoreState:`，`bluetooth-central` 已在 `app.config.ts` 声明，后台能撑多久未实测。
+- **iOS 编译验证**：`.github/workflows/ios-compile.yml`，`CODE_SIGNING_ALLOWED=NO`，不需要证书/账号/设备；先单编 `PNote` target（几分钟出 Swift 错误）再整包（约 20 分钟），已实测通过。EAS 已绑定 `@onductor/guohe-mobile`（projectId 在 `app.config.ts`）；`eas-cli` 的 TS 加载器只转译 app 目录内文件，跨目录**值**导入会让 `eas init`/`eas build` 报 `Cannot find module`，只能写 `import type`。
 
 ### 知识库
 
@@ -344,6 +282,8 @@ go build ./cmd/server
 - 新会话发送后用 `replace` 进聊天详情，栈内没有上一页；详情返回按钮必须 `router.canGoBack() ? back() : replace('/chat')`，不能直接 `router.back()`。
 - Tab 页 `ScreenWrapper` 不重复 top safe-area；键盘靠手动 `keyboardHeight` padding + `tabBarHideOnKeyboard`。**但** RN Android 上报的 `keyboardDidShow` 高度是 `imeInset - systemBars.bottom`（`ReactRootView.checkForKeyboardEvents`），Tab 页 `edges: []` 时没人补这截，底部输入框会被键盘压掉一个系统导航栏高度（本机手势导航 16dp）。凡是自己监听键盘的 Tab 页，键盘可见时用 `keyboardHeight + insets.bottom`，收起时仍为 0（底部 insets 归 Tab 栏，别重复加）。`chat.tsx` 已按这个写法。
 - 新会话的 KB 选择只在右上角数据库图标；不要放回输入框上方。
+- **Tailwind 的 `size-*` 有洞**：`tailwind.config.js` 的 spacing 只有 0/4/6/8/10/12/14/16/18/20/24/32/40/44/48/64，不存在的档位（`size-38`、`size-52`）会让元素宽高为 0（按钮「消失」）；自定义尺寸用 `h-[52px] w-[52px]`。
+- **新增颜色要三处一起加**：`apps/mobile/global.css`（含 `.dark`）、`apps/mobile/tailwind.config.js` 的 `colors`、`libs/mobile/shared/ui/styles/src/lib/variables.ts`。品牌蓝 `#167BF1` 作小字只有 3.6:1，正文级蓝字用 `#0C64D0`。
 
 ### 声带 UI（录音阅读态）
 
