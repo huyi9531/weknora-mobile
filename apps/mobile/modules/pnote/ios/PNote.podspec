@@ -16,7 +16,12 @@ Pod::Spec.new do |s|
   s.source_files       = '*.{h,m,c,swift}'
   # Runtime copy of docs/pnote-ios-sdk/; both places are kept on purpose, the
   # same way the Android AAR lives in android/libs as well as docs/.
-  s.vendored_libraries = 'libs/libPNote.a'
+  #
+  # Renamed from the vendor's libPNote.a: CocoaPods builds this very pod into a
+  # product also called libPNote.a, and macOS' case-insensitive filesystem makes
+  # the two collide ("libraries with conflicting names: libpnote.a"). A static
+  # archive does not care about its own filename, so the rename is inert.
+  s.vendored_libraries = 'libs/libPNoteSDK.a'
   s.preserve_paths     = 'libs/PNode.h'
   # AudioToolbox/AVFoundation come from the vendor's ESCAudioStreamPlayer,
   # Security from its keychain helper.
