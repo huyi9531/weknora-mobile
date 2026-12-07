@@ -3,6 +3,7 @@
 > 用途：没有 Mac 的情况下，在 Apple 开发者门户手工做出 GitHub Actions 需要的三样东西——**Distribution 证书（.p12，含私钥）**、**Ad Hoc 描述文件（.mobileprovision）**、**团队 ID**。
 > 关联：[`docs/ios-development-plan.md`](./ios-development-plan.md) 阶段 2、[`.agents/plans/2026-12-07T01-57-30-072Z-ios.md`](../.agents/plans/2026-12-07T01-57-30-072Z-ios.md)。
 > 安全：本文只写占位符。**私钥、.p12、base64 产物一律不入库**，放仓库外（如 `D:/guohe-ios/`），因为本仓库会转 public。
+> 第一次做 iOS、只想把 App 装到手机上：先看 [`ios-first-run-guide.md`](./ios-first-run-guide.md)，EAS 会自动做掉第 2–5 步，本文只在 EAS 走不通时用。
 
 ## 0 为什么私钥必须在这台 Windows 上生成
 
