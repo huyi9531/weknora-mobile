@@ -13,7 +13,9 @@ private final class PNoteBridgeDelegate: NSObject, WindBleDelegate {
     module?.handleDeviceData(data)
   }
 
-  func deviceRecordData(_ recordData: Data) {
+  // Swift's Objective-C importer drops the trailing `Data` from the selector,
+  // so the protocol requirement is spelled `deviceRecord(_:)`.
+  func deviceRecord(_ recordData: Data) {
     // Live BLE audio is intentionally unused: this flow syncs finished files
     // from the card and lets the server do the transcription.
   }
