@@ -245,11 +245,11 @@ export default function RecordingDetailScreen(): ReactElement {
             <AppText className='text-[12px] text-ink-muted' style={{ fontVariant: ['tabular-nums'] }}>
               {MONTH_DAY(recording.createdAt)}
             </AppText>
-            <View className='h-[3px] w-[3px] rounded-full bg-[#C9C4BA]' />
+            <View className='h-[3px] w-[3px] rounded-full bg-ink-faint-2' />
             <AppText className='text-[12px] text-ink-muted' style={{ fontVariant: ['tabular-nums'] }}>
               {durationLong(recording.durationSeconds)}
             </AppText>
-            <View className='h-[3px] w-[3px] rounded-full bg-[#C9C4BA]' />
+            <View className='h-[3px] w-[3px] rounded-full bg-ink-faint-2' />
             <AppText className='text-[12px] text-ink-muted'>{recording.source === 'card' ? '录音卡' : '上传'}</AppText>
           </View>
 
@@ -355,7 +355,7 @@ export default function RecordingDetailScreen(): ReactElement {
               })}
               <AppPressable
                 className={`mb-8 mt-4 w-full items-center rounded-xl py-12 ${
-                  kbChoice ? 'bg-ink active:opacity-80' : 'bg-[#D9D5CD]'
+                  kbChoice ? 'bg-ink active:opacity-80' : 'bg-line'
                 }`}
                 disabled={!kbChoice}
                 onPress={() => {
@@ -365,7 +365,7 @@ export default function RecordingDetailScreen(): ReactElement {
                     void saveToKb(kb);
                   }
                 }}>
-                <AppText className='text-[14px] font-medium text-white'>保存</AppText>
+                <AppText className='text-[14px] font-medium text-paper'>保存</AppText>
               </AppPressable>
               <AppPressable
                 className='w-full items-center rounded-xl border border-line py-[11px] active:opacity-60'

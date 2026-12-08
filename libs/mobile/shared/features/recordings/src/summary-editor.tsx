@@ -146,7 +146,7 @@ export function SummaryEditor({ summary, onChange, onDone, bottomInset }: Summar
         ) : null}
 
         <AppPressable className='items-center rounded-full bg-ink py-14 active:opacity-80' onPress={onDone}>
-          <AppText className='text-[14px] font-medium text-white'>保存</AppText>
+          <AppText className='text-[14px] font-medium text-paper'>保存</AppText>
         </AppPressable>
       </View>
     </AppScrollView>

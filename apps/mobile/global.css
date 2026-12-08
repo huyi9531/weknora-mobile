@@ -57,8 +57,15 @@
     --text-secondary: #a1a9b4;
     --text-secondary-strong: #c3cbd5;
     --brand-primary-text: #6fb0ff;
+    /* Status colors are the one family that could not simply flip: a #e71d32 red
+       or a #f8f3d6 tint on a #222526 surface is unreadable. These are the dark
+       counterparts of the light values above. */
+    --status-danger: #ff6b78;
     --status-success-text: #4fd97b;
     --status-warning-text: #ffc46b;
+    --status-success-light: #22362a;
+    --status-danger-light: #3a2326;
+    --status-warning-light: #3a3222;
 
     --background-primary: #222526;
     --background-secondary: #32393c;

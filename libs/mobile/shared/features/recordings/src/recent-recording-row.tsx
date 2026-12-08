@@ -22,7 +22,7 @@ export interface RecentRecordingRowProps {
 }
 
 const tagToneClass: Record<'ok' | 'danger' | 'muted', { box: string; text: string }> = {
-  ok: { box: 'bg-[#EAF5EE]', text: 'text-status-success-text' },
+  ok: { box: 'bg-status-success-light', text: 'text-status-success-text' },
   danger: { box: 'bg-status-danger-light', text: 'text-status-danger' },
   muted: { box: 'bg-wash', text: 'text-ink-muted' },
 };

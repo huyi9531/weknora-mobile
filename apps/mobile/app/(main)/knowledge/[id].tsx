@@ -620,7 +620,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
   const renderDocument = ({ item }: { item: WkKnowledgeDocument }): ReactElement => {
     const active = ACTIVE_STATUSES.has(item.parse_status);
     const failed = item.parse_status === 'failed';
-    const tagClass = failed ? 'bg-status-danger-light' : active ? 'bg-wash' : 'bg-[#EAF5EE]';
+    const tagClass = failed ? 'bg-status-danger-light' : active ? 'bg-wash' : 'bg-status-success-light';
     const tagTextClass = failed ? 'text-status-danger' : active ? 'text-ink-muted' : 'text-status-success-text';
 
     return (

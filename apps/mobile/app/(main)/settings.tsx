@@ -89,7 +89,7 @@ export default function SettingsScreen(): ReactElement {
       <View className='flex-1 px-20 pt-20'>
         <View className='flex-row items-center gap-12'>
           <View className='h-[44px] w-[44px] items-center justify-center rounded-full bg-ink'>
-            <AppText className='text-[17px] font-medium text-white'>{avatarLetter}</AppText>
+            <AppText className='text-[17px] font-medium text-paper'>{avatarLetter}</AppText>
           </View>
           <View className='flex-1'>
             <AppText className='text-[11px] text-ink-faint'>登录账号</AppText>

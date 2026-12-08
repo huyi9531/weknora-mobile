@@ -26,6 +26,7 @@
     "android:release:fast": "bash tools/gradle/fast-release.sh",
     "android:release": "bash tools/gradle/build-release.sh",
     "brand:assets": "node tools/brand/render-brand-assets.mjs",
+    "theme:check": "node tools/check-theme-tokens.mjs",
     "start:mock": "cross-env EXPO_PUBLIC_APP_ENV=development EXPO_PUBLIC_PNOTE_MOCK=1 npx expo start --dev-client --clear"
   },
   "dependencies": {

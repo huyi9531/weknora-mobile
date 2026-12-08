@@ -282,7 +282,7 @@ export function DeviceSheet({
         ) : (
           <View className='gap-8'>
             <AppPressable className='items-center rounded-xl bg-ink py-12 active:opacity-80' onPress={onScan}>
-              <AppText className='text-[14px] font-medium text-white'>
+              <AppText className='text-[14px] font-medium text-paper'>
                 {session.phase === 'permission-required' ? '授予蓝牙权限' : '扫描录音卡'}
               </AppText>
             </AppPressable>

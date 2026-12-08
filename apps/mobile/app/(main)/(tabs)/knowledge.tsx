@@ -192,7 +192,7 @@ export default function KnowledgeListScreen(): ReactElement {
           <View className='mt-8 flex-row items-center gap-8'>
             {updated ? <AppText className='text-[11px] leading-[16px] text-ink-muted'>{updated}</AppText> : null}
             {item.is_processing ? (
-              <AppText className='rounded-[5px] bg-[#EAF5EE] px-6 py-2 text-[10px] text-status-success-text'>
+              <AppText className='rounded-[5px] bg-status-success-light px-6 py-2 text-[10px] text-status-success-text'>
                 解析中
               </AppText>
             ) : null}

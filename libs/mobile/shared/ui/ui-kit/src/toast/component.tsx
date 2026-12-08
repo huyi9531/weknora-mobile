@@ -18,7 +18,7 @@ export function AppToast(): ReactElement {
       return (
         <View className='w-full px-24' {...props}>
           <View className='w-full bg-status-danger-light rounded-2xl py-16 px-24'>
-            <AppText className='text-md-sm sm:text-md text-status-error'>{text1}</AppText>
+            <AppText className='text-md-sm sm:text-md text-status-danger'>{text1}</AppText>
           </View>
         </View>
       );

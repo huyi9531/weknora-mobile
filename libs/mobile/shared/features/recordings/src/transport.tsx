@@ -1,6 +1,7 @@
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { ReactElement, useCallback, useEffect, useState } from 'react';
 import { LayoutChangeEvent } from 'react-native';
+import { colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import { AppPressable, AppText, Icon, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 
 const PLAYBACK_RATES = [1, 1.25, 1.5, 2] as const;
@@ -128,6 +129,10 @@ export interface RecordingTransportBarProps {
 }
 
 export function RecordingTransportBar({ transport }: RecordingTransportBarProps): ReactElement {
+  const { isDarkColorScheme } = useColorScheme();
+  // The play/pause disc paints `ink`; its glyph has to flip with the theme or it
+  // disappears into the disc (white-on-white in dark mode).
+  const onInkColor = isDarkColorScheme ? colors.darkPaper : colors.paper;
   const [trackWidth, setTrackWidth] = useState(1);
   const progress = transport.duration > 0 ? Math.min(1, transport.currentTime / transport.duration) : 0;
 
@@ -153,7 +158,7 @@ export function RecordingTransportBar({ transport }: RecordingTransportBarProps)
           className='h-[22px] w-full justify-center'
           onLayout={onTrackLayout}
           onPress={(event) => seekAt(event.nativeEvent.locationX)}>
-          <View className='h-[3px] w-full rounded-full bg-[#E7E3DC]'>
+          <View className='h-[3px] w-full rounded-full bg-line'>
             <View className='h-[3px] rounded-full bg-ink' style={{ width: `${Math.round(progress * 100)}%` }} />
             <View
               className='absolute top-[-4px] h-[11px] w-[11px] rounded-full bg-ink'
@@ -171,15 +176,15 @@ export function RecordingTransportBar({ transport }: RecordingTransportBarProps)
           onPress={transport.toggle}>
           {transport.playing ? (
             <View className='flex-row gap-[3px]'>
-              <View className='h-[14px] w-[3px] rounded-[1px] bg-white' />
-              <View className='h-[14px] w-[3px] rounded-[1px] bg-white' />
+              <View className='h-[14px] w-[3px] rounded-[1px] bg-paper' />
+              <View className='h-[14px] w-[3px] rounded-[1px] bg-paper' />
             </View>
           ) : (
             <Icon
               name='play'
               width={15}
               height={15}
-              color='#FFFFFF' />
+              color={onInkColor} />
           )}
         </AppPressable>
 

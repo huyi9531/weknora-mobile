@@ -56,10 +56,14 @@ export const colors = {
   darkTextSecondary: '#A1A9B4',
 
   darkInk: '#F5F6F7',
+  darkInkBody: '#D6D9DE',
   darkInkMuted: '#A1A9B4',
   darkInkFaint: '#7D848B',
+  darkInkFaint2: '#5E6469',
   darkLine: '#34383B',
   darkWash: '#2C3033',
+  darkPaper: '#222526',
+  darkKbCanvas: '#1B1E20',
 
   darkBackgroundPrimary: '#222526',
 };

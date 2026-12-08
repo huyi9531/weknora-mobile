@@ -6,6 +6,7 @@ import {
   useRecordings,
 } from '@open-webui-react-native/mobile/shared/features/recordings';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
+import { colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import {
   AppBottomSheet,
   AppHeader,
@@ -28,6 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 
 export default function CreateChatScreen(): ReactElement {
+  const { isDarkColorScheme } = useColorScheme();
   const kbSheetRef = useRef<BottomSheetModal>(null);
   const user = useSelector(weknoraAuth$.user);
   const avatarLetter = (user?.username?.trim() || user?.email?.trim() || '我').slice(0, 1).toUpperCase();
@@ -37,6 +39,16 @@ export default function CreateChatScreen(): ReactElement {
   const [error, setError] = useState('');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const insets = useSafeAreaInsets();
+
+  // The send button paints `ink` under its icon, and ink flips with the theme:
+  // white on charcoal in light mode, near-black on near-white in dark mode.
+  const sendIconColor = input.trim()
+    ? isDarkColorScheme
+      ? colors.darkPaper
+      : colors.paper
+    : isDarkColorScheme
+      ? colors.darkInkFaint2
+      : colors.inkFaint2;
 
   const knowledgeBasesQuery = useQuery({
     queryKey: ['weknora', 'knowledge-bases'],
@@ -208,7 +220,7 @@ export default function CreateChatScreen(): ReactElement {
               name='arrowUp'
               width={17}
               height={17}
-              color={input.trim() ? '#FFFFFF' : '#B4B0A8'} />
+              color={sendIconColor} />
           </AppPressable>
         </View>
       </View>
@@ -266,7 +278,7 @@ export default function CreateChatScreen(): ReactElement {
             <AppPressable
               className='mt-4 w-full items-center rounded-xl bg-ink py-12 active:opacity-80'
               onPress={() => kbSheetRef.current?.close()}>
-              <AppText className='text-[14px] font-medium text-white'>应用</AppText>
+              <AppText className='text-[14px] font-medium text-paper'>应用</AppText>
             </AppPressable>
           </View>
         }

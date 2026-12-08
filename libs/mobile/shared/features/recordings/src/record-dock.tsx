@@ -37,6 +37,8 @@ export function RecordDock({
           <AppText className='text-sm text-text-secondary-strong'>{savingLabel}</AppText>
         </View>
       ) : state === 'recording' || state === 'paused' ? (
+        // Fixed charcoal instrument panel, deliberately independent of the theme:
+        // the white type and white discs below are the point, not a missed token.
         <View className='rounded-3xl bg-[#16181B] px-16 py-14'>
           <View className='flex-row items-center gap-6'>
             <View className={`h-6 w-6 rounded-full ${state === 'recording' ? 'bg-[#FF5A46]' : 'bg-[#8A9096]'}`} />

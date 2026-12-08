@@ -1,5 +1,6 @@
 import { AppMarkdownView } from '@open-webui-react-native/mobile/shared/features/markdown-view';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
+import { colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import {
   AppBottomSheet,
   AppButton,
@@ -99,6 +100,7 @@ const collaborationStatusLabel = (status: string): string => {
 };
 
 export default function ChatScreen(): ReactElement {
+  const { isDarkColorScheme } = useColorScheme();
   const params = useLocalSearchParams<{ id: string; isNewChat?: string; initialQuery?: string }>();
   const sessionId = Array.isArray(params.id) ? params.id[0] : params.id;
   const initialQuery = Array.isArray(params.initialQuery) ? params.initialQuery[0] : params.initialQuery;
@@ -121,6 +123,10 @@ export default function ChatScreen(): ReactElement {
   } | null>(null);
 
   const streamHandle = useRef<ChatStreamHandle | null>(null);
+  // The composer and the user bubble paint `ink`, which flips with the theme:
+  // white-on-charcoal in light mode, near-black-on-near-white in dark mode.
+  const onInkColor = isDarkColorScheme ? colors.darkPaper : colors.paper;
+  const sendIconColor = input.trim() ? onInkColor : isDarkColorScheme ? colors.darkInkFaint2 : colors.inkFaint2;
   const citationSheetRef = useRef<BottomSheetModal>(null);
   const scopeSheetRef = useRef<BottomSheetModal>(null);
   const streamingRef = useRef(false);
@@ -459,7 +465,7 @@ export default function ChatScreen(): ReactElement {
         onLongPress={() => handleDeleteMessage(item)}>
         <View className={isUser ? 'max-w-[82%] rounded-[16px] rounded-br-[4px] bg-ink px-14 py-10' : 'max-w-full'}>
           {isUser ? (
-            <AppText className='text-[15px] leading-[24px] text-white'>{item.content}</AppText>
+            <AppText className='text-[15px] leading-[24px] text-paper'>{item.content}</AppText>
           ) : (
             <AppMarkdownView isContentReady={!item.isStreaming}>
               {formatAnswerWithCitations(item.content, item.references)}
@@ -620,13 +626,13 @@ export default function ChatScreen(): ReactElement {
               accessibilityLabel='停止'
               className='mb-[2px] h-[36px] w-[36px] items-center justify-center rounded-full bg-ink active:opacity-70'
               onPress={handleStop}>
-              <View className='h-[10px] w-[10px] rounded-[2px] bg-white' />
+              <View className='h-[10px] w-[10px] rounded-[2px] bg-paper' />
             </AppPressable>
           ) : (
             <AppPressable
               accessibilityLabel='发送'
               className={`mb-[2px] h-[36px] w-[36px] items-center justify-center rounded-full ${
-                input.trim() ? 'bg-ink active:opacity-70' : 'bg-[#D9D5CD]'
+                input.trim() ? 'bg-ink active:opacity-70' : 'bg-line'
               }`}
               disabled={!input.trim() || isStreaming}
               onPress={() => void handleSend()}>
@@ -634,7 +640,7 @@ export default function ChatScreen(): ReactElement {
                 name='arrowUp'
                 width={17}
                 height={17}
-                color={input.trim() ? '#FFFFFF' : '#8A867E'} />
+                color={sendIconColor} />
             </AppPressable>
           )}
         </View>
