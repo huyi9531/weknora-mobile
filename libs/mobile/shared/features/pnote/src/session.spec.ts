@@ -19,6 +19,7 @@ jest.mock('./native', () => ({
   subscribePNote: jest.fn(() => jest.fn()),
   pnote: {
     initialize: jest.fn(),
+    isBluetoothEnabled: jest.fn(() => true),
     startSearch: jest.fn(),
     stopSearch: jest.fn(),
     connectDevice: jest.fn(),
@@ -1200,6 +1201,94 @@ describe('PNoteSession', () => {
       expect(pnote.closeConnect).not.toHaveBeenCalled();
       expect(['connected', 'listing']).toContain(session.getSnapshot().phase);
       expect(session.getSnapshot().boundDevice).not.toBeNull();
+
+      release();
+    });
+  });
+
+  describe('error attribution and the bluetooth gate', () => {
+    const card = { name: 'CB08', address: 'D1:A1:D6:00:00:01' } as const;
+
+    it('reports a failed attempt, not a disconnect, when the card never connected', () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+
+      // The vendor SDK reports a refused/aborted connectGatt as connect_state=0,
+      // so this packet alone cannot mean "it disconnected".
+      subscriptionHandlers().onEvent({ cmd: '2', state: '0', data: { connect_state: '0' } });
+
+      expect(session.getSnapshot().device).toBeNull();
+      expect(session.getSnapshot().error).toContain('连接失败');
+      expect(session.getSnapshot().error).not.toContain('已断开');
+
+      release();
+    });
+
+    it('still reports a disconnect after a real connection', () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+
+      session.connect({ ...card, cardState: 'mine' });
+      subscriptionHandlers().onEvent({ cmd: '2', state: '0', data: { connect_state: 'true', ...card } });
+      subscriptionHandlers().onEvent({ cmd: '2', state: '0', data: { connect_state: '0' } });
+
+      expect(session.getSnapshot().error).toBe('录音卡连接已断开，请重新连接。');
+
+      release();
+    });
+
+    it('keeps the idle sleep silent', () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+
+      session.connect({ ...card, cardState: 'mine' });
+      subscriptionHandlers().onEvent({ cmd: '2', state: '0', data: { connect_state: 'true', ...card } });
+      jest.advanceTimersByTime(5 * 60 * 1000 + 1_000);
+
+      expect(session.getSnapshot().sleeping).toBe(true);
+      expect(session.getSnapshot().error).toBe('');
+
+      release();
+    });
+
+    it('does not open a BLE connection while the phone bluetooth is off', () => {
+      (pnote.isBluetoothEnabled as jest.Mock).mockReturnValue(false);
+      const session = new PNoteSession();
+      const release = session.acquire();
+
+      session.connect({ ...card, cardState: 'mine' });
+
+      expect(pnote.connectDevice).not.toHaveBeenCalled();
+      expect(session.getSnapshot().phase).toBe('error');
+      expect(session.getSnapshot().error).toContain('蓝牙');
+
+      release();
+    });
+
+    it('does not start searching while the phone bluetooth is off', async () => {
+      (pnote.isBluetoothEnabled as jest.Mock).mockReturnValue(false);
+      const session = new PNoteSession();
+      const release = session.acquire();
+
+      await session.startScan(false);
+
+      expect(pnote.startSearch).not.toHaveBeenCalled();
+      expect(session.getSnapshot().error).toContain('蓝牙');
+
+      release();
+    });
+
+    it('connects anyway when the adapter state cannot be read', () => {
+      (pnote.isBluetoothEnabled as jest.Mock).mockImplementation(() => {
+        throw new Error('bridge missing');
+      });
+      const session = new PNoteSession();
+      const release = session.acquire();
+
+      session.connect({ ...card, cardState: 'mine' });
+
+      // A state we cannot read must never block a card that would have connected.
+      expect(pnote.connectDevice).toHaveBeenCalledWith('CB08', 'D1:A1:D6:00:00:01');
 
       release();
     });

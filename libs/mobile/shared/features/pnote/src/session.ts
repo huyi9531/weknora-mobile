@@ -286,6 +286,13 @@ export class PNoteSession {
    * cannot be recorded against a card that may belong to someone else.
    */
   private pendingRegistration = false;
+  /**
+   * True only between the vendor's `connect_state=1` and the next teardown.
+   * `state.device` cannot stand in for this: connect() sets it before the BLE
+   * link exists, and the SDK reports a failed attempt as `connect_state=0` —
+   * the same packet a real disconnect produces.
+   */
+  private linkEstablished = false;
 
   /** One registration request at a time; a connect storm must not spam /cards/bind. */
   private registerInFlight = false;
@@ -445,6 +452,7 @@ export class PNoteSession {
         this.stopSearch();
         this.autoConnectRequested = false;
         this.receivedFiles = false;
+        this.linkEstablished = true;
         const deviceInfo: PNoteDevice = {
           name: connection.name || this.state.device?.name || '录音卡',
           address: connection.address || this.state.device?.address || '',
@@ -538,6 +546,9 @@ export class PNoteSession {
         this.stopRecordTimer();
         const idleDisconnect =
           !isRecordingActive(this.state.recordingState) && Date.now() - this.lastActivityAt >= IDLE_BACKGROUND_MS;
+        const wasConnected = this.linkEstablished;
+
+        this.linkEstablished = false;
         this.setState({
           device: null,
           files: [],
@@ -551,7 +562,11 @@ export class PNoteSession {
           gain: null,
           gainSaving: false,
           sleeping: idleDisconnect,
-          error: idleDisconnect ? '' : '录音卡连接已断开，请重新连接。',
+          error: idleDisconnect
+            ? ''
+            : wasConnected
+              ? '录音卡连接已断开，请重新连接。'
+              : '连接失败：请确认手机蓝牙已打开、录音卡已开机，且没有被其他手机占用。',
         });
         this.resolvePendingDelete(false);
         this.failPendingTransfer(CARD_DISCONNECTED_MESSAGE);
@@ -1352,9 +1367,19 @@ export class PNoteSession {
       return;
     }
 
+    // Checked after the permission grant: reading the adapter on Android 12+
+    // itself needs BLUETOOTH_CONNECT, and an unreadable state must not block.
+    if (this.isBluetoothOff()) {
+      this.autoConnectRequested = false;
+      this.failBluetoothOff();
+
+      return;
+    }
+
     this.clearScanTimers();
     this.autoConnectRequested = autoConnect;
     this.receivedFiles = false;
+    this.linkEstablished = false;
     this.setState({
       devices: [],
       files: [],
@@ -1444,9 +1469,19 @@ export class PNoteSession {
       return;
     }
 
+    // The adapter is the cheapest explanation for a link that never forms, and
+    // the vendor SDK cannot tell us: it reports a refused connectGatt as the very
+    // same `connect_state=0` a real disconnect produces.
+    if (this.isBluetoothOff()) {
+      this.failBluetoothOff();
+
+      return;
+    }
+
     this.clearScanTimers();
     this.clearIdleTimer();
     this.stopSearch();
+    this.linkEstablished = false;
     this.setState({
       device,
       phase: 'connecting',
@@ -1506,6 +1541,7 @@ export class PNoteSession {
     this.stopRecordTimer();
     this.receivedFiles = false;
     this.autoConnectRequested = false;
+    this.linkEstablished = false;
 
     try {
       pnote.closeConnect();
@@ -1912,6 +1948,28 @@ export class PNoteSession {
   };
 
   /**
+   * True only when the adapter is readable and known to be off. "Unknown" — iOS,
+   * a missing BLUETOOTH_CONNECT grant, a bridge without the function — falls
+   * through to the normal BLE path: a check we cannot trust must never turn a
+   * working card into an unreachable one.
+   */
+  private isBluetoothOff = (): boolean => {
+    try {
+      return pnote.isBluetoothEnabled() === false;
+    } catch {
+      return false;
+    }
+  };
+
+  private failBluetoothOff = (): void => {
+    this.setState({
+      phase: 'error',
+      device: null,
+      error: '手机蓝牙没有打开，请先在系统设置里打开蓝牙，再连接录音卡。',
+    });
+  };
+
+  /**
    * True when the app was in the background at or after `sinceMs`. Used by the
    * card ingest to tell a real timeout apart from a timer that only ran after a
    * wake-up, where JS timers fire late in one batch.
@@ -2004,6 +2062,7 @@ export class PNoteSession {
     this.transferProgress = null;
     this.receivedFiles = false;
     this.autoConnectRequested = false;
+    this.linkEstablished = false;
     this.setState({
       device: null,
       devices: [],

@@ -104,6 +104,9 @@ export const mockPNote = {
     void loadAudio();
   },
 
+  // The emulator has no BLE adapter; the mock flow must stay usable.
+  isBluetoothEnabled: (): boolean => true,
+
   startSearch: (): void => {
     delay(250, () => emitData('1', DEVICE));
   },

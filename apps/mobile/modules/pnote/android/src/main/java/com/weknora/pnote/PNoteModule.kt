@@ -1,5 +1,6 @@
 package com.weknora.pnote
 
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -84,6 +85,20 @@ class PNoteModule : Module(), DeviceDataListener {
 
     Function("isDeviceConnected") {
       PNote.isDeviceConnected()
+    }
+
+    /**
+     * Adapter state for the JS gate. Unknown answers true: no adapter at all, or
+     * BLUETOOTH_CONNECT not granted yet (isEnabled() needs it on API 31+). A
+     * state we cannot trust must never block a card that would otherwise work.
+     */
+    Function("isBluetoothEnabled") {
+      val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+      try {
+        manager?.adapter?.isEnabled ?: true
+      } catch (_: SecurityException) {
+        true
+      }
     }
 
     Function("getRecordFileList") {

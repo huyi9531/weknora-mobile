@@ -32,6 +32,11 @@ type PNoteNativeModule = {
   scheduleIdleDisconnect: (delayMs: number) => void;
   cancelIdleDisconnect: () => void;
   isDeviceConnected: () => void;
+  /**
+   * Optional: the iOS bridge does not expose an adapter switch. Callers must
+   * treat a missing function as "unknown", never as "off".
+   */
+  isBluetoothEnabled?: () => boolean;
   getRecordFileList: () => void;
   startRecord: () => void;
   pauseRecord: () => void;
@@ -176,6 +181,18 @@ function subscribeNativePNote(handlers: PNoteSubscriptions): () => void {
 
 const nativePNote = {
   initialize: (): void => native().initialize(),
+  // Adapter state is advisory. Android 12+ gates isEnabled() behind
+  // BLUETOOTH_CONNECT and iOS has no public switch API, so an unreadable state
+  // (null) must fall through to the normal BLE path instead of blocking it.
+  isBluetoothEnabled: (): boolean | null => {
+    const module = native();
+
+    if (typeof module.isBluetoothEnabled !== 'function') {
+      return null;
+    }
+
+    return module.isBluetoothEnabled();
+  },
   startSearch: (): void => native().startSearch(),
   stopSearch: (): void => native().stopSearch(),
   connectDevice: (name: string, address: string): void => native().connectDevice(name, address),
