@@ -10,6 +10,7 @@ export * from './http';
 export * from './kb';
 export * from './messages';
 export * from './recordings';
+export * from './recording-shares';
 export * from './references';
 export * from './search';
 export * from './secure-store';

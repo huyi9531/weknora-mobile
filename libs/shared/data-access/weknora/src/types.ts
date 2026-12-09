@@ -313,3 +313,18 @@ export interface WkRecording {
   created_at: string;
   updated_at: string;
 }
+
+// A public, read-only snapshot of one recording. `path` is relative to the API
+// base (nginx strips the /weknora prefix before the request reaches the
+// backend), so the app builds the full URL with `recordingShareUrl`.
+export interface WkRecordingShare {
+  id: string;
+  path: string;
+  markdown_path: string;
+  recording_id: string;
+  title: string;
+  expires_at: string;
+  access_count: number;
+  last_accessed_at?: string;
+  created_at: string;
+}

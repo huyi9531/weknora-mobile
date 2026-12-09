@@ -6,6 +6,7 @@ import {
   recordingTitle,
   RecordingReader,
   RecordingTransportBar,
+  renderRecordingShareText,
   shareRecordingText,
   SummaryEditor,
   useRecording,
@@ -22,11 +23,17 @@ import {
   View,
 } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import {
+  createRecordingShare,
+  getRecordingShare,
   listKnowledgeBases,
+  recordingShareUrl,
+  revokeRecordingShare,
   type WkKnowledgeBase,
+  type WkRecordingShare,
   type WkRecordingSummary,
 } from '@open-webui-react-native/shared/data-access/weknora';
 import { useQuery } from '@tanstack/react-query';
+import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView } from 'react-native';
@@ -73,6 +80,10 @@ export default function RecordingDetailScreen(): ReactElement {
   const [kbChoice, setKbChoice] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  // The server owns the link: it is idempotent per recording, so the page never
+  // keeps a local copy that could go stale after a revoke on another device.
+  const [shareLink, setShareLink] = useState<WkRecordingShare | null>(null);
+  const [isLinking, setIsLinking] = useState(false);
 
   const audioUri = recording ? pnoteAudioCache.toFileUri(recording.audioUri.replace(/^file:\/\//u, '')) : undefined;
   const transport = useRecordingTransport(audioUri, recording?.durationSeconds ?? 0);
@@ -93,6 +104,30 @@ export default function RecordingDetailScreen(): ReactElement {
   useEffect(() => {
     void recordingEngine.resume();
   }, []);
+
+  const recordingId = recording?.id;
+
+  useEffect(() => {
+    if (!recordingId) {
+      return;
+    }
+
+    let cancelled = false;
+    getRecordingShare(recordingId)
+      .then((link) => {
+        if (!cancelled) {
+          setShareLink(link);
+        }
+      })
+      .catch(() => {
+        // Offline, or a server that predates share links: no link state, and the
+        // page still offers the text share.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [recordingId]);
 
   useEffect(() => {
     if (recording?.summary) {
@@ -148,6 +183,63 @@ export default function RecordingDetailScreen(): ReactElement {
       setMessage('已复制纪要');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '复制失败');
+    }
+  };
+
+  // The link carries summary + transcript: the point of the URL is handing the
+  // recording to an external agent, which needs the verbatim detail to draft a
+  // contract or write a plan.
+  const createLink = async (): Promise<void> => {
+    if (!recording) {
+      return;
+    }
+
+    setIsLinking(true);
+
+    try {
+      const created = await createRecordingShare({
+        recordingId: recording.id,
+        title: recording.summary?.title || recording.title,
+        markdown: renderRecordingShareText(recording, { includeTranscript: true }),
+      });
+      setShareLink(created);
+      await Clipboard.setStringAsync(recordingShareUrl(created));
+      setMessage('链接已复制，拿到链接的人都能看，到期自动失效');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '生成链接失败');
+    } finally {
+      setIsLinking(false);
+    }
+  };
+
+  const copyLink = async (): Promise<void> => {
+    if (!shareLink) {
+      return;
+    }
+
+    try {
+      await Clipboard.setStringAsync(recordingShareUrl(shareLink));
+      setMessage('链接已复制');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '复制失败');
+    }
+  };
+
+  const revokeLink = async (): Promise<void> => {
+    if (!shareLink) {
+      return;
+    }
+
+    setIsLinking(true);
+
+    try {
+      await revokeRecordingShare(shareLink.id);
+      setShareLink(null);
+      setMessage('链接已失效，别人再打开会看到 404');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '撤销失败');
+    } finally {
+      setIsLinking(false);
     }
   };
 
@@ -400,6 +492,49 @@ export default function RecordingDetailScreen(): ReactElement {
                     }}>
                     <AppText className='text-[14px] text-ink'>复制纪要</AppText>
                   </AppPressable>
+                </React.Fragment>
+              ) : null}
+              {summary || recording.transcript ? (
+                <React.Fragment>
+                  {shareLink ? (
+                    <React.Fragment>
+                      <AppPressable
+                        className='rounded-xl bg-wash px-12 py-12 active:opacity-60'
+                        disabled={isLinking}
+                        onPress={() => {
+                          moreSheetRef.current?.close();
+                          void copyLink();
+                        }}>
+                        <AppText className='text-[14px] text-ink'>复制分享链接</AppText>
+                      </AppPressable>
+                      <AppPressable
+                        className='rounded-xl bg-wash px-12 py-12 active:opacity-60'
+                        disabled={isLinking}
+                        onPress={() => {
+                          moreSheetRef.current?.close();
+                          void revokeLink();
+                        }}>
+                        <AppText className='text-[14px] text-status-danger'>撤销分享链接</AppText>
+                      </AppPressable>
+                      <AppText className='px-12 text-[11px] text-ink-muted'>
+                        {new Date(shareLink.expires_at).toLocaleDateString('zh-CN')} 到期 · 已被读取{' '}
+                        {shareLink.access_count} 次
+                      </AppText>
+                    </React.Fragment>
+                  ) : (
+                    <AppPressable
+                      className='rounded-xl bg-wash px-12 py-12 active:opacity-60'
+                      disabled={isLinking}
+                      onPress={() => {
+                        moreSheetRef.current?.close();
+                        void createLink();
+                      }}>
+                      <AppText className='text-[14px] text-ink'>生成分享链接</AppText>
+                      <AppText className='mt-[2px] text-[11px] text-ink-muted'>
+                        含纪要+逐字稿 · 任何人凭链接可读 · 7 天后自动失效
+                      </AppText>
+                    </AppPressable>
+                  )}
                 </React.Fragment>
               ) : null}
               {recording.transcript ? (
