@@ -295,6 +295,35 @@ func TestRecordingShareAllowReadHasBudget(t *testing.T) {
 	assert.True(t, svc.AllowRead(context.Background(), "tok", "203.0.113.8"), "budget is per client")
 }
 
+// The page prints the share title as its own <h1>; the snapshot body starts
+// with the same "# title" line, so rendering both would show it twice.
+func TestRecordingSharePageDoesNotRepeatTheTitle(t *testing.T) {
+	svc := NewRecordingShareService(newFakeRecordingShareRepo())
+
+	share := &types.RecordingShare{
+		Token:     "tok",
+		Title:     "周会",
+		BodyMD:    "# 周会\n\n## 待办\n\n- 交付合同草稿\n",
+		ExpiresAt: time.Now().Add(24 * time.Hour),
+	}
+
+	page, err := svc.RenderPage(share)
+	require.NoError(t, err)
+	html := string(page)
+
+	assert.Equal(t, 1, strings.Count(html, "<h1"), "the title must appear once, in the page header")
+	assert.Contains(t, html, "<h1>周会</h1>")
+	assert.Contains(t, html, "<h2>待办</h2>", "the rest of the body still renders")
+}
+
+// The Markdown endpoint is what an agent reads: it must keep its own heading.
+func TestRecordingShareBodyKeepsItsHeadingForAgents(t *testing.T) {
+	body := "# 周会\n\n## 待办\n\n- 交付合同草稿\n"
+
+	assert.Equal(t, "## 待办\n\n- 交付合同草稿\n", stripLeadingHeading(body))
+	assert.Equal(t, "## 只有二级标题\n", stripLeadingHeading("## 只有二级标题\n"))
+}
+
 func TestRecordingSharePageRendersMarkdownAndEscapesTitle(t *testing.T) {
 	svc := NewRecordingShareService(newFakeRecordingShareRepo())
 	now := time.Now()

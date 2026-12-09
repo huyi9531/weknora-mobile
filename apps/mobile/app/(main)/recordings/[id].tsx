@@ -107,6 +107,7 @@ export default function RecordingDetailScreen(): ReactElement {
   // The server owns the link: it is idempotent per recording, so the page never
   // keeps a local copy that could go stale after a revoke on another device.
   const [shareLink, setShareLink] = useState<WkRecordingShare | null>(null);
+  const [shareHint, setShareHint] = useState('');
   const [isLinking, setIsLinking] = useState(false);
 
   const audioUri = recording ? pnoteAudioCache.toFileUri(recording.audioUri.replace(/^file:\/\//u, '')) : undefined;
@@ -214,16 +215,18 @@ export default function RecordingDetailScreen(): ReactElement {
   // recording to an external agent, which needs the verbatim detail to draft a
   // contract or write a plan.
   //
-  // These actions live on the page, not in the "更多" sheet. Running a request
-  // from a row that dismisses that sheet wedged input on HyperOS 2 / Android 16
-  // (the process stayed healthy and JS kept ticking, but every later tap was
-  // swallowed) — reproducible about one time in three, never from the page.
+  // These run while the "更多" sheet is still open and never dismiss it first:
+  // dismissing that sheet and then firing a request wedged input on HyperOS 2 /
+  // Android 16 (about one time in three — process healthy, JS ticking, every
+  // later tap swallowed). Feedback therefore lands in `shareHint`, inside the
+  // sheet, not in a message behind it.
   const createLink = async (): Promise<void> => {
     if (!recording) {
       return;
     }
 
     setIsLinking(true);
+    setShareHint('');
 
     try {
       const created = await createRecordingShare({
@@ -232,9 +235,9 @@ export default function RecordingDetailScreen(): ReactElement {
         markdown: renderRecordingShareText(recording, { includeTranscript: true }),
       });
       setShareLink(created);
-      setMessage('链接已生成，任何人凭链接可读，到期自动失效');
+      setShareHint('链接已生成，复制后发给对方');
     } catch (error) {
-      setMessage(linkErrorMessage(error, '生成链接失败'));
+      setShareHint(linkErrorMessage(error, '生成链接失败'));
     } finally {
       setIsLinking(false);
     }
@@ -247,9 +250,9 @@ export default function RecordingDetailScreen(): ReactElement {
 
     try {
       await Clipboard.setStringAsync(recordingShareUrl(shareLink));
-      setMessage('链接已复制');
+      setShareHint('链接已复制');
     } catch (error) {
-      setMessage(linkErrorMessage(error, '复制失败'));
+      setShareHint(linkErrorMessage(error, '复制失败'));
     }
   };
 
@@ -259,13 +262,14 @@ export default function RecordingDetailScreen(): ReactElement {
     }
 
     setIsLinking(true);
+    setShareHint('');
 
     try {
       await revokeRecordingShare(shareLink.id);
       setShareLink(null);
-      setMessage('链接已失效，别人再打开会看到 404');
+      setShareHint('链接已失效，别人再打开会看到 404');
     } catch (error) {
-      setMessage(linkErrorMessage(error, '撤销失败'));
+      setShareHint(linkErrorMessage(error, '撤销失败'));
     } finally {
       setIsLinking(false);
     }
@@ -432,56 +436,23 @@ export default function RecordingDetailScreen(): ReactElement {
                 testID='recording-more'
                 text='更多'
                 variant='outline'
-                onPress={() => moreSheetRef.current?.present()}
+                onPress={() => {
+                  setShareHint('');
+                  moreSheetRef.current?.present();
+
+                  // The link state is server-owned (read count, revoke from
+                  // another device), so refresh it on every open.
+                  if (recording) {
+                    getRecordingShare(recording.id)
+                      .then(setShareLink)
+                      .catch(() => undefined);
+                  }
+                }}
               />
             </View>
           ) : null}
 
           {message ? <AppText className='mt-12 text-[12px] text-brand-primary-text'>{message}</AppText> : null}
-          {summary || recording.transcript ? (
-            <View className='mt-16 rounded-xl border border-line px-12 py-12'>
-              <AppText className='text-[11px] text-ink-muted'>分享链接</AppText>
-              {shareLink ? (
-                <React.Fragment>
-                  <AppText selectable className='mt-4 text-[12.5px] text-ink'>
-                    {recordingShareUrl(shareLink)}
-                  </AppText>
-                  <AppText className='mt-2 text-[11px] text-ink-faint'>
-                    {shortDate(shareLink.expires_at)} 到期 · 已被读取 {shareLink.access_count} 次
-                  </AppText>
-                  <View className='mt-8 flex-row gap-8'>
-                    <AppPressable
-                      testID='recording-share-copy'
-                      disabled={isLinking}
-                      className='rounded-lg bg-wash px-14 py-8 active:opacity-60'
-                      onPress={() => void copyLink()}>
-                      <AppText className='text-[13px] text-ink'>复制链接</AppText>
-                    </AppPressable>
-                    <AppPressable
-                      testID='recording-share-revoke'
-                      disabled={isLinking}
-                      className='rounded-lg bg-wash px-14 py-8 active:opacity-60'
-                      onPress={() => void revokeLink()}>
-                      <AppText className='text-[13px] text-status-danger'>撤销</AppText>
-                    </AppPressable>
-                  </View>
-                </React.Fragment>
-              ) : (
-                <React.Fragment>
-                  <AppPressable
-                    testID='recording-share-create'
-                    disabled={isLinking}
-                    className='mt-6 self-start rounded-lg bg-ink px-14 py-8 active:opacity-70'
-                    onPress={() => void createLink()}>
-                    <AppText className='text-[13px] font-medium text-paper'>生成分享链接</AppText>
-                  </AppPressable>
-                  <AppText className='mt-4 text-[11px] text-ink-faint'>
-                    含纪要+逐字稿 · 任何人凭链接可读 · 7 天后自动失效
-                  </AppText>
-                </React.Fragment>
-              )}
-            </View>
-          ) : null}
           {isSaving ? <AppText className='mt-4 text-[11px] text-ink-faint'>保存中…</AppText> : null}
           {recording.exports.length > 0 ? (
             <AppText className='mt-8 text-[11px] text-ink-faint'>已存知识库 · {recording.exports.length} 个</AppText>
@@ -566,6 +537,48 @@ export default function RecordingDetailScreen(): ReactElement {
                     }}>
                     <AppText className='text-[14px] text-ink'>复制纪要</AppText>
                   </AppPressable>
+                </React.Fragment>
+              ) : null}
+              {summary || recording.transcript ? (
+                <React.Fragment>
+                  {shareLink ? (
+                    <React.Fragment>
+                      <View className='rounded-xl bg-wash px-12 py-12'>
+                        <AppText className='text-[14px] text-ink'>分享链接已开启</AppText>
+                        <AppText className='mt-[2px] text-[11px] text-ink-muted'>
+                          {shortDate(shareLink.expires_at)} 到期 · 已被读取 {shareLink.access_count} 次
+                        </AppText>
+                      </View>
+                      <AppPressable
+                        testID='recording-share-copy'
+                        disabled={isLinking}
+                        className='rounded-xl bg-wash px-12 py-12 active:opacity-60'
+                        onPress={() => void copyLink()}>
+                        <AppText className='text-[14px] text-ink'>复制链接</AppText>
+                      </AppPressable>
+                      <AppPressable
+                        testID='recording-share-revoke'
+                        disabled={isLinking}
+                        className='rounded-xl bg-wash px-12 py-12 active:opacity-60'
+                        onPress={() => void revokeLink()}>
+                        <AppText className='text-[14px] text-status-danger'>停止分享</AppText>
+                      </AppPressable>
+                    </React.Fragment>
+                  ) : (
+                    <AppPressable
+                      testID='recording-share-create'
+                      disabled={isLinking}
+                      className='rounded-xl bg-wash px-12 py-12 active:opacity-60'
+                      onPress={() => void createLink()}>
+                      <AppText className='text-[14px] text-ink'>{isLinking ? '正在生成链接…' : '分享链接'}</AppText>
+                      <AppText className='mt-[2px] text-[11px] text-ink-muted'>
+                        含纪要+逐字稿 · 任何人凭链接可读 · 7 天后自动失效
+                      </AppText>
+                    </AppPressable>
+                  )}
+                  {shareHint ? (
+                    <AppText className='px-12 text-[11px] text-brand-primary-text'>{shareHint}</AppText>
+                  ) : null}
                 </React.Fragment>
               ) : null}
               {recording.transcript ? (

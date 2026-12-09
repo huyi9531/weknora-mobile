@@ -287,7 +287,11 @@ func (s *recordingShareService) RenderPage(share *types.RecordingShare) ([]byte,
 	}
 
 	var body bytes.Buffer
-	if err := recordingShareMarkdown.Convert([]byte(share.BodyMD), &body); err != nil {
+	// The page prints the title as its own <h1>; the snapshot body starts with
+	// the same "# title" line (that is what renderRecordingShareText writes).
+	// Drop it here only — the .md endpoint keeps it so an agent still gets a
+	// self-contained document.
+	if err := recordingShareMarkdown.Convert([]byte(stripLeadingHeading(share.BodyMD)), &body); err != nil {
 		return nil, fmt.Errorf("render recording share markdown: %w", err)
 	}
 
@@ -306,6 +310,31 @@ func (s *recordingShareService) RenderPage(share *types.RecordingShare) ([]byte,
 	}
 
 	return out.Bytes(), nil
+}
+
+// stripLeadingHeading removes the first "# ..." line of the body (blank lines
+// above it are kept out of the way too), which would otherwise duplicate the
+// page title.
+func stripLeadingHeading(body string) string {
+	lines := strings.Split(body, "\n")
+	index := 0
+
+	for ; index < len(lines); index++ {
+		if strings.TrimSpace(lines[index]) != "" {
+			break
+		}
+	}
+
+	if index < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[index]), "# ") {
+		lines = append(lines[:index], lines[index+1:]...)
+		// The heading is always followed by a blank line; drop it so the page
+		// does not open with an empty paragraph.
+		if index < len(lines) && strings.TrimSpace(lines[index]) == "" {
+			lines = append(lines[:index], lines[index+1:]...)
+		}
+	}
+
+	return strings.Join(lines, "\n")
 }
 
 func newRecordingShareToken() (string, error) {
