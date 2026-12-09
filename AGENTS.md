@@ -206,7 +206,7 @@ go build ./cmd/server
 - 后端在 `services/weknora/`，是 0.9.0 运行子集；根 Go module 在 `services/weknora/go.mod`，`frontend/` 有独立 `package-lock.json`，`docreader/` 是独立 Python gRPC 服务，`third_party/anydoc-go/` 也有独立 `go.mod`。不要混用根 Nx/npm。
 - 当前低配演示部署见 `docs/deployment/weknora-deployment-memo.md`：Lite 单进程 + SQLite，无 docreader/Redis/Postgres；PDF/Word/图片上传解析不可用，手工/录音链路可用。
 - 分层：`cmd/server` 入口；`internal/handler` HTTP，`internal/router` 路由 + RBAC，`internal/application/service` 业务，`internal/types` 跨层契约，`internal/application/service/chat_pipeline/` 检索/生成插件。业务逻辑不要写进 handler。
-- 新增 REST API：handler 必须带 `@x-agent` / `@x-agent-hint` swagger 注解；router 按现有模式挂 `apiKeyGroup` + 角色（Viewer/Admin/Contributor）+ `KBAccessRead`/`KBAccessWrite`；跑 `make docs` 更新 swagger 并补 `_test.go`。
+- 新增 REST API：handler 必须带 `@x-agent` / `@x-agent-hint` swagger 注解；router 按现有模式挂 `apiKeyGroup` + 角色（Viewer/Admin/Contributor）+ `KBAccessRead`/`KBAccessWrite`；跑 `make docs` 更新 swagger 并补 `_test.go`。**例外与坑**：注解只能加在 `internal/agent/operations/catalog.go` 的 `allowedRouteAreas` 内的路径上，否则 `operations.Builtin()` 在构造期 panic（`route ... is outside the areas an agent may reach`），而这个 catalog 只在 `params.OperationDispatcher != nil` 时才构建——**`./internal/router` 的单测抓不到，生产启动直接崩**。所以改了 handler 注解必须跑 `./scripts/test-go.sh ./internal/agent/operations`；录音相关路由（`recordings` / `recording-shares`）就**不在**该白名单内，不要给它们加 x-agent。
 - 数据库迁移：在 `migrations/versioned/` 加一对 `NNNNNN_<name>.up.sql` / `.down.sql`；**已合并的迁移只增不改**；`AUTO_MIGRATE=true` 启动时执行。
 - 检索/问答：插件实现 `ActivationEvents()` + `OnEvent()`；新增阶段必须注册到 EventManager，否则不触发。
 - ASR：`qwen3-asr-flash` 走兼容 chat 音频；`paraformer-v2` 走 `internal/models/api/dashscopeasr` 的 DashScope 文件协议（临时 `oss://` 上传 → 异步任务 → 轮询 → 下载 JSON）。录音长音频优先走 `TranscribeReader` 流式上传；非流式模型会退化为整段读入，128MB 上限只是产品边界，不是内存安全证明。
@@ -265,6 +265,7 @@ go build ./cmd/server
 - 有效期只有 1/3/7 天（默认 7），token 24 字节 base64url、**明文存库**（与正文同库，hash 不增加保护，还会让跨设备再复制一次失效）；撤销 = 置 `revoked_at`；管理侧删别人的链接返回 404 而不是 403。
 - 公开侧口径：未知/撤销/过期统一一段固定 404 文本，`X-Robots-Tag: noindex`、`Cache-Control: no-store`、页面 CSP `default-src 'none'`；限流 60 次/分钟/（token,IP），Lite 无 Redis 走 `ratelimit` 的本地回退；访问计数同一链接每分钟最多写一次（SQLite 单写者）。
 - App：详情页「更多」里生成/复制/撤销，链接不落本地（服务端幂等，是唯一事实源），文案必须写清「拿到链接的人都能看、到期自动失效」。
+- **不要给这三个接口加 `@x-agent`**：录音不在 `allowedRouteAreas` 里，加了会让 `operations.Builtin()` 在启动时 panic（2026-12-09 首次上线就是这么炸的，旧二进制已回滚，修好后重新上线）。公开链接本质上是把内容交出去，应由用户自己点，而不是由 agent 代劳；真要开放，先在那个白名单里显式加 `recording-shares`。
 
 **录音控制与权限**：`startRecord`/`pauseRecord`/`continueRecord`/`stopRecord`，`cmd:3 record_state` 0/1/2 = 停止/录音/暂停；`cmd:8` 物理键由 native 即时 ack，但后台不保证响应，只支持前台，正式 UI 只保留物理键和录音 Tab。扫描/连接要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位），连上后调 `syncTime` + `sendAppShowState(1)`。自动化/诊断可直接调 native `startRecord`/`stopRecord`。
 - 只做文件同步，不做 BLE 实时音频流。SDK 给的是 40 字节裸 Opus 帧，native 在传输完成后封成 Ogg Opus，JS 只上传最终 `.ogg`，不在 App 里转写。
