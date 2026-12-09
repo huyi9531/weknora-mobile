@@ -7383,6 +7383,27 @@ definitions:
         type: integer
         x-agent: true
     type: object
+  github_com_Tencent_WeKnora_internal_types.RecordingShareClient:
+    properties:
+      access_count:
+        type: integer
+      created_at:
+        type: string
+      expires_at:
+        type: string
+      id:
+        type: string
+      last_accessed_at:
+        type: string
+      markdown_path:
+        type: string
+      path:
+        type: string
+      recording_id:
+        type: string
+      title:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.RegisterRequest:
     properties:
       email:
@@ -14238,6 +14259,16 @@ definitions:
       name:
         type: string
     type: object
+  internal_handler.recordingShareListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.RecordingShareClient'
+        type: array
+        x-agent: true
+      success:
+        type: boolean
+    type: object
   internal_handler.recordingShareRequest:
     properties:
       markdown:
@@ -14248,6 +14279,21 @@ definitions:
         type: string
       ttl_days:
         type: integer
+    type: object
+  internal_handler.recordingShareResponse:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.RecordingShareClient'
+        x-agent: true
+      success:
+        type: boolean
+    type: object
+  internal_handler.recordingShareRevokeResponse:
+    properties:
+      success:
+        type: boolean
+        x-agent: true
     type: object
   internal_handler.registerByInviteRequest:
     properties:
@@ -26215,19 +26261,12 @@ paths:
         "200":
           description: 链接列表
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/internal_handler.recordingShareListResponse'
       security:
       - Bearer: []
       summary: 查询录音的分享链接
       tags:
       - Recording
-      x-agent:
-        id: recording.share_link.list
-        risk: read
-        role: viewer
-      x-agent-hint: At most one live link per recording; expired and revoked links
-        are history and are not returned.
     post:
       consumes:
       - application/json
@@ -26245,8 +26284,7 @@ paths:
         "201":
           description: 分享链接
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/internal_handler.recordingShareResponse'
         "400":
           description: 内容为空或有效期不合法
           schema:
@@ -26257,13 +26295,6 @@ paths:
       summary: 创建录音分享链接
       tags:
       - Recording
-      x-agent:
-        id: recording.share_link.create
-        risk: write
-        role: contributor
-      x-agent-hint: Anyone holding the URL can read the snapshot without logging in,
-        until it expires or is revoked. Include the transcript in `markdown` when
-        the reader needs verbatim detail.
   /recording-shares/{id}:
     delete:
       description: 立即让链接失效。只有创建者本人可以撤销，别人的链接按不存在处理。
@@ -26279,8 +26310,7 @@ paths:
         "200":
           description: 已撤销
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/internal_handler.recordingShareRevokeResponse'
         "404":
           description: 链接不存在或不属于当前用户
           schema:
@@ -26291,12 +26321,6 @@ paths:
       summary: 撤销录音分享链接
       tags:
       - Recording
-      x-agent:
-        id: recording.share_link.revoke
-        risk: write
-        role: contributor
-      x-agent-hint: Revocation is immediate and irreversible; the URL returns 404
-        from the next request on.
   /sandbox-configs:
     get:
       description: List workspace sandbox backend configs with credentials masked.

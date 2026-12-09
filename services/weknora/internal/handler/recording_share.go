@@ -29,6 +29,23 @@ func NewRecordingShareHandler(service interfaces.RecordingShareService) *Recordi
 	return &RecordingShareHandler{service: service}
 }
 
+// recordingShareResponse documents the shape of a created share. The catalog
+// built from this spec needs every field it may hand to an agent tagged with
+// x-agent, which is why the client payload carries those tags too.
+type recordingShareResponse struct {
+	Success bool                        `json:"success"`
+	Data    *types.RecordingShareClient `json:"data" extensions:"x-agent"`
+}
+
+type recordingShareListResponse struct {
+	Success bool                          `json:"success"`
+	Data    []*types.RecordingShareClient `json:"data" extensions:"x-agent"`
+}
+
+type recordingShareRevokeResponse struct {
+	Success bool `json:"success" extensions:"x-agent"`
+}
+
 type recordingShareRequest struct {
 	RecordingID string `json:"recording_id"`
 	Title       string `json:"title"`
@@ -43,11 +60,9 @@ type recordingShareRequest struct {
 // @Accept       json
 // @Produce      json
 // @Param        body  body      handler.recordingShareRequest  true  "快照内容"
-// @Success      201   {object}  map[string]interface{}         "分享链接"
+// @Success      201   {object}  recordingShareResponse         "分享链接"
 // @Failure      400   {object}  map[string]interface{}          "内容为空或有效期不合法"
 // @Security     Bearer
-// @x-agent      {"id":"recording.share_link.create","risk":"write","role":"contributor"}
-// @x-agent-hint "Anyone holding the URL can read the snapshot without logging in, until it expires or is revoked. Include the transcript in `markdown` when the reader needs verbatim detail."
 // @Router       /recording-shares [post]
 func (h *RecordingShareHandler) Create(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -87,10 +102,8 @@ func (h *RecordingShareHandler) Create(c *gin.Context) {
 // @Tags         Recording
 // @Produce      json
 // @Param        recording_id  query     string  true  "录音 ID"
-// @Success      200           {object}  map[string]interface{}  "链接列表"
+// @Success      200           {object}  recordingShareListResponse  "链接列表"
 // @Security     Bearer
-// @x-agent      {"id":"recording.share_link.list","risk":"read","role":"viewer"}
-// @x-agent-hint "At most one live link per recording; expired and revoked links are history and are not returned."
 // @Router       /recording-shares [get]
 func (h *RecordingShareHandler) List(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -123,11 +136,9 @@ func (h *RecordingShareHandler) List(c *gin.Context) {
 // @Tags         Recording
 // @Produce      json
 // @Param        id  path      string  true  "分享链接 ID"
-// @Success      200  {object}  map[string]interface{}  "已撤销"
+// @Success      200  {object}  recordingShareRevokeResponse  "已撤销"
 // @Failure      404  {object}  map[string]interface{}    "链接不存在或不属于当前用户"
 // @Security     Bearer
-// @x-agent      {"id":"recording.share_link.revoke","risk":"write","role":"contributor"}
-// @x-agent-hint "Revocation is immediate and irreversible; the URL returns 404 from the next request on."
 // @Router       /recording-shares/{id} [delete]
 func (h *RecordingShareHandler) Revoke(c *gin.Context) {
 	ctx := c.Request.Context()

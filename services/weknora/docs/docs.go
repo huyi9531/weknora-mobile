@@ -17649,17 +17649,10 @@ const docTemplate = `{
                     "200": {
                         "description": "链接列表",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/internal_handler.recordingShareListResponse"
                         }
                     }
-                },
-                "x-agent": {
-                    "id": "recording.share_link.list",
-                    "risk": "read",
-                    "role": "viewer"
-                },
-                "x-agent-hint": "At most one live link per recording; expired and revoked links are history and are not returned."
+                }
             },
             "post": {
                 "security": [
@@ -17693,8 +17686,7 @@ const docTemplate = `{
                     "201": {
                         "description": "分享链接",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/internal_handler.recordingShareResponse"
                         }
                     },
                     "400": {
@@ -17704,13 +17696,7 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     }
-                },
-                "x-agent": {
-                    "id": "recording.share_link.create",
-                    "risk": "write",
-                    "role": "contributor"
-                },
-                "x-agent-hint": "Anyone holding the URL can read the snapshot without logging in, until it expires or is revoked. Include the transcript in ` + "`" + `markdown` + "`" + ` when the reader needs verbatim detail."
+                }
             }
         },
         "/recording-shares/{id}": {
@@ -17741,8 +17727,7 @@ const docTemplate = `{
                     "200": {
                         "description": "已撤销",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/internal_handler.recordingShareRevokeResponse"
                         }
                     },
                     "404": {
@@ -17752,13 +17737,7 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     }
-                },
-                "x-agent": {
-                    "id": "recording.share_link.revoke",
-                    "risk": "write",
-                    "role": "contributor"
-                },
-                "x-agent-hint": "Revocation is immediate and irreversible; the URL returns 404 from the next request on."
+                }
             }
         },
         "/sandbox-configs": {
@@ -35261,6 +35240,38 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.RecordingShareClient": {
+            "type": "object",
+            "properties": {
+                "access_count": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_accessed_at": {
+                    "type": "string"
+                },
+                "markdown_path": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "recording_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.RegisterRequest": {
             "type": "object",
             "required": [
@@ -44291,6 +44302,21 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_handler.recordingShareListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.RecordingShareClient"
+                    },
+                    "x-agent": true
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
         "internal_handler.recordingShareRequest": {
             "type": "object",
             "properties": {
@@ -44305,6 +44331,31 @@ const docTemplate = `{
                 },
                 "ttl_days": {
                     "type": "integer"
+                }
+            }
+        },
+        "internal_handler.recordingShareResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.RecordingShareClient"
+                        }
+                    ],
+                    "x-agent": true
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "internal_handler.recordingShareRevokeResponse": {
+            "type": "object",
+            "properties": {
+                "success": {
+                    "type": "boolean",
+                    "x-agent": true
                 }
             }
         },

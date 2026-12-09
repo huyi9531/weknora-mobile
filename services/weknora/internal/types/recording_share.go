@@ -29,9 +29,9 @@ var RecordingShareAllowedTTLDays = []int{1, 3, 7}
 // back to the recording would die within a day. The body is copied at share
 // time, which also makes revoke / edit / delete independent of that lifecycle.
 type RecordingShare struct {
-	ID       string `json:"id" gorm:"type:varchar(36);primaryKey"`
-	Token    string `json:"-" gorm:"type:varchar(64);not null;uniqueIndex:uq_recording_shares_token"`
-	TenantID uint64 `json:"-" gorm:"not null;index:idx_recording_shares_owner,priority:1"`
+	ID        string `json:"id" gorm:"type:varchar(36);primaryKey"`
+	Token     string `json:"-" gorm:"type:varchar(64);not null;uniqueIndex:uq_recording_shares_token"`
+	TenantID  uint64 `json:"-" gorm:"not null;index:idx_recording_shares_owner,priority:1"`
 	CreatorID string `json:"-" gorm:"type:varchar(128);not null;index:idx_recording_shares_owner,priority:2"`
 	// RecordingID ties the snapshot to the recording the owner shared. It is a
 	// plain column, not a foreign key: the recording row may be gone while the
