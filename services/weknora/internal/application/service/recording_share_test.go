@@ -157,8 +157,8 @@ func TestRecordingShareCreateDefaultsToSevenDays(t *testing.T) {
 	assert.Greater(t, remaining, 6*24*time.Hour)
 	assert.LessOrEqual(t, remaining, 7*24*time.Hour)
 	assert.Len(t, share.Token, 32, "24 random bytes in base64url")
-	assert.Equal(t, "/s/"+share.Token, share.Path())
-	assert.Equal(t, "/s/"+share.Token+".md", share.MarkdownPath())
+	assert.Equal(t, "/share/"+share.Token, share.Path())
+	assert.Equal(t, "/share/"+share.Token+".md", share.MarkdownPath())
 }
 
 func TestRecordingShareCreateIsIdempotentPerRecording(t *testing.T) {
@@ -307,7 +307,7 @@ func TestRecordingSharePageDoesNotRepeatTheTitle(t *testing.T) {
 		ExpiresAt: time.Now().Add(24 * time.Hour),
 	}
 
-	page, err := svc.RenderPage(share)
+	page, err := svc.RenderPage(share, "https://mh.example.test")
 	require.NoError(t, err)
 	html := string(page)
 
@@ -335,7 +335,7 @@ func TestRecordingSharePageRendersMarkdownAndEscapesTitle(t *testing.T) {
 		ExpiresAt: now.Add(24 * time.Hour),
 	}
 
-	page, err := svc.RenderPage(share)
+	page, err := svc.RenderPage(share, "https://mh.example.test")
 	require.NoError(t, err)
 	html := string(page)
 
@@ -343,6 +343,7 @@ func TestRecordingSharePageRendersMarkdownAndEscapesTitle(t *testing.T) {
 	assert.NotContains(t, html, `<script>alert(1)</script>`, "raw HTML in the body must not be passed through")
 	assert.Contains(t, html, "<h2>待办</h2>")
 	assert.Contains(t, html, "交付合同草稿")
+	assert.Contains(t, html, "https://mh.example.test/share/tok.md", "the .md link is absolute and stays off the API prefix")
 	assert.Contains(t, html, "noindex", "the page carries its own robots policy too")
 	assert.Contains(t, html, "任何人凭此链接可读")
 }

@@ -217,7 +217,7 @@ func (h *RecordingShareHandler) ServePublic(c *gin.Context) {
 		return
 	}
 
-	page, err := h.service.RenderPage(share)
+	page, err := h.service.RenderPage(share, recordingSharePublicBase(c))
 	if err != nil {
 		_ = c.Error(err)
 
@@ -229,6 +229,24 @@ func (h *RecordingShareHandler) ServePublic(c *gin.Context) {
 	c.Header("Content-Security-Policy",
 		"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	c.Data(http.StatusOK, "text/html; charset=utf-8", page)
+}
+
+// recordingSharePublicBase is the scheme+host the reader actually used, so the
+// page can print an absolute .md URL. nginx forwards the original Host and sets
+// X-Forwarded-Proto; the path prefix is not part of it on purpose — the share
+// route lives at the origin root (/share/...), never under the API's mount.
+func recordingSharePublicBase(c *gin.Context) string {
+	scheme := strings.TrimSpace(c.GetHeader("X-Forwarded-Proto"))
+
+	if scheme == "" {
+		scheme = "http"
+
+		if c.Request.TLS != nil {
+			scheme = "https"
+		}
+	}
+
+	return scheme + "://" + c.Request.Host
 }
 
 func writeRecordingShareNotFound(c *gin.Context) {

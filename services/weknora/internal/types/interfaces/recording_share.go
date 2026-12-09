@@ -46,6 +46,8 @@ type RecordingShareService interface {
 	AllowRead(ctx context.Context, token, clientIP string) bool
 	// Touch records a read. Best effort: a failed write must not fail a read.
 	Touch(ctx context.Context, id string)
-	// RenderPage renders the standalone HTML page for people.
-	RenderPage(share *types.RecordingShare) ([]byte, error)
+	// RenderPage renders the standalone HTML page for people. publicBase is the
+	// scheme+host the reader used, so the .md link printed in the footer stays
+	// absolute without hard-coding a host or the API's mount prefix.
+	RenderPage(share *types.RecordingShare, publicBase string) ([]byte, error)
 }

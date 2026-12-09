@@ -11,8 +11,11 @@ const (
 	// letting a pasted paragraph become the heading.
 	RecordingShareMaxTitleRunes = 200
 	// RecordingSharePublicPathPrefix is where anonymous readers land. One route
-	// serves both shapes: /s/<token> for people and /s/<token>.md for agents.
-	RecordingSharePublicPathPrefix = "/s/"
+	// serves both shapes: /share/<token> for people and /share/<token>.md for
+	// agents. The word "share" is deliberate: the public path is visible to
+	// whoever receives the link, so it carries no trace of the upstream project
+	// name that the rest of the API is mounted under.
+	RecordingSharePublicPathPrefix = "/share/"
 	// RecordingShareDefaultTTLDays is what the app gets when it omits ttl_days.
 	RecordingShareDefaultTTLDays = 7
 )

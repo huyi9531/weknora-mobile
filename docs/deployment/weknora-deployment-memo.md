@@ -66,6 +66,22 @@ location /weknora/ {
     proxy_send_timeout 600s;
     client_max_body_size 200m;
 }
+
+# 录音分享链接：https://<host>/share/<token>(.md)
+# 故意放在 /weknora/ 之外——链接会发给外部的人，路径里不能出现后端项目名。
+# 后端路由同样是 /share/:token，所以这里不重写路径。
+location /share/ {
+    proxy_pass http://127.0.0.1:8080/share/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+}
 ```
 
 App 使用的服务地址（已内置在 App，不需要用户填写）：

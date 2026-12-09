@@ -47,12 +47,27 @@ export async function revokeRecordingShare(id: string): Promise<void> {
   await request(`/recording-shares/${id}`, { method: 'DELETE' });
 }
 
-/** Full human-facing URL, built from the API base the app was compiled with. */
+/**
+ * Share links live at the origin root (`/share/<token>`), not under the API's
+ * mount prefix: whoever receives the link sees this URL, and the prefix names
+ * the upstream project. `path` from the API already starts with `/share/`.
+ */
+function shareOrigin(): string {
+  const base = getBaseUrl();
+
+  try {
+    return new URL(base).origin;
+  } catch {
+    return base.replace(/\/+$/, '');
+  }
+}
+
+/** Full human-facing URL, built from the origin the app talks to. */
 export function recordingShareUrl(share: Pick<WkRecordingShare, 'path'>): string {
-  return `${getBaseUrl()}${share.path}`;
+  return `${shareOrigin()}${share.path}`;
 }
 
 /** Full Markdown URL — what an external agent should fetch. */
 export function recordingShareMarkdownUrl(share: Pick<WkRecordingShare, 'markdown_path'>): string {
-  return `${getBaseUrl()}${share.markdown_path}`;
+  return `${shareOrigin()}${share.markdown_path}`;
 }

@@ -199,6 +199,12 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// has no session, so these must precede the global Auth middleware or they
 	// would answer 401 and the feature would be dead on arrival.
 	if params.RecordingShareHandler != nil {
+		// Canonical public path: /share/<token>(.md). It deliberately does not
+		// repeat the API's mount prefix, so a forwarded link never shows the
+		// upstream project name.
+		r.GET("/share/:token", params.RecordingShareHandler.ServePublic)
+		// Compatibility alias: links minted before the move used /s/<token>
+		// behind the API prefix. They stay valid for their 7-day lifetime.
 		r.GET("/s/:token", params.RecordingShareHandler.ServePublic)
 	}
 

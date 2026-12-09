@@ -54,7 +54,7 @@ func newRecordingShareIntegrationRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 	router.POST("/api/v1/recording-shares", withCaller, h.Create)
 	router.GET("/api/v1/recording-shares", withCaller, h.List)
 	router.DELETE("/api/v1/recording-shares/:id", withCaller, h.Revoke)
-	router.GET("/s/:token", h.ServePublic)
+	router.GET("/share/:token", h.ServePublic)
 
 	return router, db
 }
@@ -117,7 +117,7 @@ func TestRecordingShareIntegrationIsIdempotentAndRevocable(t *testing.T) {
 	revokedBody := recorder.Body.String()
 
 	recorder = httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/s/nosuchtoken.md", nil))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/share/nosuchtoken.md", nil))
 	require.Equal(t, http.StatusNotFound, recorder.Code)
 	assert.Equal(t, revokedBody, recorder.Body.String())
 

@@ -88,7 +88,7 @@ hr{border-top-color:#2c2e30}
 <hr>
 <footer>
 <p>由「果核」生成 · 任何人凭此链接可读，到期自动失效。</p>
-<p>纯文本版（交给 AI 阅读）：<a href="{{.MarkdownPath}}">{{.MarkdownPath}}</a></p>
+<p>纯文本版（交给 AI 阅读）：<a href="{{.MarkdownURL}}">{{.MarkdownURL}}</a></p>
 </footer>
 </main>
 </body>
@@ -96,10 +96,10 @@ hr{border-top-color:#2c2e30}
 `
 
 type recordingSharePageData struct {
-	Title        string
-	Body         template.HTML // rendered by goldmark, which drops raw HTML
-	ExpiresAt    string
-	MarkdownPath string
+	Title       string
+	Body        template.HTML // rendered by goldmark, which drops raw HTML
+	ExpiresAt   string
+	MarkdownURL string
 }
 
 var (
@@ -281,7 +281,7 @@ func (s *recordingShareService) Touch(ctx context.Context, id string) {
 	}
 }
 
-func (s *recordingShareService) RenderPage(share *types.RecordingShare) ([]byte, error) {
+func (s *recordingShareService) RenderPage(share *types.RecordingShare, publicBase string) ([]byte, error) {
 	if share == nil {
 		return nil, fmt.Errorf("recording share is nil")
 	}
@@ -301,8 +301,8 @@ func (s *recordingShareService) RenderPage(share *types.RecordingShare) ([]byte,
 		ExpiresAt: shareFormatTime(share.ExpiresAt),
 		// goldmark's default renderer drops raw HTML unless unsafe mode is on, so
 		// the only thing reaching this cast is generated markup.
-		Body:         template.HTML(body.String()), //nolint:gosec // goldmark output with raw HTML disabled
-		MarkdownPath: share.MarkdownPath(),
+		Body:        template.HTML(body.String()), //nolint:gosec // goldmark output with raw HTML disabled
+		MarkdownURL: strings.TrimRight(publicBase, "/") + share.MarkdownPath(),
 	}
 
 	if err := recordingSharePageTemplate.Execute(&out, data); err != nil {

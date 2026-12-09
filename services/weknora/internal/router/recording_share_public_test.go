@@ -38,7 +38,7 @@ func (s stubRecordingShareService) AllowRead(context.Context, string, string) bo
 
 func (s stubRecordingShareService) Touch(context.Context, string) {}
 
-func (s stubRecordingShareService) RenderPage(*types.RecordingShare) ([]byte, error) {
+func (s stubRecordingShareService) RenderPage(*types.RecordingShare, string) ([]byte, error) {
 	return []byte("<html>ok</html>"), nil
 }
 
@@ -60,7 +60,7 @@ func TestRecordingSharePublicRouteBypassesAuth(t *testing.T) {
 	engine := newShareRouterForTest(t)
 
 	recorder := httptest.NewRecorder()
-	engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/s/tok.md", nil))
+	engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/share/tok.md", nil))
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	assert.Contains(t, recorder.Header().Get("Content-Type"), "text/markdown")

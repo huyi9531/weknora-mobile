@@ -64,7 +64,7 @@ func (f *fakeRecordingShareService) Touch(_ context.Context, id string) {
 	f.touched = append(f.touched, id)
 }
 
-func (f *fakeRecordingShareService) RenderPage(*types.RecordingShare) ([]byte, error) {
+func (f *fakeRecordingShareService) RenderPage(*types.RecordingShare, string) ([]byte, error) {
 	return []byte("<html>page</html>"), nil
 }
 
@@ -121,8 +121,8 @@ func TestRecordingShareCreateReturnsBothPaths(t *testing.T) {
 		Data types.RecordingShareClient `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
-	assert.Equal(t, "/s/abcdefghijklmnopqrstuvwxyz012345", resp.Data.Path)
-	assert.Equal(t, "/s/abcdefghijklmnopqrstuvwxyz012345.md", resp.Data.MarkdownPath)
+	assert.Equal(t, "/share/abcdefghijklmnopqrstuvwxyz012345", resp.Data.Path)
+	assert.Equal(t, "/share/abcdefghijklmnopqrstuvwxyz012345.md", resp.Data.MarkdownPath)
 	assert.Equal(t, 3, service.lastInput.TTLDays)
 }
 

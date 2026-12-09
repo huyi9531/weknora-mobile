@@ -13,8 +13,8 @@ const requestMock = request as jest.MockedFunction<typeof request>;
 
 const shareFixture = {
   id: 'share-1',
-  path: '/s/abcdefghijklmnopqrstuvwxyz012345',
-  markdown_path: '/s/abcdefghijklmnopqrstuvwxyz012345.md',
+  path: '/share/abcdefghijklmnopqrstuvwxyz012345',
+  markdown_path: '/share/abcdefghijklmnopqrstuvwxyz012345.md',
   recording_id: 'rec-1',
   title: '周会',
   expires_at: '2026-12-16T06:00:00Z',
@@ -74,8 +74,11 @@ describe('recording share api', () => {
     expect(requestMock).toHaveBeenCalledWith('/recording-shares/share-1', { method: 'DELETE' });
   });
 
-  it('builds absolute urls from the api base', () => {
-    expect(recordingShareUrl(shareFixture)).toMatch(/^https?:\/\/.+\/s\/abcdefghijklmnopqrstuvwxyz012345$/);
-    expect(recordingShareMarkdownUrl(shareFixture)).toMatch(/^https?:\/\/.+\/s\/abcdefghijklmnopqrstuvwxyz012345\.md$/);
+  it('builds urls from the origin, never from the api mount prefix', () => {
+    const url = recordingShareUrl(shareFixture);
+
+    expect(url).toMatch(/^https?:\/\/[^/]+\/share\/abcdefghijklmnopqrstuvwxyz012345$/);
+    expect(url).not.toContain('/weknora');
+    expect(recordingShareMarkdownUrl(shareFixture)).toBe(`${url}.md`);
   });
 });
