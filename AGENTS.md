@@ -258,6 +258,14 @@ go build ./cmd/server
 - 录音 Tab 不要求先选 KB：录完自动进本地「最近录音」并上传整理，只有详情页「存知识库」才选 KB（记住上次选择）。主页只有最近录音 + 底部录音条；设备参数/待同步文件/灵敏度收进右上角 Sheet，缓存与 SN 不上主页；详情页只有「分享纪要 + 更多」，逐字稿折叠。
 - 逐条删除：列表与设备 Sheet 都支持（确认后清本地/服务端草稿，已存 KB 的文档不动），传输/上传中禁用，调 `pnoteSession.deleteFiles`。
 
+**分享链接（2026-12-09）**：给外部 agent 或同事一个公网只读链接。
+
+- **必须是快照，不能引用录音**：`recordings` 是 24h 草稿（`RecordingDraftTTL`），`startRecordingCleanup` 每 30 分钟删掉到期行并删音频，存 KB 也不延长。正文由 App 用 `renderRecordingShareText`（含逐字稿）渲染后 POST 到 `/api/v1/recording-shares`，服务端只存不重渲染——这样录音被删、只存在手机里、上传失败都能分享，也不会长出第二套 Markdown 格式。
+- 公开路由 `GET /s/:token`（人看）与 `GET /s/:token.md`（agent 抓）注册在全局 `middleware.Auth` **之前**；`.md` 后缀在 handler 里剥，不要把路由写成 `/s/:token.md`（gin 的通配段不能带静态后缀）。管理路由 `/api/v1/recording-shares` **故意不进 `apiKeyGroup`**：API key 不能给用户录音生成公开外链。
+- 有效期只有 1/3/7 天（默认 7），token 24 字节 base64url、**明文存库**（与正文同库，hash 不增加保护，还会让跨设备再复制一次失效）；撤销 = 置 `revoked_at`；管理侧删别人的链接返回 404 而不是 403。
+- 公开侧口径：未知/撤销/过期统一一段固定 404 文本，`X-Robots-Tag: noindex`、`Cache-Control: no-store`、页面 CSP `default-src 'none'`；限流 60 次/分钟/（token,IP），Lite 无 Redis 走 `ratelimit` 的本地回退；访问计数同一链接每分钟最多写一次（SQLite 单写者）。
+- App：详情页「更多」里生成/复制/撤销，链接不落本地（服务端幂等，是唯一事实源），文案必须写清「拿到链接的人都能看、到期自动失效」。
+
 **录音控制与权限**：`startRecord`/`pauseRecord`/`continueRecord`/`stopRecord`，`cmd:3 record_state` 0/1/2 = 停止/录音/暂停；`cmd:8` 物理键由 native 即时 ack，但后台不保证响应，只支持前台，正式 UI 只保留物理键和录音 Tab。扫描/连接要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位），连上后调 `syncTime` + `sendAppShowState(1)`。自动化/诊断可直接调 native `startRecord`/`stopRecord`。
 - 只做文件同步，不做 BLE 实时音频流。SDK 给的是 40 字节裸 Opus 帧，native 在传输完成后封成 Ogg Opus，JS 只上传最终 `.ogg`，不在 App 里转写。
 
