@@ -48,6 +48,7 @@ type RouterParams struct {
 	KnowledgeHandler             *handler.KnowledgeHandler
 	RecordingHandler             *handler.RecordingHandler
 	CardHandler                  *handler.CardHandler
+	RecordingShareHandler        *handler.RecordingShareHandler
 	TenantHandler                *handler.TenantHandler
 	TenantService                interfaces.TenantService
 	TenantAPIKeyService          interfaces.TenantAPIKeyService
@@ -193,6 +194,14 @@ func NewRouter(params RouterParams) *gin.Engine {
 		params.ResourceCatalog,
 	)
 
+	// Recording share links (/s/:token and /s/:token.md). The token in the path is
+	// the credential: a person forwarding the link or an external agent fetching it
+	// has no session, so these must precede the global Auth middleware or they
+	// would answer 401 and the feature would be dead on arrival.
+	if params.RecordingShareHandler != nil {
+		r.GET("/s/:token", params.RecordingShareHandler.ServePublic)
+	}
+
 	// Workspace MCP server surface (/mcp/:endpoint_id): bearer-token auth per
 	// endpoint, so it must precede the global Auth middleware.
 	RegisterMCPServerRoutes(r, params.MCPServer, params.MCPEndpointService, params.TenantService)
@@ -303,6 +312,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterKnowledgeRoutes(v1, params.KnowledgeHandler, rbacGuards)
 		RegisterRecordingRoutes(v1, params.RecordingHandler, rbacGuards)
 		RegisterCardRoutes(v1, params.CardHandler, rbacGuards)
+		RegisterRecordingShareRoutes(v1, params.RecordingShareHandler, rbacGuards)
 		RegisterGraphSearchRoutes(v1, params.GraphSearchHandler, rbacGuards)
 		RegisterFAQRoutes(v1, params.FAQHandler, rbacGuards)
 		RegisterChunkRoutes(v1, params.ChunkHandler, rbacGuards)
