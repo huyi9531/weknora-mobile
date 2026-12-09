@@ -38,7 +38,7 @@ func cardCaller(c *gin.Context) (uint64, string, error) {
 // @Produce      json
 // @Param        mac  query     string  true  "录音卡 MAC"
 // @Success      200  {object}  map[string]interface{}  "归属状态"
-// @Failure      400  {object}  errors.AppError         "缺少 MAC"
+// @Failure      400  {object}  map[string]interface{}         "缺少 MAC"
 // @Security     Bearer
 // @Router       /cards/lookup [get]
 func (h *CardHandler) Lookup(c *gin.Context) {
@@ -68,7 +68,7 @@ func (h *CardHandler) Lookup(c *gin.Context) {
 // @Produce      json
 // @Param        body  body      handler.cardBindRequest  true  "卡片标识"
 // @Success      200   {object}  map[string]interface{}   "绑定结果"
-// @Failure      409   {object}  errors.AppError          "已绑定其他账号"
+// @Failure      409   {object}  map[string]interface{}          "已绑定其他账号"
 // @Security     Bearer
 // @Router       /cards/bind [post]
 func (h *CardHandler) Bind(c *gin.Context) {
@@ -105,8 +105,8 @@ func (h *CardHandler) Bind(c *gin.Context) {
 // @Param        sn   query     string  false  "录音卡序列号"
 // @Param        mac  query     string  false  "录音卡 MAC"
 // @Success      200  {object}  map[string]interface{}  "解绑结果"
-// @Failure      403  {object}  errors.AppError         "不是卡片所有者"
-// @Failure      404  {object}  errors.AppError         "卡片未绑定"
+// @Failure      403  {object}  map[string]interface{}         "不是卡片所有者"
+// @Failure      404  {object}  map[string]interface{}         "卡片未绑定"
 // @Security     Bearer
 // @Router       /cards/bind [delete]
 func (h *CardHandler) Unbind(c *gin.Context) {

@@ -3232,6 +3232,173 @@
                 "x-agent-hint": "Lists an automation's runs, newest first, with status, error and the start of the answer."
             }
         },
+        "/cards": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "返回当前账号绑定的全部录音卡，用于换手机后自动认回。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Recording"
+                ],
+                "summary": "列出已绑定的录音卡",
+                "responses": {
+                    "200": {
+                        "description": "已绑定的卡片",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/cards/bind": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "把录音卡绑定到当前账号；幂等，卡已被他人绑定时返回 409。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Recording"
+                ],
+                "summary": "绑定录音卡",
+                "parameters": [
+                    {
+                        "description": "卡片标识",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.cardBindRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "绑定结果",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "已绑定其他账号",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "仅卡片所有者可解绑；sn 与 mac 至少提供一个。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Recording"
+                ],
+                "summary": "解绑录音卡",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "录音卡序列号",
+                        "name": "sn",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "录音卡 MAC",
+                        "name": "mac",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "解绑结果",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "不是卡片所有者",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "卡片未绑定",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/cards/lookup": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "按 MAC 查询录音卡归属，只返回 mine/other/unbound 三态，不返回卡片属于谁。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Recording"
+                ],
+                "summary": "查询录音卡归属",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "录音卡 MAC",
+                        "name": "mac",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "归属状态",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "缺少 MAC",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/chunker/preview": {
             "post": {
                 "security": [
@@ -17447,6 +17614,146 @@
                 }
             }
         },
+        "/recording-shares": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "返回当前用户为这条录音创建的有效链接（0 或 1 条），已撤销或已过期的链接不返回。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Recording"
+                ],
+                "summary": "查询录音的分享链接",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "录音 ID",
+                        "name": "recording_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "链接列表",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                },
+                "x-agent": {
+                    "id": "recording.share_link.list",
+                    "risk": "read",
+                    "role": "viewer"
+                },
+                "x-agent-hint": "At most one live link per recording; expired and revoked links are history and are not returned."
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "把一条录音的纪要快照成一个公网只读链接。同一条录音重复调用返回同一条链接。链接默认 7 天有效，可选 1/3/7 天，创建者随时可撤销。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Recording"
+                ],
+                "summary": "创建录音分享链接",
+                "parameters": [
+                    {
+                        "description": "快照内容",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.recordingShareRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "分享链接",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "内容为空或有效期不合法",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                },
+                "x-agent": {
+                    "id": "recording.share_link.create",
+                    "risk": "write",
+                    "role": "contributor"
+                },
+                "x-agent-hint": "Anyone holding the URL can read the snapshot without logging in, until it expires or is revoked. Include the transcript in `markdown` when the reader needs verbatim detail."
+            }
+        },
+        "/recording-shares/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "立即让链接失效。只有创建者本人可以撤销，别人的链接按不存在处理。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Recording"
+                ],
+                "summary": "撤销录音分享链接",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "分享链接 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "已撤销",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "链接不存在或不属于当前用户",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                },
+                "x-agent": {
+                    "id": "recording.share_link.revoke",
+                    "risk": "write",
+                    "role": "contributor"
+                },
+                "x-agent-hint": "Revocation is immediate and irreversible; the URL returns 404 from the next request on."
+            }
+        },
         "/sandbox-configs": {
             "get": {
                 "security": [
@@ -26372,7 +26679,8 @@
                 2103,
                 2200,
                 2201,
-                2300
+                2300,
+                2400
             ],
             "x-enum-varnames": [
                 "ErrBadRequest",
@@ -26398,7 +26706,8 @@
                 "ErrAgentInvalidTemperature",
                 "ErrVectorStoreBindingInvalid",
                 "ErrVectorStoreUnavailable",
-                "ErrModelInUse"
+                "ErrModelInUse",
+                "ErrImportPrerequisiteMissing"
             ]
         },
         "github_com_Tencent_WeKnora_internal_handler_dto.CredentialFieldMetadata": {
@@ -31000,7 +31309,7 @@
             "type": "object",
             "properties": {
                 "attrs": {
-                    "description": "Attrs is the observed attribute map (e.g. contain.text, contain.data_visual)\nproduced by the attribute pipeline. Absent keys mean \"not observed\".",
+                    "description": "Attrs 包含模型观察属性和解析器的 source.* 来源位置；缺少来源键表示未知。",
                     "type": "object",
                     "additionalProperties": {}
                 },
@@ -40459,7 +40768,18 @@
             ],
             "properties": {
                 "asr_config": {
-                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ASRConfig"
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "type": "boolean"
+                        },
+                        "language": {
+                            "type": "string"
+                        },
+                        "model_id": {
+                            "type": "string"
+                        }
+                    }
                 },
                 "documentSplitting": {
                     "description": "文档分块配置",
@@ -40585,7 +40905,33 @@
                     "type": "string"
                 },
                 "vlm_config": {
-                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.VLMConfig"
+                    "type": "object",
+                    "properties": {
+                        "api_key": {
+                            "type": "string"
+                        },
+                        "base_url": {
+                            "type": "string"
+                        },
+                        "custom_instructions": {
+                            "type": "string"
+                        },
+                        "description_language": {
+                            "type": "string"
+                        },
+                        "enabled": {
+                            "type": "boolean"
+                        },
+                        "interface_type": {
+                            "type": "string"
+                        },
+                        "model_id": {
+                            "type": "string"
+                        },
+                        "model_name": {
+                            "type": "string"
+                        }
+                    }
                 }
             }
         },
@@ -43625,6 +43971,20 @@
                 }
             }
         },
+        "internal_handler.cardBindRequest": {
+            "type": "object",
+            "properties": {
+                "mac": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sn": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_handler.catalogInstallData": {
             "type": "object",
             "properties": {
@@ -43921,6 +44281,23 @@
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_handler.recordingShareRequest": {
+            "type": "object",
+            "properties": {
+                "markdown": {
+                    "type": "string"
+                },
+                "recording_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "ttl_days": {
+                    "type": "integer"
                 }
             }
         },
