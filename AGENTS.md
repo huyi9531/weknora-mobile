@@ -37,7 +37,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | 命令                                                                                          | 用途                                                         |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
-| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 52 条单测                       |
+| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 58 条单测                       |
 | `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定 81 条单测                         |
 | `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 31 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
@@ -119,7 +119,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 9 个 suite / 52 条测试 + 录音卡 mock/事件/会话/缓存/绑定 4 个 suite / 81 条测试 + 录音记录 4 个 suite / 31 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 10 个 suite / 58 条测试 + 录音卡 mock/事件/会话/缓存/绑定 4 个 suite / 92 条测试 + 录音记录 4 个 suite / 35 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
