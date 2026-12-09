@@ -72,6 +72,7 @@ var versionedSQLiteColumns = map[string][]string{
 		"owner_auth_source",        // 000046
 	},
 	"session_sandbox_assignments": {"released_at", "cleanup_due_at"},    // 000047
+	"recording_shares":            {"token", "body_md", "revoked_at", "access_count"}, // 000057
 	"tenant_invitations":          {"token", "accepted_count"},          // 000054
 	"embed_channels":              {"allow_memory"},                     // 000060
 	"im_channels":                 {"locale"},                           // 000030
@@ -89,7 +90,7 @@ var versionedSQLiteColumns = map[string][]string{
 	}, // 000028
 }
 
-const expectedSQLiteMigrationVersion = 52
+const expectedSQLiteMigrationVersion = 57
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
