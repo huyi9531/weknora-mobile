@@ -52,6 +52,20 @@ const MONTH_DAY = (value: string): string => {
   ).padStart(2, '0')}`;
 };
 
+// Hermes' Intl is partial: toLocaleDateString('zh-CN') falls back to M/D/YYYY
+// on some devices, so the expiry date is formatted by hand.
+const shortDate = (value: string): string => {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  const pad = (part: number): string => String(part).padStart(2, '0');
+
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
 const durationLong = (seconds: number): string => {
   const total = Math.max(0, Math.floor(seconds));
   const minutes = Math.floor(total / 60);
@@ -401,9 +415,22 @@ export default function RecordingDetailScreen(): ReactElement {
                 className='flex-[1.4]'
                 onPress={() => void share(false)} />
               <AppButton
+                testID='recording-more'
                 text='更多'
                 variant='outline'
-                onPress={() => moreSheetRef.current?.present()} />
+                onPress={() => {
+                  moreSheetRef.current?.present();
+
+                  // The read counter lives on the server and only moves when
+                  // someone opens the link; refresh it so the sheet does not
+                  // show the value captured when the link was created.
+                  if (recording) {
+                    getRecordingShare(recording.id)
+                      .then(setShareLink)
+                      .catch(() => undefined);
+                  }
+                }}
+              />
             </View>
           ) : null}
 
@@ -499,6 +526,7 @@ export default function RecordingDetailScreen(): ReactElement {
                   {shareLink ? (
                     <React.Fragment>
                       <AppPressable
+                        testID='recording-share-copy'
                         className='rounded-xl bg-wash px-12 py-12 active:opacity-60'
                         disabled={isLinking}
                         onPress={() => {
@@ -508,6 +536,7 @@ export default function RecordingDetailScreen(): ReactElement {
                         <AppText className='text-[14px] text-ink'>复制分享链接</AppText>
                       </AppPressable>
                       <AppPressable
+                        testID='recording-share-revoke'
                         className='rounded-xl bg-wash px-12 py-12 active:opacity-60'
                         disabled={isLinking}
                         onPress={() => {
@@ -517,12 +546,12 @@ export default function RecordingDetailScreen(): ReactElement {
                         <AppText className='text-[14px] text-status-danger'>撤销分享链接</AppText>
                       </AppPressable>
                       <AppText className='px-12 text-[11px] text-ink-muted'>
-                        {new Date(shareLink.expires_at).toLocaleDateString('zh-CN')} 到期 · 已被读取{' '}
-                        {shareLink.access_count} 次
+                        {shortDate(shareLink.expires_at)} 到期 · 已被读取 {shareLink.access_count} 次
                       </AppText>
                     </React.Fragment>
                   ) : (
                     <AppPressable
+                      testID='recording-share-create'
                       className='rounded-xl bg-wash px-12 py-12 active:opacity-60'
                       disabled={isLinking}
                       onPress={() => {

@@ -264,7 +264,7 @@ go build ./cmd/server
 - 公开路由 `GET /s/:token`（人看）与 `GET /s/:token.md`（agent 抓）注册在全局 `middleware.Auth` **之前**；`.md` 后缀在 handler 里剥，不要把路由写成 `/s/:token.md`（gin 的通配段不能带静态后缀）。管理路由 `/api/v1/recording-shares` **故意不进 `apiKeyGroup`**：API key 不能给用户录音生成公开外链。
 - 有效期只有 1/3/7 天（默认 7），token 24 字节 base64url、**明文存库**（与正文同库，hash 不增加保护，还会让跨设备再复制一次失效）；撤销 = 置 `revoked_at`；管理侧删别人的链接返回 404 而不是 403。
 - 公开侧口径：未知/撤销/过期统一一段固定 404 文本，`X-Robots-Tag: noindex`、`Cache-Control: no-store`、页面 CSP `default-src 'none'`；限流 60 次/分钟/（token,IP），Lite 无 Redis 走 `ratelimit` 的本地回退；访问计数同一链接每分钟最多写一次（SQLite 单写者）。
-- App：详情页「更多」里生成/复制/撤销，链接不落本地（服务端幂等，是唯一事实源），文案必须写清「拿到链接的人都能看、到期自动失效」。
+- App：详情页「更多」里生成/复制/撤销，链接不落本地（服务端幂等，是唯一事实源），文案必须写清「拿到链接的人都能看、到期自动失效」。到期日用 `shortDate` 手写格式化——Hermes 的 Intl 是残缺的，`toLocaleDateString('zh-CN')` 在设备上会渲染成 `12/16/2026`；打开「更多」时要重新拉一次链接，否则「已被读取 N 次」永远是创建时的 0。
 - **不要给这三个接口加 `@x-agent`**：录音不在 `allowedRouteAreas` 里，加了会让 `operations.Builtin()` 在启动时 panic（2026-12-09 首次上线就是这么炸的，旧二进制已回滚，修好后重新上线）。公开链接本质上是把内容交出去，应由用户自己点，而不是由 agent 代劳；真要开放，先在那个白名单里显式加 `recording-shares`。
 
 **录音控制与权限**：`startRecord`/`pauseRecord`/`continueRecord`/`stopRecord`，`cmd:3 record_state` 0/1/2 = 停止/录音/暂停；`cmd:8` 物理键由 native 即时 ack，但后台不保证响应，只支持前台，正式 UI 只保留物理键和录音 Tab。扫描/连接要 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`（Android 11 及以下用定位），连上后调 `syncTime` + `sendAppShowState(1)`。自动化/诊断可直接调 native `startRecord`/`stopRecord`。
