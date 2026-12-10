@@ -240,6 +240,7 @@ go build ./cmd/server
 - 服务端登记：`card_bindings` 表 + `/api/v1/cards`（`GET /lookup?mac=` 只返回 mine/other/unbound、不泄露属主；`POST /bind` 幂等、他人已绑 409；`DELETE /bind?sn=|mac=`；`GET /cards`）。这些路由**只走 JWT、不进 apiKeyGroup**，不能让 API key 抢卡。
 - 扫描到设备后 debounce 300ms 调 `lookupCard` → `devices[].cardState`；`connect()` 遇 `other` 不发 BLE 连接，离线 lookup 失败时也拒绝。**本机第一次见这张卡**时 `phase` 先停 `binding`，`bindCard` 成功才 `connected`（登记完成前开不了录音）；`unknown`（离线且本地已匹配）仍放行。
 - **本地绑定只是离线缓存，不是服务端登记的证明**：每次连接后（3 秒绑定校验窗口内，拿到 SN 就带 SN、拿不到就按 MAC）都做一次幂等 `bindCard`。409 → 立刻断开 + 清本地绑定 + 明确文案；网络错误 → 保留离线兜底、不阻塞录音，下次连接自动补登记。`matched` 只决定"离线是否放行连接"，**不再决定是否登记**——旧实现用 `pendingRegistration = !matched || cardState === 'unbound'` 跳过登记，导致本地能用但服务端查不到这张卡。
+- **换绑只能由原账号操作**：`DELETE /api/v1/cards/bind` 只允许卡主本人（`Unbind` 按 userID 校验），跨账号换卡在服务端没有管理接口。调试/交接需要把卡给别的账号时：先备份 `weknora.db`，删掉 `card_bindings` 里那行，让新账号在 App 里首次连接自动 `bindCard`；收回时按记录的 `id/sn/mac/device_name/owner_*` 与原始时间戳原样 insert 回去——不要伪造 owner 行，否则 `VerifyOwnership` 会挡住上传。
 - 换账号即解绑：`acquire()` 比对本地绑定的 `ownerUserId` 与当前登录用户，不一致直接清掉并提示。`logout()` 本身不清 `pnoteLastDevice`，这层比对是唯一防线，不要删。
 - 身份键规范化（`normalizeMAC`：去 `:`/`-`/`.`/空格 后大写）：同一张卡的 `D1:A1:D6:00:00:01` 与 `d1a1d6000001` 曾写成两行、各属一个账号，于是两个人都能通过上传校验。`Bind` 同时按 SN 与 MAC 查并交叉校验：任一命中他人 → 409；同账号拆成两行时合并到 `bound_at` 最早的一行，跨账号拆行则拒绝（交人工）。存量数据由迁移 `000140`/`000056` 去重并规范化，down 不可逆。
 - 上传 `source=card` 必须带 `card_sn`（无则用 `device_id` MAC），服务端 `VerifyOwnership` 校验；`source=upload` 的手工上传不校验。
@@ -262,6 +263,7 @@ go build ./cmd/server
 - native `RecordingSyncService.start()` 自己 catch 并返回 `Boolean`（iOS 桥返回 `true`），`PNoteModule` 透传；JS 一律走 `startRecordingSyncSafely()`（`libs/mobile/shared/features/pnote/src/sync-handoff.ts`），失败返回 `false`、**绝不抛**。不要改回 void 或加回未包裹的裸调用。
 - 带真实 `recordingId` 的失败任务会被记住，`(tabs)/_layout.tsx` 的 `AppState active` 里调 `retryPendingRecordingSync()` 补启动；空白窗口调用（`startRecordingSync('','','')`）失败不记——它只是替传输窗口占住进程，回前台补启动会留下一条永远收不掉的 ongoing 通知。记忆只在 JS 内存里，进程被杀就丢（上传/轮询本来就有 `resume()` 与 `autoRetryUploadFailures()` 兜底）。
 - 前台服务只是「进程锚点 + 整理好通知」，被拒绝不影响上传与轮询（JS 自己跑），所以不要为它加权限、exemption 或 WorkManager，也不要让它挡住同步流程。
+- 2026-12-10 真机验证过：录音中熄屏 → 卡上物理键停录 → logcat 两次 `foreground service start refused: ForegroundServiceStartNotAllowedException`、进程存活无 FATAL、回前台无错误屏；传输/上传/纪要照常完成（服务端 `status=ready`），4108「录音已整理好」正常发出。
 
 **分享链接（2026-12-09）**：给外部 agent 或同事一个公网只读链接。
 
