@@ -2,6 +2,7 @@ import { requireNativeModule } from 'expo-modules-core';
 import { Platform } from 'react-native';
 
 import { parsePNoteEvent, type PNoteEvent } from './pure';
+import { createRecordingSyncHandoff } from './sync-handoff';
 
 export type PNoteTransferProgress = {
   name: string;
@@ -59,7 +60,12 @@ type PNoteNativeModule = {
   getRecordingTime: () => void;
   syncTime: () => void;
   sendAppShowState: (state: number) => void;
-  startRecordingSync: (recordingId: string, baseUrl: string, token: string) => void;
+  /**
+   * Returns false when Android refuses the foreground service start (the app
+   * was in the background): the JS side still drives the row, only the
+   * "ready" notification is lost.
+   */
+  startRecordingSync: (recordingId: string, baseUrl: string, token: string) => boolean;
   stopRecordingSync: () => void;
   addListener: (event: string, listener: (payload: unknown) => void) => NativeSubscription;
 };
@@ -223,8 +229,8 @@ const nativePNote = {
   getLastTransfer: (): { path: string | null; format: string } => native().getLastTransfer(),
   syncTime: (): void => native().syncTime(),
   sendAppShowState: (state: number): void => native().sendAppShowState(state),
-  startRecordingSync: (recordingId: string, baseUrl: string, token: string): void =>
-    native().startRecordingSync(recordingId, baseUrl, token),
+  startRecordingSync: (recordingId: string, baseUrl: string, token: string): boolean =>
+    native().startRecordingSync(recordingId, baseUrl, token) === true,
   stopRecordingSync: (): void => native().stopRecordingSync(),
 };
 
@@ -235,3 +241,14 @@ const mockModule: typeof import('./mock') | null =
 
 export const pnote = mockModule ? mockModule.mockPNote : nativePNote;
 export const subscribePNote = mockModule ? mockModule.subscribeMockPNote : subscribeNativePNote;
+
+// Android 12+ rejects a foreground-service start from the background with a
+// throw across the bridge. Every call site is inside a React effect or a stop
+// handler, so the throw used to unmount the tree; the handoff turns it into a
+// false and remembers the job for the next foreground.
+const recordingSyncHandoff = createRecordingSyncHandoff((job) =>
+  pnote.startRecordingSync(job.recordingId, job.baseUrl, job.token),
+);
+
+export const startRecordingSyncSafely = recordingSyncHandoff.start;
+export const retryPendingRecordingSync = recordingSyncHandoff.retryPending;

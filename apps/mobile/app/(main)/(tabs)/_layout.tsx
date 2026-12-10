@@ -1,4 +1,4 @@
-import { pnoteSession } from '@open-webui-react-native/mobile/shared/features/pnote';
+import { pnoteSession, retryPendingRecordingSync } from '@open-webui-react-native/mobile/shared/features/pnote';
 import { recordingEngine } from '@open-webui-react-native/mobile/shared/features/recordings';
 import { colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import { Icon, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
@@ -46,6 +46,11 @@ export default function TabsLayout(): ReactElement {
       pnoteSession.setForeground(active);
 
       if (active) {
+        // Android 12+ refuses to start the recording sync service while the app
+        // has no visible activity, so a stop that happened behind a locked
+        // screen leaves a job waiting. This is the first moment it can start.
+        retryPendingRecordingSync();
+
         // A background pass can leave rows half-processed: the JS timers that
         // drive upload/poll freeze while the screen is off, and Doze can fail an
         // upload outright. Re-drive both without a tap.

@@ -191,6 +191,8 @@ class PNoteModule : Module(), DeviceDataListener {
     }
 
     Function("startRecordingSync") { recordingId: String, baseUrl: String, token: String ->
+      // false = the platform refused (Android 12+ background start). JS keeps
+      // polling and replays the job on the next foreground; never throw here.
       RecordingSyncService.start(context, recordingId, baseUrl, token)
     }
 

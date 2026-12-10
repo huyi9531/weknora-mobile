@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -147,6 +148,7 @@ class RecordingSyncService : Service() {
   }
 
   companion object {
+    private const val TAG = "RecordingSyncService"
     private const val SYNC_CHANNEL_ID = "recording_sync"
     private const val SUMMARY_CHANNEL_ID = "recording_summary"
     private const val SYNC_NOTIFICATION_ID = 4107
@@ -167,13 +169,29 @@ class RecordingSyncService : Service() {
     @Volatile
     private var instance: RecordingSyncService? = null
 
-    fun start(context: Context, recordingId: String? = null, baseUrl: String? = null, token: String? = null) {
+    /**
+     * Starts the sync window and reports whether the platform accepted it.
+     *
+     * Android 12+ refuses `startForegroundService()` while the process has no
+     * visible activity (`ForegroundServiceStartNotAllowedException:
+     * mAllowStartForeground false`), and the throw crosses the JS bridge: every
+     * caller sits inside a React effect or a stop handler, so it used to unmount
+     * the tree and park the app on the "Something went wrong" screen. The service
+     * is only a process anchor plus the "ready" notification — the JS side keeps
+     * polling on its own — so a refusal is reported as false and nothing more.
+     */
+    fun start(
+      context: Context,
+      recordingId: String? = null,
+      baseUrl: String? = null,
+      token: String? = null,
+    ): Boolean {
       val running = instance
 
       if (running != null) {
         running.startWorker(recordingId, baseUrl, token)
 
-        return
+        return true
       }
 
       val intent = Intent(context, RecordingSyncService::class.java).apply {
@@ -181,10 +199,19 @@ class RecordingSyncService : Service() {
         putExtra(EXTRA_BASE_URL, baseUrl)
         putExtra(EXTRA_TOKEN, token)
       }
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        context.startForegroundService(intent)
-      } else {
-        context.startService(intent)
+
+      return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          context.startForegroundService(intent)
+        } else {
+          context.startService(intent)
+        }
+        true
+      } catch (error: Exception) {
+        // Covers the Android 12+ background refusal, a missing foreground service
+        // type on Android 14+ and a stripped permission. Never log the token.
+        Log.w(TAG, "foreground service start refused: ${error.javaClass.simpleName}")
+        false
       }
     }
 

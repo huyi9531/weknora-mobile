@@ -5,4 +5,5 @@ export * from './import-sheet';
 export * from './native';
 export * from './pure';
 export * from './session';
+export * from './sync-handoff';
 export * from './wait-for-file';

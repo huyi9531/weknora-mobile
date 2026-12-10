@@ -204,13 +204,17 @@ public final class PNoteModule: Module {
       self.node.sendAppShowState(Int32(state))
     }
 
-    Function("startRecordingSync") { (recordingId: String, baseUrl: String, token: String) -> Void in
+    Function("startRecordingSync") { (recordingId: String, baseUrl: String, token: String) -> Bool in
       // Android keeps the upload alive with a foreground service. iOS has no
       // equivalent, and the plan is to verify foreground transfers first, so
       // this stays a no-op instead of silently pretending a background job
       // exists. See docs/ios-development-plan.md risk 3. The unused arguments
       // keep the JS signature identical across platforms.
       _ = (recordingId, baseUrl, token)
+
+      // `true` = the hand-off was accepted: nothing to replay on the next
+      // foreground, which is exactly how a refused Android start differs.
+      return true
     }
 
     Function("stopRecordingSync") { () -> Void in

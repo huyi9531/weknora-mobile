@@ -38,7 +38,7 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
 | `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 58 条单测                       |
-| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定 81 条单测                         |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定/同步交接 99 条单测                |
 | `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 31 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
@@ -119,7 +119,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 10 个 suite / 58 条测试 + 录音卡 mock/事件/会话/缓存/绑定 4 个 suite / 92 条测试 + 录音记录 4 个 suite / 35 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 10 个 suite / 58 条测试 + 录音卡 mock/事件/会话/缓存/绑定/同步交接 5 个 suite / 99 条测试 + 录音记录 4 个 suite / 35 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -257,6 +257,11 @@ go build ./cmd/server
 - `waitForCardFile` 超时后要问 `session.wasBackgroundedSince(startedAt)`：期间进过后台说明定时器被冻结过，是"中断"不是"卡没回应"——不弹错误、保留同步意图，由「卡重新连上 + 卡上确有待同步文件」的恢复 effect 续跑（最多 2 次）。`AppState active` 时同时跑 `recordingEngine.resume()` 与 `autoRetryUploadFailures()`（后者兜 Doze 造成的上传失败，每行每次启动只自动重试一次）。
 - 录音 Tab 不要求先选 KB：录完自动进本地「最近录音」并上传整理，只有详情页「存知识库」才选 KB（记住上次选择）。主页只有最近录音 + 底部录音条；设备参数/待同步文件/灵敏度收进右上角 Sheet，缓存与 SN 不上主页；详情页只有「分享纪要 + 更多」，逐字稿折叠。
 - 逐条删除：列表与设备 Sheet 都支持（确认后清本地/服务端草稿，已存 KB 的文档不动），传输/上传中禁用，调 `pnoteSession.deleteFiles`。
+
+**前台服务被拒绝（2026-12-10 修）**：Android 12+ 在进程没有可见 Activity 时拒绝 `startForegroundService()`，抛 `ForegroundServiceStartNotAllowedException: mAllowStartForeground false`，而且这个异常会跨 JS 桥抛到 JS 侧。`startRecordingSync` 的三个调用点全在 `useEffect` 或停录处理里，以前只有 `ingestCardFile` 那处包了 try/catch，另两处（`stopAndIngest` / `ingestStoppedRecording`）一抛就 unmount React 树，落到 expo-router 的「Something went wrong」整屏——**release 包同样会炸，不是 dev 浮层**，典型触发是熄屏时物理键停录。现在的口径：
+- native `RecordingSyncService.start()` 自己 catch 并返回 `Boolean`（iOS 桥返回 `true`），`PNoteModule` 透传；JS 一律走 `startRecordingSyncSafely()`（`libs/mobile/shared/features/pnote/src/sync-handoff.ts`），失败返回 `false`、**绝不抛**。不要改回 void 或加回未包裹的裸调用。
+- 带真实 `recordingId` 的失败任务会被记住，`(tabs)/_layout.tsx` 的 `AppState active` 里调 `retryPendingRecordingSync()` 补启动；空白窗口调用（`startRecordingSync('','','')`）失败不记——它只是替传输窗口占住进程，回前台补启动会留下一条永远收不掉的 ongoing 通知。记忆只在 JS 内存里，进程被杀就丢（上传/轮询本来就有 `resume()` 与 `autoRetryUploadFailures()` 兜底）。
+- 前台服务只是「进程锚点 + 整理好通知」，被拒绝不影响上传与轮询（JS 自己跑），所以不要为它加权限、exemption 或 WorkManager，也不要让它挡住同步流程。
 
 **分享链接（2026-12-09）**：给外部 agent 或同事一个公网只读链接。
 

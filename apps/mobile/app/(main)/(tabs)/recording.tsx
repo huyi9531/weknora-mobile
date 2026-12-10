@@ -4,6 +4,7 @@ import {
   pnote,
   pnoteAudioCache,
   pnoteSession,
+  startRecordingSyncSafely,
   usePNoteSession,
   waitForCardFile,
   type CardSyncStatus,
@@ -161,15 +162,9 @@ export default function RecordingScreen(): ReactElement {
 
       // From here the native worker owns the foreground service. A refused start
       // (Android 12+ blocks it from the background) must not take the upload down
-      // with it: JS polling still drives the row to its terminal state.
-      let handedOff = false;
-
-      try {
-        pnote.startRecordingSync(local.id, getBaseUrl(), getAccessToken() ?? '');
-        handedOff = true;
-      } catch {
-        handedOff = false;
-      }
+      // with it: JS polling still drives the row to its terminal state, and the
+      // refused job is replayed when the app comes back to the foreground.
+      const handedOff = startRecordingSyncSafely(local.id, getBaseUrl(), getAccessToken() ?? '');
 
       void recordingEngine.startProcessing(local.id).catch(() => {
         // The local card and error state already exist; the detail page offers
@@ -270,7 +265,9 @@ export default function RecordingScreen(): ReactElement {
   const stopAndIngest = async (): Promise<void> => {
     manualStopRef.current = true;
     setCardSync({ phase: 'waiting', progress: 0 });
-    pnote.startRecordingSync('', '', '');
+    // Holds the process open for the transfer window; a refusal is not fatal
+    // (no notification, everything else unchanged).
+    startRecordingSyncSafely('', '', '');
     pnoteSession.setBackgroundSync(true);
 
     // Ask the card which file it is writing before stopping (SDK
@@ -302,7 +299,7 @@ export default function RecordingScreen(): ReactElement {
 
     autoIngestPending.current = true;
     setCardSync({ phase: 'waiting', progress: 0 });
-    pnote.startRecordingSync('', '', '');
+    startRecordingSyncSafely('', '', '');
     pnoteSession.setBackgroundSync(true);
 
     if (!ingestIntent.current) {

@@ -258,9 +258,10 @@ export const mockPNote = {
     // The mock does not need a native timer.
   },
 
-  startRecordingSync: (): void => {
-    // The mock has no Android service; the UI state is enough for Maestro.
-  },
+  startRecordingSync: (): boolean =>
+    // The mock has no Android service; reporting success keeps the UI path
+    // identical to a foreground start.
+    true,
 
   stopRecordingSync: (): void => {
     // No-op for the mock.
