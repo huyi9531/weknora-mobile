@@ -37,9 +37,9 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | 命令                                                                                          | 用途                                                         |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
-| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 58 条单测                       |
-| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定/同步交接 99 条单测                |
-| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 31 条单测                             |
+| `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 62 条单测                       |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定/同步交接 100 条单测                |
+| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 39 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
@@ -81,9 +81,9 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的�
 - **新增引用来源**：改 `references.ts` 的 `referencesFromToolResult`/`referencesFromAgentSteps`；实时流与历史消息共用同一套逻辑。
 - **新增 SSE 事件**：改 `sse/parser.ts`（如需）与 `sse/reducer.ts`，补 `reducer.spec.ts`；不要在 UI 里解析帧。
 - **录音卡相关**：UI 日常用 `npm run android:mock`，不要连真机卡；涉及 BLE、真实传输、音频质量才上真机。
-- **录音 AI 纪要**：录音停止后自动写入本地 `recording:*` 并上传 `/api/v1/recordings`，不要回到“先选 KB 再导入”的旧流程；保存 KB 在详情页一键完成。分享默认只带纪要，逐字稿需显式选择。纪要调用（`service/recording.go`）走 `collectChatStream` 流式 + `ReasoningEffort: high` + `MaxTokens: 65536`，**思考只能走流式**：qwen3.8 的 compat 是 `thinking_always_send` + `thinking_disable_on_non_stream`，改回 `model.Chat()` 会静默关掉思考。`RECORDING_SUMMARY_REASONING_EFFORT` 可覆盖（空=high，off=关，xhigh=最强；qwen3.8 的 high 会被映射成厂商 medium），纪要任务超时 30 分钟。思考分块（`ResponseTypeThinking`）绝不能拼进正文——正文要当 JSON 解析。
+- **录音 AI 纪要**：录音停止后自动写入本地 `recording:*` 并上传 `/api/v1/recordings`，不要回到“先选 KB 再导入”的旧流程；保存 KB 在详情页一键完成。分享默认只带纪要，逐字稿需显式选择。纪要调用（`service/recording.go`）走 `collectChatStream` 流式 + `ReasoningEffort: high` + `MaxTokens: 65536`，**思考只能走流式**：qwen3.8 的 compat 是 `thinking_always_send` + `thinking_disable_on_non_stream`，改回 `model.Chat()` 会静默关掉思考。`RECORDING_SUMMARY_REASONING_EFFORT` 可覆盖（空=high，off=关，xhigh=最强；qwen3.8 的 high 会被映射成厂商 medium），纪要任务超时 60 分钟（长录音余量；ASR 任务 4 小时、DashScope 轮询 2 小时）。思考分块（`ResponseTypeThinking`）绝不能拼进正文——正文要当 JSON 解析。
 - **改品牌图标**：logo 只有五柱音波，没有外环。三个源在 `apps/mobile/assets/brand/`：`icon.svg`（白底 + 图形 72%）、`icon-foreground.svg`（自适应前景，图形 47%）、`icon-dark.svg`（深色底专用，透明 + 亮蓝 `#3391FE`，配 `#222526` 深底）；改完跑 `cd apps/mobile && npm run brand:assets` 重生成 `icon.png`、`adaptive-icon.png`、`splash*.png`、`ai-logo*.png`（脚本用系统 Chrome 无头渲染，无 npm 依赖，`CHROME_BIN` 可覆盖）。所有派生图保持等比，禁止把非方形主体直接 `resize` 成正方形；自适应前景墨迹不要超过画布 50%，因为系统只露出中间的 66%。换完 PNG 后，登录/注册/启动页的 `AppImage` 必须保留 `cachePolicy='none'`；否则 expo-image 会按稳定的资源 URI 命中旧磁盘缓存，真机仍显示旧 Logo（2026-11-24 已踩）。
-- **文件上传**：必须用 `expo-file-system` 的 `File`，`form.append('file', new File(uri), name)`；不要用 RN 的 `{uri,name,type}`（Expo 全局 fetch 会报 `Unsupported FormDataPart implementation`）。
+- **文件上传**：小文件必须用 `expo-file-system` 的 `File`，`form.append('file', new File(uri), name)`；不要用 RN 的 `{uri,name,type}`（Expo 全局 fetch 会报 `Unsupported FormDataPart implementation`）。录音上传走 `/api/v1/recordings` 的 `File.upload` 原生流式 multipart（`recordings.ts`），**不要**改回 FormData + expo/fetch：那条路径会把整文件读进 JS 堆多份，2h+ 录音会 OOM/黑屏。
 - **新建 KB 的模型**：App 不再让用户选模型，自动取平台内置 Embedding/ASR；`listModels(type)` 仍会在客户端再过滤，服务端 `?type=` 不可靠，别删这个过滤，也不要重新加模型选择 UI。
 - **快速问答**：已从移动端 UI 砍掉。Agent 列表过滤 `builtin-quick-answer` 和 `agent_mode === 'quick-answer'`；默认/回退 `builtin-smart-reasoning`。不要重新加回新建会话页。
 
@@ -119,7 +119,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 10 个 suite / 58 条测试 + 录音卡 mock/事件/会话/缓存/绑定/同步交接 5 个 suite / 99 条测试 + 录音记录 4 个 suite / 35 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 11 个 suite / 62 条测试 + 录音卡 mock/事件/会话/缓存/绑定/同步交接 5 个 suite / 100 条测试 + 录音记录 4 个 suite / 39 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -288,7 +288,7 @@ go build ./cmd/server
 - 单通道：`startTransfer` 第一件事是 `cancelTransfer("previous transfer replaced")`；同时发起两个入库会互相取消（界面就是 `transfer cancelled` + 两条「同步中」），入库入口只能有一个（`ingestStoppedRecording`）。
 - 等待期间不要 `refreshFiles()`：它会重建 BLE 会话（胶囊名字闪一次），后续传输必然 0 字节；只等事件。
 
-**上传与纪要**：上传走 `/api/v1/recordings`，`RecordingEngine` 自动轮询转写/总结（旧 KB `uploadDocumentFile` 只保留兼容）；录完默认保留卡上的文件，删除需手动。P0 上限 2 小时 / 128MB（`RecordingMaxDurationSeconds` / `RecordingMaxFileSizeBytes`），超限保留音频但不生成纪要；12 小时属于 P1 章节化，不要偷偷放宽。停止后 `RecordingSyncService` 前台服务保持传输与轮询（`/api/v1/recordings/:id`，ready/failed 发本地通知、正文不含纪要，token 只在内存 Intent），其他情况后台不保证传输。AI 整理后若标题仍是「录音 YYYY-MM-DD HH:mm」，用 `summary.title` 覆盖列表标题（用户手改过的不覆盖）。无语音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 视为空转写，不是失败。
+**上传与纪要**：上传走 `/api/v1/recordings`（客户端用 `expo-file-system` 的 `File.upload` 流式 multipart，别把整文件读进 JS），`RecordingEngine` 自动轮询转写/总结（旧 KB `uploadDocumentFile` 只保留兼容）；录完默认保留卡上的文件，删除需手动。上限 12 小时 / 128MB（`RecordingMaxDurationSeconds` / `RecordingMaxFileSizeBytes`，按 PRD 放宽；2026-12-16 前是 2 小时，真实 2h+ 会议会被 400 拒收），超限服务端 400，本地音频保留并可在详情页重试；12 小时章节化仍属 P1，不要进一步放宽。上传失败把 HTTP status 写进 `error.status`，`autoRetryUploadFailures` 只自动重试 408/429/5xx 与无 status 的网络错误，4xx 不重传；服务端草稿 404（`recording_missing`）时点重试会重新上传本地音频。`ingestCardFile` 无论自动停录还是设备面板手动同步都先起空白 `RecordingSyncService` 抢占传输窗口（失败置 `fileStatuses` error 并停服务，传输中前台用 `setKeepScreenOn` 保持屏幕常亮）；上传交给真实 id 后由 `RecordingSyncService` 前台服务保持传输与轮询（`/api/v1/recordings/:id`，ready/failed 发本地通知、正文不含纪要，token 只在内存 Intent），其他情况后台不保证传输。AI 整理后若标题仍是「录音 YYYY-MM-DD HH:mm」，用 `summary.title` 覆盖列表标题（用户手改过的不覆盖）。无语音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 视为空转写，不是失败。
 - 导入本地音频：录音 Tab「最近录音」右侧「导入音频」→ `expo-document-picker` → `recordingEngine.ingestUpload()`（`source='upload'`，不走卡片归属校验）→ 复用同一条上传链路；`PNoteImportContent` 的清理交给共享会话的 `acquire/release`。时长用 `readAudioDuration()`（`createAudioPlayer` 轮询 3 秒），**必须保留原扩展名**（`sourceFileName`）：engine 默认命名 `${id}.ogg`，导入 mp3 会被服务端按 ogg 解析而失败。
 - 厂商 SDK 资料：`docs/pnote-ios-sdk/`（`libPNote.a` + `PNode.h`）、`docs/pnote-android-sdk/`（AAR）、`docs/android|iOS SDK开发文档*.md`；运行时副本在 `apps/mobile/modules/pnote/{android,ios}/libs/`，两处都保留。
 - **iOS 桥**在 `apps/mobile/modules/pnote/ios/`：`PNote.podspec`（vendored 静态库，副本 `libs/libPNoteSDK.a`）、`PNoteModule.swift`（33 函数 + 4 事件，逐条端口自 Kotlin）、`PNoteShim.m`（`PNode` 单例出口）。Ogg 封装写成 C（`OggOpus.c`）而不是 Swift——它是唯一纯逻辑，C 才能在 Windows 上验：`bash apps/mobile/modules/pnote/tools/test-ogg-opus.sh`（CRC 对 `mock-note.ogg` 自校 + ffprobe 认容器）。两端必须产出同一种容器：40 字节裸 Opus 帧 → OpusHead/OpusTags + 每帧一页，granule 960，末页 EOS。
