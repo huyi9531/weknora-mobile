@@ -39,6 +39,7 @@ class PNoteModule : Module(), DeviceDataListener {
   private var traceSeq = 0
   private var traceStartedAt = 0L
   private var traceChunks = 0
+  private var traceBucket = -1
   private val traceTag = "PNoteTrace"
   private val idleHandler by lazy { Handler(Looper.getMainLooper()) }
   private val idleDisconnect = Runnable {
@@ -291,6 +292,19 @@ class PNoteModule : Module(), DeviceDataListener {
     val bytes = transferBytes
     val total = transferTotal
     val now = SystemClock.elapsedRealtime()
+
+    if (total > 0) {
+      val bucket = minOf(10, (bytes * 10 / total).toInt())
+
+      if (bucket > traceBucket) {
+        traceBucket = bucket
+        Log.d(
+          traceTag,
+          "progress #$traceSeq name=$name pct=${bucket * 10}% bytes=$bytes/$total elapsedMs=${now - traceStartedAt}",
+        )
+      }
+    }
+
     // At most one event per second or per 1% of the file. The old 100 ms
     // throttle fired thousands of bridge events and React re-renders for a
     // multi-minute BLE transfer.
@@ -323,9 +337,18 @@ class PNoteModule : Module(), DeviceDataListener {
     }
 
     val raw = File(rawPath)
+    val rawBytes = raw.length()
     val ogg = File(raw.parentFile, raw.nameWithoutExtension + ".ogg")
+    val convertStartedAt = SystemClock.elapsedRealtime()
     val converted = OpusOgg.convert(raw, ogg)
+    val convertMs = SystemClock.elapsedRealtime() - convertStartedAt
+
+    Log.d(
+      traceTag,
+      "convert #$traceSeq name=$name raw=$rawBytes ogg=${if (converted) ogg.length() else -1L} convertMs=$convertMs ok=$converted",
+    )
     if (!converted) {
+      Log.w(traceTag, "convert-failed #$traceSeq name=$name raw=$rawBytes")
       failTransfer(name, "无法封装录音文件", rawPath)
 
       return
@@ -409,8 +432,9 @@ class PNoteModule : Module(), DeviceDataListener {
           }
         }
       }
-    } catch (_: Exception) {
+    } catch (error: Exception) {
       // A malformed vendor event is still forwarded raw to JS.
+      Log.w(traceTag, "event-parse-failed: ${error.javaClass.simpleName}")
     }
 
     appContext.mainQueue.launch {

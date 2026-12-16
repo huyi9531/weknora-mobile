@@ -1,3 +1,4 @@
+export * from './log';
 export * from './audio-cache';
 export * from './audio-player';
 export * from './device-sheet';

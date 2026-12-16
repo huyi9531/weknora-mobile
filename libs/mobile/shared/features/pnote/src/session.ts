@@ -4,6 +4,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { appStorageService } from '@open-webui-react-native/shared/data-access/storage';
 import { bindCard, lookupCard, unbindCard, weknoraAuth$ } from '@open-webui-react-native/shared/data-access/weknora';
 
+import { pnoteLog, pnoteWarn } from './log';
 import {
   isPNoteAvailable,
   pnote,
@@ -264,6 +265,9 @@ export class PNoteSession {
 
   private pendingTransfer: PendingTransfer | null = null;
 
+  /** Last 10% bucket logged for the in-flight transfer. */
+  private progressLogBucket = -1;
+
   private pendingDelete: PendingDelete | null = null;
 
   private pendingGain: PNoteGain | null = null;
@@ -462,6 +466,8 @@ export class PNoteSession {
         const matched = bound !== null && deviceInfo.address !== '' && isBoundCard(bound, deviceInfo);
 
         if (bound && deviceInfo.address && !matched) {
+          pnoteWarn('card_connected_rejected', { reason: 'bound_card_mismatch' });
+
           // Defensive: a card we did not ask for answered. Never let it overwrite
           // the bound record, and never leave it usable.
           try {
@@ -487,6 +493,11 @@ export class PNoteSession {
         // already report this card as ours. 'unknown' (offline) stays usable
         // because a matched local binding is the offline fallback.
         this.pendingRegistration = !matched;
+        pnoteLog('card_connected', {
+          name: deviceInfo.name,
+          matched,
+          pendingRegistration: this.pendingRegistration,
+        });
 
         if (deviceInfo.address) {
           this.saveBoundDevice(
@@ -549,6 +560,11 @@ export class PNoteSession {
         const wasConnected = this.linkEstablished;
 
         this.linkEstablished = false;
+        pnoteWarn('card_disconnected', {
+          wasConnected,
+          idleDisconnect,
+          hadDevice: Boolean(this.state.device),
+        });
         this.setState({
           device: null,
           files: [],
@@ -582,6 +598,7 @@ export class PNoteSession {
 
       if (files.length > 0) {
         this.receivedFiles = true;
+        pnoteLog('files_list', { count: files.length, settled: finished });
         this.setState({
           files,
           phase: 'connected',
@@ -599,6 +616,7 @@ export class PNoteSession {
         // The card sends the real rows first and then an empty finish packet.
         // Never let that terminal packet erase the list, but do take it as the
         // "list is complete" signal.
+        pnoteLog('files_list_empty', { receivedFiles: this.receivedFiles });
         this.clearFilesSettle();
         this.setState(
           this.receivedFiles
@@ -782,6 +800,20 @@ export class PNoteSession {
       return;
     }
 
+    if (progress.total > 0) {
+      const bucket = Math.min(10, Math.floor((progress.bytes / progress.total) * 10));
+
+      if (bucket > this.progressLogBucket) {
+        this.progressLogBucket = bucket;
+        pnoteLog('transfer_progress', {
+          name: progress.name,
+          percent: Math.min(100, bucket * 10),
+          bytes: progress.bytes,
+          total: progress.total,
+        });
+      }
+    }
+
     this.armTransferWatchdog(pending);
     this.setState({
       transfer: {
@@ -802,6 +834,11 @@ export class PNoteSession {
 
     this.pendingTransfer = null;
     this.clearTransferWatchdog(pending);
+    pnoteLog('transfer_complete', {
+      name: result.name,
+      bytes: result.bytes,
+      format: result.format,
+    });
     this.setState({ transfer: null });
     this.scheduleIdleDisconnect();
     pending.resolve(result);
@@ -811,6 +848,8 @@ export class PNoteSession {
     const pending = this.pendingTransfer;
     const stateMatch = /record_file_state=(\d+)/.exec(error.message);
     const message = stateMatch ? transferErrorMessage(Number(stateMatch[1])) : error.message;
+
+    pnoteWarn('transfer_error', { name: error.name, raw: error.message, message });
 
     if (pending?.name === error.name) {
       this.pendingTransfer = null;
@@ -828,6 +867,12 @@ export class PNoteSession {
 
   private handleRecordState = (state: number, fileName?: string): void => {
     const wasActive = isRecordingActive(this.state.recordingState);
+
+    pnoteLog('recording_state', {
+      from: this.state.recordingState,
+      eventState: state,
+      fileName: fileName ?? null,
+    });
 
     if (state === 1) {
       this.clearIdleTimer();
@@ -1047,6 +1092,7 @@ export class PNoteSession {
       const binding = await bindCard({ sn, mac: device.address, name: device.name });
       const ownerUserId = weknoraAuth$.peek().user?.id;
 
+      pnoteLog('card_bind_ok', { blocking });
       this.pendingRegistration = false;
       this.saveBoundDevice({ name: device.name, address: device.address }, binding.sn || sn || null, ownerUserId);
 
@@ -1058,8 +1104,12 @@ export class PNoteSession {
       }
     } catch (error) {
       this.pendingRegistration = false;
+      const status = (error as { status?: number } | null)?.status ?? null;
+      const registryMissing = isCardRegistryMissing(error);
 
-      if (isCardRegistryMissing(error)) {
+      pnoteWarn('card_bind_failed', { blocking, status, registryMissing });
+
+      if (registryMissing) {
         // Old deployment: record the binding locally so the card stays usable and
         // say so, instead of failing a feature the server never had.
         this.cardRegistryMissing = true;
@@ -1241,6 +1291,7 @@ export class PNoteSession {
       return;
     }
 
+    pnoteWarn('transfer_cancelled', { name: pending.name, message });
     this.pendingTransfer = null;
     this.clearTransferWatchdog(pending);
     pending.reject(new Error(message));
@@ -1259,6 +1310,7 @@ export class PNoteSession {
       return;
     }
 
+    pnoteWarn('transfer_failed', { name: pending.name, message });
     this.pendingTransfer = null;
     this.clearTransferWatchdog(pending);
     pending.reject(new Error(message));
@@ -1431,9 +1483,16 @@ export class PNoteSession {
 
     const bound = this.state.boundDevice ?? readBoundDevice();
 
+    pnoteLog('card_connect_request', {
+      name: device.name,
+      cardState: device.cardState ?? null,
+      hasLocalBinding: Boolean(bound),
+    });
+
     // The server says this card belongs to another account: never open a BLE
     // connection to it, regardless of what the phone remembers locally.
     if (device.cardState === 'other') {
+      pnoteWarn('card_connect_rejected', { reason: 'other_account' });
       this.setState({
         phase: 'error',
         device: null,
@@ -1444,6 +1503,7 @@ export class PNoteSession {
     }
 
     if (bound && !isBoundCard(bound, device)) {
+      pnoteWarn('card_connect_rejected', { reason: 'not_bound_card' });
       this.setState({
         phase: 'error',
         device: null,
@@ -1458,6 +1518,7 @@ export class PNoteSession {
     // exception: there is nothing to ask, and blocking would make the card
     // unusable on that server instead of merely unverified.
     if (device.cardState === 'unknown' && !bound && !this.cardRegistryMissing) {
+      pnoteWarn('card_connect_rejected', { reason: 'unverified', lookupFailure: this.cardLookupFailure });
       this.setState({
         phase: 'error',
         device: null,
@@ -1515,6 +1576,7 @@ export class PNoteSession {
           // Best-effort cleanup after timeout.
         }
 
+        pnoteWarn('card_connect_timeout', { fallbackToScan, timeoutMs: fallbackToScan ? 5000 : 12000 });
         this.setState({
           device: null,
           phase: 'error',
@@ -1637,6 +1699,7 @@ export class PNoteSession {
 
   public startRecording = (): void => {
     if (!this.state.device || this.state.phase !== 'connected') {
+      pnoteWarn('record_start_blocked', { phase: this.state.phase, hasDevice: Boolean(this.state.device) });
       this.setState({ error: '请先连接录音卡，再开始录音。' });
 
       return;
@@ -1644,6 +1707,7 @@ export class PNoteSession {
 
     try {
       this.clearIdleTimer();
+      pnoteLog('record_start_requested');
       pnote.startRecord();
       this.setState({
         recordingState: 'recording',
@@ -1654,6 +1718,7 @@ export class PNoteSession {
       });
       this.startRecordTimer(true);
     } catch (error) {
+      pnoteWarn('record_start_failed', { message: error instanceof Error ? error.message : String(error) });
       this.setOperationError(error, '无法开始录音');
     }
   };
@@ -1688,11 +1753,13 @@ export class PNoteSession {
     }
 
     this.stopRecordTimer();
+    pnoteLog('record_stop_requested', { fileName: this.state.recordingFileName ?? null });
     this.setState({ recordingState: 'saving', error: '' });
 
     try {
       pnote.stopRecord();
     } catch (error) {
+      pnoteWarn('record_stop_failed', { message: error instanceof Error ? error.message : String(error) });
       this.setOperationError(error, '无法停止录音');
       this.setState({ recordingState: 'idle' });
       this.closeIfUnused();
@@ -1712,9 +1779,13 @@ export class PNoteSession {
 
   public transferFile = (file: PNoteFile, options?: PNoteTransferOptions): Promise<PNoteTransferComplete> => {
     if (this.pendingTransfer) {
+      pnoteWarn('transfer_rejected', { reason: 'busy', name: file.name, activeName: this.pendingTransfer.name });
+
       return Promise.reject(new Error('已有录音正在传输'));
     }
 
+    pnoteLog('transfer_requested', { name: file.name, size: file.size, timeSeconds: file.time });
+    this.progressLogBucket = -1;
     this.clearIdleTimer();
     this.transferProgress = options?.onProgress ?? null;
     this.setState({
@@ -1796,9 +1867,12 @@ export class PNoteSession {
       return Promise.resolve(false);
     }
 
+    pnoteLog('card_delete_files', { count: names.length });
+
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pendingDelete = null;
+        pnoteWarn('card_delete_timeout', { count: names.length });
         this.setState({ error: '删除录音卡文件超时，请重试。' });
         resolve(false);
       }, 6000);
@@ -1862,6 +1936,13 @@ export class PNoteSession {
 
   public setForeground = (foreground: boolean): void => {
     this.foreground = foreground;
+    pnoteLog('foreground_change', {
+      foreground,
+      backgroundSync: this.backgroundSync,
+      hasDevice: Boolean(this.state.device),
+      phase: this.state.phase,
+      hasTransfer: Boolean(this.state.transfer),
+    });
 
     if (!foreground) {
       this.lastBackgroundAt = Date.now();
@@ -1967,6 +2048,7 @@ export class PNoteSession {
   };
 
   private failBluetoothOff = (): void => {
+    pnoteWarn('bluetooth_off');
     this.setState({
       phase: 'error',
       device: null,
@@ -2047,6 +2129,12 @@ export class PNoteSession {
   };
 
   private closeConnection = (sleeping = false): void => {
+    pnoteLog('card_close', {
+      sleeping,
+      hasDevice: Boolean(this.state.device),
+      hasTransfer: Boolean(this.state.transfer),
+      backgroundSync: this.backgroundSync,
+    });
     this.clearIdleTimer();
     this.clearScanTimers();
     this.stopSearch();

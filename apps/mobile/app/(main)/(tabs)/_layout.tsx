@@ -1,5 +1,5 @@
 import { pnoteSession, retryPendingRecordingSync } from '@open-webui-react-native/mobile/shared/features/pnote';
-import { recordingEngine } from '@open-webui-react-native/mobile/shared/features/recordings';
+import { recordingEngine, recordingLog } from '@open-webui-react-native/mobile/shared/features/recordings';
 import { colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import { Icon, View } from '@open-webui-react-native/mobile/shared/ui/ui-kit';
 import { Tabs } from 'expo-router';
@@ -43,6 +43,8 @@ export default function TabsLayout(): ReactElement {
     void recordingEngine.resume();
     const subscription = AppState.addEventListener('change', (status) => {
       const active = status === 'active';
+
+      recordingLog('app_state', { status, phase: pnoteSession.getSnapshot().phase });
       pnoteSession.setForeground(active);
 
       if (active) {

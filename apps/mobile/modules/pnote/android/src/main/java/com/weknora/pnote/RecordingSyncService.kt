@@ -31,9 +31,13 @@ class RecordingSyncService : Service() {
     instance = this
     createChannels(this)
     startForeground(SYNC_NOTIFICATION_ID, buildSyncNotification(this))
+    Log.i(TAG, "service_create")
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    val incomingId = intent?.getStringExtra(EXTRA_RECORDING_ID).orEmpty()
+
+    Log.i(TAG, "service_start id=${incomingId.ifBlank { "anchor" }}")
     startWorker(
       intent?.getStringExtra(EXTRA_RECORDING_ID),
       intent?.getStringExtra(EXTRA_BASE_URL),
@@ -57,14 +61,18 @@ class RecordingSyncService : Service() {
     val auth = token.orEmpty()
 
     if (id.isBlank() || url.isBlank() || auth.isBlank()) {
+      Log.d(TAG, "worker_skipped reason=blank_job")
+
       return
     }
 
     worker?.interrupt()
+    Log.i(TAG, "worker_start id=$id")
     worker = Thread({ pollRecording(id, url.trimEnd('/'), auth) }, "recording-sync").also { it.start() }
   }
 
   override fun onDestroy() {
+    Log.i(TAG, "service_destroy")
     if (instance === this) {
       instance = null
     }
@@ -79,30 +87,53 @@ class RecordingSyncService : Service() {
   private fun pollRecording(recordingId: String, baseUrl: String, token: String) {
     var attempts = 0
     var missing = 0
+    var outcome = "max_polls"
     while (!Thread.currentThread().isInterrupted && attempts < MAX_POLLS) {
       val status = fetchStatus(recordingId, baseUrl, token)
       when {
         status == "ready" || status == "archived" -> {
+          outcome = "terminal:$status"
+          Log.i(TAG, "poll_terminal id=$recordingId status=$status attempts=$attempts")
           postSummary(recordingId, ready = true)
           break
         }
         status == "failed" -> {
+          outcome = "terminal:failed"
+          Log.w(TAG, "poll_terminal id=$recordingId status=failed attempts=$attempts")
           postSummary(recordingId, ready = false)
           break
         }
         status == null -> {
           missing += 1
-          if (missing >= MAX_MISSING) break
+          if (missing == 1) {
+            Log.w(TAG, "poll_unavailable id=$recordingId attempts=$attempts")
+          }
+          if (missing >= MAX_MISSING) {
+            outcome = "missing_row"
+            Log.w(TAG, "poll_give_up id=$recordingId reason=missing_row missing=$missing attempts=$attempts")
+            break
+          }
         }
-        else -> missing = 0
+        else -> {
+          if (missing > 0) {
+            Log.i(TAG, "poll_recovered id=$recordingId status=$status afterMissing=$missing")
+          }
+          missing = 0
+        }
       }
       attempts += 1
       try {
         Thread.sleep(POLL_INTERVAL_MS)
       } catch (_: InterruptedException) {
+        outcome = "interrupted"
         Thread.currentThread().interrupt()
         break
       }
+    }
+    if (outcome == "max_polls") {
+      Log.w(TAG, "poll_give_up id=$recordingId reason=max_polls attempts=$attempts")
+    } else if (outcome == "interrupted") {
+      Log.d(TAG, "poll_interrupted id=$recordingId attempts=$attempts")
     }
     stopSelf()
   }
@@ -148,6 +179,7 @@ class RecordingSyncService : Service() {
       .setContentIntent(pendingIntent)
       .build()
     manager.notify(SUMMARY_NOTIFICATION_ID, notification)
+    Log.i(TAG, "summary_notification id=$recordingId ready=$ready")
   }
 
   companion object {
@@ -189,6 +221,7 @@ class RecordingSyncService : Service() {
       baseUrl: String? = null,
       token: String? = null,
     ): Boolean {
+      Log.i(TAG, "start_requested id=${recordingId.orEmpty().ifBlank { "anchor" }}")
       val running = instance
 
       if (running != null) {

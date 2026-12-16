@@ -13,6 +13,8 @@
  * `AppState` active, where the start is allowed again.
  */
 
+import { pnoteLog, pnoteWarn } from './log';
+
 export type RecordingSyncJob = {
   recordingId: string;
   baseUrl: string;
@@ -50,6 +52,7 @@ export const createRecordingSyncHandoff = (startSync: StartRecordingSync): Recor
 
       if (attempt(job)) {
         pending = null;
+        pnoteLog('fgs_handoff', { accepted: true, recordingId: recordingId || null });
 
         return true;
       }
@@ -59,6 +62,11 @@ export const createRecordingSyncHandoff = (startSync: StartRecordingSync): Recor
       // notification with no worker behind it and never take it down, so only a
       // real polling job is worth remembering.
       pending = isPollingJob(job) ? job : null;
+      pnoteWarn('fgs_handoff', {
+        accepted: false,
+        recordingId: recordingId || null,
+        remembered: pending !== null,
+      });
 
       return false;
     },
@@ -71,6 +79,7 @@ export const createRecordingSyncHandoff = (startSync: StartRecordingSync): Recor
 
       if (attempt(job)) {
         pending = null;
+        pnoteLog('fgs_retry_accepted', { recordingId: job.recordingId });
 
         return true;
       }

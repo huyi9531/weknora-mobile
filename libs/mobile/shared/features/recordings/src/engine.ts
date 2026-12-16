@@ -11,6 +11,7 @@ import {
   type RecordingUploadAsset,
   WkRecording,
 } from '@open-webui-react-native/shared/data-access/weknora';
+import { recordingLog, recordingWarn } from './log';
 import { isGeneratedRecordingTitle } from './recording-display';
 import type { LocalRecording, LocalRecordingStatus, RecordingStore } from './local-store';
 
@@ -152,6 +153,13 @@ export class RecordingEngine {
       updatedAt: Date.now(),
     };
     this.store.upsert(recording);
+    recordingLog('ingest', {
+      id: recording.id,
+      source: recording.source,
+      durationSeconds: recording.durationSeconds,
+      bytes: recording.audioBytes ?? null,
+      cardFileName: recording.cardFileName ?? null,
+    });
     this.notify();
 
     return recording;
@@ -205,6 +213,14 @@ export class RecordingEngine {
   public async retry(id: string): Promise<LocalRecording> {
     const local = this.require(id);
 
+    recordingLog('retry_start', {
+      id,
+      localStatus: local.status,
+      errorStage: local.error?.stage ?? null,
+      errorCode: local.error?.code ?? null,
+      errorStatus: local.error?.status ?? null,
+    });
+
     // The local row can be failed while the server row has already recovered
     // (for example after a backend fix or a retry from another device). Read
     // the server first so "重试" reconciles instead of asking the server to
@@ -214,6 +230,8 @@ export class RecordingEngine {
     try {
       const remote = await this.api.get(id);
       const updated = this.applyRemote(id, remote);
+
+      recordingLog('retry_remote_status', { id, remoteStatus: remote.status });
 
       if (remote.status === 'ready' || remote.status === 'archived') {
         return updated;
@@ -226,7 +244,10 @@ export class RecordingEngine {
       // A 404 means the server draft expired or was deleted while the audio is
       // still on the phone. Fall through to a fresh upload instead of asking
       // the server to retry a row that no longer exists.
-      remoteMissing = (error as { status?: number } | null)?.status === 404;
+      const status = (error as { status?: number } | null)?.status ?? null;
+
+      remoteMissing = status === 404;
+      recordingWarn(remoteMissing ? 'retry_server_missing' : 'retry_remote_check_failed', { id, status });
     }
 
     if (!local.transcript) {
@@ -235,12 +256,18 @@ export class RecordingEngine {
       // on the server when the row still exists; the subsequent poll/retry
       // path refreshes a server-side failure.
       if (local.error?.stage === 'upload' || remoteMissing) {
+        recordingLog('retry_reupload', {
+          id,
+          reason: local.error?.stage === 'upload' ? 'upload_failed' : 'server_missing',
+        });
+
         return this.startProcessing(id);
       }
     }
 
     const stage = local.transcript ? 'summarize' : 'transcribe';
 
+    recordingLog('retry_server_stage', { id, stage });
     await this.api.retry(id, stage);
 
     if (stage === 'transcribe') {
@@ -329,6 +356,8 @@ export class RecordingEngine {
     this.store.remove(id);
     this.notify();
 
+    recordingLog('delete', { id, deleteServer });
+
     if (deleteServer) {
       try {
         await this.api.delete(id);
@@ -342,16 +371,29 @@ export class RecordingEngine {
     const scope = this.store.getScope();
 
     if (!scope) {
+      recordingLog('resume_skipped', { reason: 'no_scope' });
+
       return;
     }
 
     await this.adoptLegacy(scope);
 
     if (!this.store.isScope(scope)) {
+      recordingLog('resume_aborted', { reason: 'scope_changed' });
+
       return;
     }
 
-    for (const item of this.store.hydrate()) {
+    const rows = this.store.hydrate();
+    const counts: Record<string, number> = {};
+
+    for (const row of rows) {
+      counts[row.status] = (counts[row.status] ?? 0) + 1;
+    }
+
+    recordingLog('resume', { total: rows.length, counts });
+
+    for (const item of rows) {
       if (item.status === 'recorded' || item.status === 'uploading') {
         // 'recorded' means the audio is on the phone but the upload never began
         // (the app died between ingest and the first request, or the foreground
@@ -391,8 +433,14 @@ export class RecordingEngine {
             return;
           }
 
-          this.store.adoptLegacy(ids);
+          const adopted = this.store.adoptLegacy(ids);
+
           this.store.markLegacyAdopted();
+
+          if (adopted > 0) {
+            recordingLog('legacy_adopted', { count: adopted });
+          }
+
           this.notify();
 
           return;
@@ -417,8 +465,17 @@ export class RecordingEngine {
     // Mark the row before deciding, so "waiting for a foreground window" is a
     // resumable state (`resume()` re-runs uploading rows) rather than an idle one.
     local = this.setStatus(local, 'uploading');
+    const uploadAllowed = this.canUpload();
 
-    if (!this.canUpload()) {
+    recordingLog('upload_start', {
+      id,
+      source: local.source,
+      durationSeconds: local.durationSeconds,
+      bytes: local.audioBytes ?? null,
+      allowed: uploadAllowed,
+    });
+
+    if (!uploadAllowed) {
       return local;
     }
 
@@ -446,9 +503,12 @@ export class RecordingEngine {
     }
 
     if (!this.store.isScope(scope)) {
+      recordingLog('upload_aborted', { id, reason: 'scope_changed' });
+
       return local;
     }
 
+    recordingLog('upload_ok', { id, remoteStatus: remote.status });
     this.applyRemote(id, remote);
 
     if (remote.status === 'ready' || remote.status === 'archived' || remote.status === 'failed') {
@@ -487,6 +547,8 @@ export class RecordingEngine {
       const status = item.error.status;
 
       if (status !== undefined && status < 500 && status !== 408 && status !== 429) {
+        recordingLog('auto_retry_skip', { id: item.id, status });
+
         continue;
       }
 
@@ -497,6 +559,7 @@ export class RecordingEngine {
       }
 
       this.autoRetried.add(key);
+      recordingLog('auto_retry', { id: item.id, status: status ?? null });
 
       try {
         await this.retry(item.id);
@@ -541,6 +604,11 @@ export class RecordingEngine {
       }
 
       this.recoveredStalls.add(key);
+      recordingLog('stalled_upload_recover', {
+        id: item.id,
+        status: item.status,
+        stallSeconds: Math.round((Date.now() - item.updatedAt) / 1000),
+      });
       this.inFlight.delete(item.id);
       void this.startProcessing(item.id).catch(() => undefined);
     }
@@ -553,8 +621,13 @@ export class RecordingEngine {
       return last;
     }
 
+    recordingLog('poll_start', { id, maxAttempts: this.maxPollAttempts, intervalMs: this.pollIntervalMs });
+    let errorLogged = false;
+
     for (let attempt = 0; attempt < this.maxPollAttempts; attempt += 1) {
       if (!this.store.isScope(scope)) {
+        recordingLog('poll_aborted', { id, reason: 'scope_changed' });
+
         return last;
       }
 
@@ -562,16 +635,27 @@ export class RecordingEngine {
         const remote = await this.api.get(id);
 
         if (!this.store.isScope(scope)) {
+          recordingLog('poll_aborted', { id, reason: 'scope_changed' });
+
           return last;
+        }
+
+        if (errorLogged) {
+          recordingLog('poll_recovered', { id, attempt });
+          errorLogged = false;
         }
 
         last = this.applyRemote(id, remote);
 
         if (remote.status === 'ready' || remote.status === 'archived' || remote.status === 'failed') {
+          recordingLog('poll_terminal', { id, status: remote.status, attempt });
+
           return last;
         }
       } catch (error) {
         if (!this.store.isScope(scope)) {
+          recordingLog('poll_aborted', { id, reason: 'scope_changed' });
+
           return last;
         }
 
@@ -588,10 +672,22 @@ export class RecordingEngine {
           this.fail(this.require(id), 'sync', 'poll_failed', error);
           throw error;
         }
+
+        if (!errorLogged) {
+          recordingWarn('poll_error', {
+            id,
+            attempt,
+            status: (error as { status?: number }).status ?? null,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          errorLogged = true;
+        }
       }
 
       await this.sleep(this.pollIntervalMs);
     }
+
+    recordingWarn('poll_timeout', { id, attempts: this.maxPollAttempts, status: last.status });
 
     return last;
   }
@@ -613,6 +709,16 @@ export class RecordingEngine {
         : undefined,
       updatedAt: Date.now(),
     };
+
+    if (local.status !== updated.status || local.title !== updated.title) {
+      recordingLog('remote_update', {
+        id,
+        fromStatus: local.status,
+        toStatus: updated.status,
+        titleChanged: local.title !== updated.title,
+      });
+    }
+
     this.store.upsert(updated);
     this.notify();
 
@@ -633,17 +739,25 @@ export class RecordingEngine {
 
   private fail(local: LocalRecording, stage: string, code: string, error: unknown): void {
     const status = (error as { status?: unknown } | null)?.status;
+    const message = error instanceof Error ? error.message : '录音整理失败';
     const updated: LocalRecording = {
       ...local,
       status: 'failed',
       error: {
         stage,
         code,
-        message: error instanceof Error ? error.message : '录音整理失败',
+        message,
         ...(typeof status === 'number' ? { status } : {}),
       },
       updatedAt: Date.now(),
     };
+    recordingWarn('failed', {
+      id: local.id,
+      stage,
+      code,
+      status: typeof status === 'number' ? status : null,
+      message,
+    });
     this.store.upsert(updated);
     this.notify();
     this.onTerminalStatus?.(updated);

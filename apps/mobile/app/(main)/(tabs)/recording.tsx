@@ -21,7 +21,10 @@ import {
   RecordingEmptyGuide,
   readAudioDuration,
   recordingEngine,
+  recordingError,
+  recordingLog,
   recordingStore,
+  recordingWarn,
   useRecordings,
   type CardSyncPhase,
   type RecordDockState,
@@ -148,8 +151,15 @@ export default function RecordingScreen(): ReactElement {
       return false;
     }
 
+    const transferStartedAt = Date.now();
+
     setFileStatus(file.name, { state: 'queued', progress: 0 });
     setCardSync({ phase: 'transferring', progress: 0 });
+    recordingLog('card_ingest_start', {
+      name: file.name,
+      size: file.size,
+      durationSeconds: file.time,
+    });
     // Hold a foreground-service window for the whole transfer. Stopping a
     // recording already did this, but a manual sync from the device sheet had
     // no process anchor: a multi-hour file takes minutes over BLE and the OS
@@ -166,6 +176,12 @@ export default function RecordingScreen(): ReactElement {
           setFileStatus(progress.name, { state: 'transferring', progress: ratio });
           setCardSync({ phase: 'transferring', progress: ratio });
         },
+      });
+
+      recordingLog('card_transfer_done', {
+        name: file.name,
+        bytes: cached.bytes,
+        elapsedMs: Date.now() - transferStartedAt,
       });
 
       // The card recording only becomes a local row once the audio is on the
@@ -186,6 +202,8 @@ export default function RecordingScreen(): ReactElement {
       // refused job is replayed when the app comes back to the foreground.
       const handedOff = startRecordingSyncSafely(local.id, getBaseUrl(), getAccessToken() ?? '');
 
+      recordingLog('card_ingest_ok', { id: local.id, durationSeconds: local.durationSeconds, handedOff });
+
       void recordingEngine.startProcessing(local.id).catch(() => {
         // The local card and error state already exist; the detail page offers
         // retry and the audio is never discarded. The native service keeps
@@ -197,6 +215,11 @@ export default function RecordingScreen(): ReactElement {
     } catch (error) {
       // Leave the row retryable in the device sheet instead of freezing it on
       // 「同步中」 forever; the card file is still there.
+      recordingError('card_ingest_failed', {
+        name: file.name,
+        elapsedMs: Date.now() - transferStartedAt,
+        message: error instanceof Error ? error.message : String(error),
+      });
       setFileStatus(file.name, {
         state: 'error',
         progress: 0,
@@ -217,18 +240,31 @@ export default function RecordingScreen(): ReactElement {
       const file = await waitForCardFile(pnoteSession, { matches });
 
       if (!file) {
+        const backgrounded = pnoteSession.wasBackgroundedSince(waitStartedAt);
+
         pnote.stopRecordingSync();
+        recordingWarn('stopped_wait_file_timeout', {
+          elapsedMs: Date.now() - waitStartedAt,
+          backgrounded,
+        });
 
         // JS timers stop while the screen is off, so a wait that expires right
         // after a wake-up says nothing about the card. Keep the intent and stay
         // quiet: the resume effect takes over once the card is back.
-        if (!pnoteSession.wasBackgroundedSince(waitStartedAt)) {
+        if (!backgrounded) {
           ingestIntent.current = null;
           ToastService.showError('录音已停止，但录音卡还没返回文件。可在设备页手动同步。');
         }
 
         return;
       }
+
+      recordingLog('stopped_file_found', {
+        name: file.name,
+        size: file.size,
+        durationSeconds: file.time,
+        waitedMs: Date.now() - waitStartedAt,
+      });
 
       const handedOff = await ingestCardFile(file);
 
@@ -239,6 +275,9 @@ export default function RecordingScreen(): ReactElement {
       ingestIntent.current = null;
     } catch (error) {
       pnote.stopRecordingSync();
+      recordingError('stopped_sync_failed', {
+        message: error instanceof Error ? error.message : String(error),
+      });
       ToastService.showError(error instanceof Error ? error.message : '录音同步失败，文件仍在录音卡里。');
     } finally {
       pnoteSession.setBackgroundSync(false);
@@ -252,6 +291,11 @@ export default function RecordingScreen(): ReactElement {
     }
 
     setIngestingFile(file.name);
+    recordingLog('manual_sync_start', {
+      name: file.name,
+      size: file.size,
+      durationSeconds: file.time,
+    });
 
     try {
       const handedOff = await ingestCardFile(file);
@@ -260,6 +304,10 @@ export default function RecordingScreen(): ReactElement {
         pnote.stopRecordingSync();
       }
     } catch (error) {
+      recordingWarn('manual_sync_failed', {
+        name: file.name,
+        message: error instanceof Error ? error.message : String(error),
+      });
       ToastService.showError(error instanceof Error ? error.message : '录音同步失败，文件仍在录音卡里。');
     } finally {
       setIngestingFile(null);
@@ -280,6 +328,12 @@ export default function RecordingScreen(): ReactElement {
 
       const file = picked.assets[0];
       const durationSeconds = await readAudioDuration(file.uri);
+
+      recordingLog('import_audio_selected', {
+        ext: /\.([a-z0-9]+)$/i.exec(file.name ?? '')?.[1]?.toLowerCase() ?? null,
+        size: file.size ?? null,
+        durationSeconds,
+      });
       const local = recordingEngine.ingestUpload({
         audioUri: file.uri,
         audioBytes: file.size ?? undefined,
@@ -292,6 +346,9 @@ export default function RecordingScreen(): ReactElement {
         ToastService.showError('导入的音频上传失败，可以稍后在列表里重试。');
       });
     } catch (error) {
+      recordingError('import_audio_failed', {
+        message: error instanceof Error ? error.message : String(error),
+      });
       ToastService.showError(error instanceof Error ? error.message : '无法读取这个音频文件。');
     }
   };
@@ -308,6 +365,10 @@ export default function RecordingScreen(): ReactElement {
     // getFileNameOnlyRecording); the answer is the only reliable identity.
     pnoteSession.refreshRecordingFileName();
     await new Promise((resolve) => setTimeout(resolve, 400));
+    recordingLog('stop_requested', {
+      method: 'in_app',
+      fileName: pnoteSession.getSnapshot().recordingFileName ?? null,
+    });
 
     try {
       await pnoteSession.stopRecording();
@@ -386,6 +447,7 @@ export default function RecordingScreen(): ReactElement {
 
     if (intent.attempts >= 2) {
       ingestIntent.current = null;
+      recordingWarn('intent_retry_give_up');
       ToastService.showError('录音还没同步完，可到设备面板手动同步。');
 
       return;
@@ -393,6 +455,7 @@ export default function RecordingScreen(): ReactElement {
 
     intent.attempts += 1;
     intent.lastAttemptAt = Date.now();
+    recordingLog('intent_retry', { attempt: intent.attempts });
     ingestStoppedRecording();
   }, [session.phase, session.device?.address, session.files, ingestStoppedRecording]);
 

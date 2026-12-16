@@ -91,9 +91,13 @@ func (s *recordingService) Create(
 		meta.DurationSeconds = 0
 	}
 	if meta.DurationSeconds > types.RecordingMaxDurationSeconds {
+		logger.Warnf(ctx, "recording create rejected: tenant=%d id=%s reason=duration duration=%d limit=%d",
+			tenantID, id, meta.DurationSeconds, types.RecordingMaxDurationSeconds)
 		return nil, werrors.NewValidationError("当前版本支持 12 小时内的录音")
 	}
 	if file.Size <= 0 || file.Size > types.RecordingMaxFileSizeBytes {
+		logger.Warnf(ctx, "recording create rejected: tenant=%d id=%s reason=size size=%d limit=%d",
+			tenantID, id, file.Size, types.RecordingMaxFileSizeBytes)
 		return nil, werrors.NewValidationError("录音文件不能超过 128MB")
 	}
 	fileName, err := safeRecordingFileName(file.Filename)
@@ -102,6 +106,7 @@ func (s *recordingService) Create(
 	}
 	ext := strings.ToLower(filepath.Ext(fileName))
 	if _, ok := recordingExtensions[ext]; !ok {
+		logger.Warnf(ctx, "recording create rejected: tenant=%d id=%s reason=format ext=%s", tenantID, id, ext)
 		return nil, werrors.NewValidationError("不支持的录音格式")
 	}
 
@@ -110,6 +115,7 @@ func (s *recordingService) Create(
 		return nil, err
 	}
 	if existing != nil {
+		logger.Infof(ctx, "recording create duplicate: tenant=%d id=%s status=%s", tenantID, id, existing.Status)
 		return existing, nil
 	}
 
@@ -154,6 +160,8 @@ func (s *recordingService) Create(
 		_ = s.files.DeleteFile(ctx, resourceRef)
 		return created, nil
 	}
+	logger.Infof(ctx, "recording created: tenant=%d id=%s source=%s duration=%ds size=%d ext=%s",
+		tenantID, id, source, meta.DurationSeconds, file.Size, ext)
 	if err := s.enqueueTranscribe(ctx, tenantID, creatorID, id); err != nil {
 		_ = s.repo.MarkFailed(ctx, tenantID, id, "asr", types.RecordingErrorASRFailed, "录音整理任务排队失败")
 		logger.Errorf(ctx, "recording enqueue failed: id=%s err=%v", id, err)
@@ -255,6 +263,8 @@ func (s *recordingService) Retry(
 	default:
 		return werrors.NewBadRequestError("stage must be transcribe or summarize")
 	}
+	logger.Infof(ctx, "recording retry: tenant=%d id=%s stage=%s status=%s",
+		tenantID, id, stage, recording.Status)
 	switch stage {
 	case "transcribe":
 		if !recordingStatus(recording.Status, types.RecordingStatusFailed, types.RecordingStatusTranscribing) {
@@ -356,7 +366,11 @@ func (s *recordingService) Delete(
 			logger.Warnf(ctx, "recording file delete failed: id=%s err=%v", id, err)
 		}
 	}
-	return s.repo.Delete(ctx, tenantID, creatorID, id)
+	if err := s.repo.Delete(ctx, tenantID, creatorID, id); err != nil {
+		return err
+	}
+	logger.Infof(ctx, "recording deleted: tenant=%d id=%s", tenantID, id)
+	return nil
 }
 
 func (s *recordingService) ProcessTranscribe(ctx context.Context, task *asynq.Task) error {
@@ -372,8 +386,12 @@ func (s *recordingService) ProcessTranscribe(ctx context.Context, task *asynq.Ta
 	if recording == nil || recording.Status != types.RecordingStatusTranscribing {
 		return nil
 	}
+	startedAt := time.Now()
+	logger.Infof(ctx, "recording transcribe start: tenant=%d id=%s duration=%ds size=%d",
+		payload.TenantID, recording.ID, recording.DurationSeconds, recording.FileSize)
 	model, err := s.resolveASRModel(ctx, payload.TenantID)
 	if err != nil || model == nil {
+		logger.Warnf(ctx, "recording transcribe failed: id=%s reason=no_asr_model err=%v", recording.ID, err)
 		_ = s.repo.MarkFailed(ctx, payload.TenantID, payload.RecordingID, "asr",
 			types.RecordingErrorASRFailed, "未配置可用的语音识别模型")
 		return nil
@@ -390,14 +408,18 @@ func (s *recordingService) ProcessTranscribe(ctx context.Context, task *asynq.Ta
 		return s.retryOrFail(ctx, payload, "asr", types.RecordingErrorASRFailed, "语音转写失败", err)
 	}
 	if strings.TrimSpace(result.Text) == "" && len(result.Segments) == 0 {
+		logger.Warnf(ctx, "recording transcribe empty: id=%s elapsed=%s", recording.ID, time.Since(startedAt))
 		_ = s.repo.MarkFailed(ctx, payload.TenantID, payload.RecordingID, "asr",
 			types.RecordingErrorNoSpeech, "未识别到语音")
 		return nil
 	}
 	segments := recordingSegments(result.Segments)
+	logger.Infof(ctx, "recording transcribe done: tenant=%d id=%s elapsed=%s segments=%d chars=%d",
+		payload.TenantID, recording.ID, time.Since(startedAt), len(segments), utf8.RuneCountInString(result.Text))
 	encoded, _ := json.Marshal(segments)
 	if err := s.repo.UpdateTranscript(ctx, payload.TenantID, payload.RecordingID,
 		result.Text, model.GetModelName(), types.JSON(encoded)); err != nil {
+		logger.Errorf(ctx, "recording transcript save failed: id=%s err=%v", recording.ID, err)
 		return err
 	}
 	switched, err := s.repo.UpdateStatusCAS(ctx, payload.TenantID, payload.RecordingID,
@@ -424,8 +446,12 @@ func (s *recordingService) ProcessSummarize(ctx context.Context, task *asynq.Tas
 	if recording == nil || recording.Status != types.RecordingStatusSummarizing {
 		return nil
 	}
+	startedAt := time.Now()
+	logger.Infof(ctx, "recording summary start: tenant=%d id=%s transcriptChars=%d duration=%ds",
+		payload.TenantID, recording.ID, utf8.RuneCountInString(recording.TranscriptText), recording.DurationSeconds)
 	model, err := s.resolveChatModel(ctx, payload.TenantID)
 	if err != nil || model == nil {
+		logger.Warnf(ctx, "recording summary failed: id=%s reason=no_chat_model err=%v", recording.ID, err)
 		_ = s.repo.MarkFailed(ctx, payload.TenantID, payload.RecordingID, "summary",
 			types.RecordingErrorSummaryFailed, "未配置可用的纪要模型")
 		return nil
@@ -436,6 +462,7 @@ func (s *recordingService) ProcessSummarize(ctx context.Context, task *asynq.Tas
 		return s.retryOrFail(ctx, payload, "summary", types.RecordingErrorSummaryFailed, "纪要生成失败", err)
 	}
 	if summary == nil {
+		logger.Warnf(ctx, "recording summary invalid: id=%s elapsed=%s", recording.ID, time.Since(startedAt))
 		_ = s.repo.MarkFailed(ctx, payload.TenantID, payload.RecordingID, "summary",
 			types.RecordingErrorSummaryInvalid, "纪要格式异常")
 		return nil
@@ -456,6 +483,8 @@ func (s *recordingService) ProcessSummarize(ctx context.Context, task *asynq.Tas
 			logger.Warnf(ctx, "recording generated title update failed: id=%s err=%v", recording.ID, err)
 		}
 	}
+	logger.Infof(ctx, "recording summary done: tenant=%d id=%s elapsed=%s model=%s",
+		payload.TenantID, recording.ID, time.Since(startedAt), model.GetModelName())
 	return nil
 }
 
@@ -463,6 +492,9 @@ func (s *recordingService) CleanupExpired(ctx context.Context) error {
 	rows, err := s.repo.ListExpired(ctx, time.Now().UTC(), 50)
 	if err != nil {
 		return err
+	}
+	if len(rows) > 0 {
+		logger.Infof(ctx, "recording cleanup: expired=%d", len(rows))
 	}
 	for _, recording := range rows {
 		if recording == nil {

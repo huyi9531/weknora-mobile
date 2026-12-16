@@ -25,6 +25,14 @@ const mimeTypeForName = (name: string): string => {
   }
 };
 
+const logSync = (event: string, fields: Record<string, unknown>): void => {
+  try {
+    console.log(`[GuoheSync] ${event} ${JSON.stringify(fields)}`);
+  } catch {
+    console.log(`[GuoheSync] ${event}`);
+  }
+};
+
 const parseBody = (raw: string): unknown => {
   if (!raw) {
     return null;
@@ -88,8 +96,15 @@ export async function createRecording(asset: RecordingUploadAsset, input: Create
       });
     } catch (error) {
       if (controller.signal.aborted) {
+        logSync('upload_timeout', { id: input.id, timeoutMs: UPLOAD_TIMEOUT_MS });
+
         throw new WkApiError(408, '请求超时，请检查网络后重试');
       }
+
+      logSync('upload_http_error', {
+        id: input.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
 
       throw error;
     } finally {
@@ -100,6 +115,7 @@ export async function createRecording(asset: RecordingUploadAsset, input: Create
   let result = await uploadOnce(getAccessToken());
 
   if (result.status === 401) {
+    logSync('upload_401_refresh', { id: input.id });
     await refreshAccessToken();
     result = await uploadOnce(getAccessToken());
   }
@@ -107,12 +123,23 @@ export async function createRecording(asset: RecordingUploadAsset, input: Create
   const body = parseBody(result.body);
 
   if (result.status < 200 || result.status >= 300) {
-    throw new WkApiError(result.status, apiErrorMessage(body, `Request failed (${result.status})`), body);
+    const message = apiErrorMessage(body, `Request failed (${result.status})`);
+
+    logSync('upload_http_failed', {
+      id: input.id,
+      status: result.status,
+      durationSeconds: input.durationSeconds,
+      message,
+    });
+
+    throw new WkApiError(result.status, message, body);
   }
 
   const data = (body as WkDataResponse<WkRecording> | null)?.data;
 
   if (!data) {
+    logSync('upload_bad_response', { id: input.id, status: result.status, bodyLength: result.body.length });
+
     throw new WkApiError(result.status, '录音上传响应异常', body);
   }
 
