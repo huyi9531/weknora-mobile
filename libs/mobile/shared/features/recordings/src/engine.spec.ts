@@ -506,6 +506,108 @@ describe('RecordingEngine', () => {
     expect(row.status).toBe('uploading');
   });
 
+  it('allows an upload started inside a foreground sync window when background uploads are blocked', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockResolvedValue(remoteRecording('summarizing')),
+      get: jest.fn().mockResolvedValue(remoteRecording('ready')),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, {
+      sleep: async () => undefined,
+      maxPollAttempts: 1,
+      canUpload: () => false,
+    });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+    const releaseWindow = engine.beginForegroundSyncWindow();
+
+    const processing = engine.startProcessing(local.id);
+    releaseWindow();
+    await processing;
+
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks new uploads after a foreground sync window has been released', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockResolvedValue(remoteRecording('summarizing')),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, {
+      sleep: async () => undefined,
+      maxPollAttempts: 1,
+      canUpload: () => false,
+    });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+    const releaseWindow = engine.beginForegroundSyncWindow();
+
+    releaseWindow();
+    releaseWindow();
+    const row = await engine.startProcessing(local.id);
+
+    expect(api.create).not.toHaveBeenCalled();
+    expect(row.status).toBe('uploading');
+  });
+
+  it('hands the accepted upload to the native poller only after the server creates it', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    let resolveCreate: (value: WkRecording) => void = () => undefined;
+    const createPromise = new Promise<WkRecording>((resolve) => {
+      resolveCreate = resolve;
+    });
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockReturnValue(createPromise),
+      get: jest.fn().mockResolvedValue(remoteRecording('ready')),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 1 });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+    const onUploadAccepted = jest.fn();
+
+    const processing = engine.startProcessing(local.id, { onUploadAccepted });
+
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect(onUploadAccepted).not.toHaveBeenCalled();
+
+    resolveCreate(remoteRecording('summarizing'));
+    await processing;
+
+    expect(onUploadAccepted).toHaveBeenCalledTimes(1);
+    expect(onUploadAccepted.mock.calls[0][0]).toMatchObject({ id: local.id, status: 'summarizing' });
+  });
+
+  it('does not hand off to the native poller when the upload fails', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    const api: jest.Mocked<RecordingApi> = {
+      create: jest.fn().mockRejectedValue(new Error('network down')),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+    };
+    const engine = new RecordingEngine(store, api);
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+    const onUploadAccepted = jest.fn();
+
+    await expect(engine.startProcessing(local.id, { onUploadAccepted })).rejects.toThrow('network down');
+
+    expect(onUploadAccepted).not.toHaveBeenCalled();
+  });
+
   it('re-sends an upload that stalled while the screen was off', async () => {
     const store = new RecordingStore(new MemoryBackend());
     store.setScope('tenant-1:user-a');

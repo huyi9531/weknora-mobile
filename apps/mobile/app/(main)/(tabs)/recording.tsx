@@ -152,6 +152,10 @@ export default function RecordingScreen(): ReactElement {
     }
 
     const transferStartedAt = Date.now();
+    // The user started this sync while the UI was visible. Keep uploads allowed
+    // for this pass even if the screen locks during the BLE transfer; ordinary
+    // background work still waits for the foreground.
+    const releaseSyncWindow = recordingEngine.beginForegroundSyncWindow();
 
     setFileStatus(file.name, { state: 'queued', progress: 0 });
     setCardSync({ phase: 'transferring', progress: 0 });
@@ -164,7 +168,7 @@ export default function RecordingScreen(): ReactElement {
     // recording already did this, but a manual sync from the device sheet had
     // no process anchor: a multi-hour file takes minutes over BLE and the OS
     // can freeze the app once the screen locks.
-    startRecordingSyncSafely('', '', '');
+    const handedOff = startRecordingSyncSafely('', '', '');
     // One protected window for the whole import: a background transition must
     // neither idle-disconnect the card nor cancel the BLE transfer half way.
     pnoteSession.setBackgroundSync(true);
@@ -196,20 +200,31 @@ export default function RecordingScreen(): ReactElement {
       });
       setFileStatus(file.name, { state: 'done', progress: 1 });
 
-      // From here the native worker owns the foreground service. A refused start
-      // (Android 12+ blocks it from the background) must not take the upload down
-      // with it: JS polling still drives the row to its terminal state, and the
-      // refused job is replayed when the app comes back to the foreground.
-      const handedOff = startRecordingSyncSafely(local.id, getBaseUrl(), getAccessToken() ?? '');
-
+      // The blank foreground service only anchors the process while the file
+      // transfers and uploads. Hand the real id to its polling worker after the
+      // server has created the row; starting it before the upload makes the
+      // worker give up on a missing row after 30s when the screen locks right
+      // as the BLE transfer finishes.
       recordingLog('card_ingest_ok', { id: local.id, durationSeconds: local.durationSeconds, handedOff });
 
-      void recordingEngine.startProcessing(local.id).catch(() => {
-        // The local card and error state already exist; the detail page offers
-        // retry and the audio is never discarded. The native service keeps
-        // polling only when the server accepted the recording; on upload
-        // failure it stops after its missing-row grace period.
-      });
+      void recordingEngine
+        .startProcessing(local.id, {
+          onUploadAccepted: (accepted) => {
+            const pollHandedOff = startRecordingSyncSafely(accepted.id, getBaseUrl(), getAccessToken() ?? '');
+
+            recordingLog('card_upload_poll_handoff', { id: accepted.id, handedOff: pollHandedOff });
+          },
+        })
+        .catch((error) => {
+          // The local card and error state already exist; the detail page offers
+          // retry and the audio is never discarded. Release the transfer anchor
+          // so its ongoing notification does not outlive a failed upload.
+          recordingError('card_upload_failed', {
+            id: local.id,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          pnote.stopRecordingSync();
+        });
 
       return handedOff;
     } catch (error) {
@@ -228,6 +243,7 @@ export default function RecordingScreen(): ReactElement {
       pnote.stopRecordingSync();
       throw error;
     } finally {
+      releaseSyncWindow();
       pnoteSession.setBackgroundSync(false);
       setCardSync(null);
     }

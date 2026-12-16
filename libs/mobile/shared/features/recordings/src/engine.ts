@@ -55,6 +55,16 @@ export interface ServerRecordingPage {
 
 export type ListServerRecordings = (cursor?: string, limit?: number) => Promise<ServerRecordingPage>;
 
+export interface StartProcessingOptions {
+  /**
+   * Called once the server has created the recording row, before the first
+   * status poll. Used to hand the real id to the native foreground service only
+   * after the upload exists server-side, so its worker does not give up on a
+   * missing row while a background upload is still in flight.
+   */
+  onUploadAccepted?: (recording: LocalRecording) => void;
+}
+
 export interface RecordingEngineOptions {
   pollIntervalMs?: number;
   maxPollAttempts?: number;
@@ -76,6 +86,14 @@ const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => set
 
 export class RecordingEngine {
   private readonly inFlight = new Map<string, Promise<LocalRecording>>();
+
+  /**
+   * Foreground-started sync windows. While one is open, an upload may start even
+   * after the app moves to the background: the card transfer itself keeps a
+   * foreground service alive and the user already initiated this work. Ordinary
+   * background work still obeys `canUpload`.
+   */
+  private foregroundSyncWindows = 0;
 
   /**
    * Rows whose background upload failure was already retried once automatically.
@@ -194,14 +212,14 @@ export class RecordingEngine {
     return { ...local, sourceFileName: input.fileName };
   }
 
-  public async startProcessing(id: string): Promise<LocalRecording> {
+  public async startProcessing(id: string, options: StartProcessingOptions = {}): Promise<LocalRecording> {
     const existing = this.inFlight.get(id);
 
     if (existing) {
       return existing;
     }
 
-    const run = this.process(id).finally(() => {
+    const run = this.process(id, options.onUploadAccepted).finally(() => {
       this.inFlight.delete(id);
       this.notify();
     });
@@ -209,6 +227,25 @@ export class RecordingEngine {
 
     return run;
   }
+
+  /**
+   * Opens a window for sync work the user started while the screen was on.
+   * The returned release function is idempotent. New uploads outside an open
+   * window still wait for `canUpload()` as before.
+   */
+  public beginForegroundSyncWindow = (): (() => void) => {
+    this.foregroundSyncWindows += 1;
+    let open = true;
+
+    return () => {
+      if (!open) {
+        return;
+      }
+
+      open = false;
+      this.foregroundSyncWindows = Math.max(0, this.foregroundSyncWindows - 1);
+    };
+  };
 
   public async retry(id: string): Promise<LocalRecording> {
     const local = this.require(id);
@@ -454,7 +491,7 @@ export class RecordingEngine {
     }
   }
 
-  private async process(id: string): Promise<LocalRecording> {
+  private async process(id: string, onUploadAccepted?: (recording: LocalRecording) => void): Promise<LocalRecording> {
     const scope = this.store.getScope();
     let local = this.require(id);
 
@@ -465,7 +502,8 @@ export class RecordingEngine {
     // Mark the row before deciding, so "waiting for a foreground window" is a
     // resumable state (`resume()` re-runs uploading rows) rather than an idle one.
     local = this.setStatus(local, 'uploading');
-    const uploadAllowed = this.canUpload();
+    const foregroundWindow = this.foregroundSyncWindows > 0;
+    const uploadAllowed = foregroundWindow || this.canUpload();
 
     recordingLog('upload_start', {
       id,
@@ -473,6 +511,7 @@ export class RecordingEngine {
       durationSeconds: local.durationSeconds,
       bytes: local.audioBytes ?? null,
       allowed: uploadAllowed,
+      foregroundWindow,
     });
 
     if (!uploadAllowed) {
@@ -509,7 +548,18 @@ export class RecordingEngine {
     }
 
     recordingLog('upload_ok', { id, remoteStatus: remote.status });
-    this.applyRemote(id, remote);
+    const updated = this.applyRemote(id, remote);
+
+    if (onUploadAccepted) {
+      try {
+        onUploadAccepted(updated);
+      } catch (error) {
+        recordingWarn('upload_handoff_failed', {
+          id,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
 
     if (remote.status === 'ready' || remote.status === 'archived' || remote.status === 'failed') {
       return this.require(id);
