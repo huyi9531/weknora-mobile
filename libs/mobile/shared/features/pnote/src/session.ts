@@ -276,6 +276,9 @@ export class PNoteSession {
 
   private receivedFiles = false;
 
+  /** Chunks of one `cmd:4` list response, keyed by name until `finish:1`. */
+  private fileListBatch = new Map<string, PNoteFile>();
+
   private autoConnectRequested = false;
 
   private backgroundSync = false;
@@ -455,7 +458,7 @@ export class PNoteSession {
         this.clearTimer('connect');
         this.stopSearch();
         this.autoConnectRequested = false;
-        this.receivedFiles = false;
+        this.resetFileListBatch();
         this.linkEstablished = true;
         const deviceInfo: PNoteDevice = {
           name: connection.name || this.state.device?.name || '录音卡',
@@ -555,6 +558,7 @@ export class PNoteSession {
         this.clearTimer('list');
         this.clearBindingCheck();
         this.stopRecordTimer();
+        this.resetFileListBatch();
         const idleDisconnect =
           !isRecordingActive(this.state.recordingState) && Date.now() - this.lastActivityAt >= IDLE_BACKGROUND_MS;
         const wasConnected = this.linkEstablished;
@@ -598,9 +602,19 @@ export class PNoteSession {
 
       if (files.length > 0) {
         this.receivedFiles = true;
-        pnoteLog('files_list', { count: files.length, settled: finished });
+
+        for (const file of files) {
+          this.fileListBatch.set(file.name, file);
+        }
+        // The card reports its directory in several small `cmd:4` chunks, not one
+        // frame. Replace the previous chunk on every event loses all but the
+        // last four files (older multi-hour recordings silently disappear).
+        const merged = Array.from(this.fileListBatch.values()).sort((left, right) =>
+          right.name.localeCompare(left.name),
+        );
+        pnoteLog('files_list', { count: files.length, total: merged.length, settled: finished });
         this.setState({
-          files,
+          files: merged,
           phase: 'connected',
           error: '',
           notice: '',
@@ -1323,6 +1337,11 @@ export class PNoteSession {
     }
   };
 
+  private resetFileListBatch = (): void => {
+    this.receivedFiles = false;
+    this.fileListBatch.clear();
+  };
+
   private armFilesSettle = (): void => {
     this.clearFilesSettle();
     this.filesSettleTimer = setTimeout(() => {
@@ -1430,7 +1449,7 @@ export class PNoteSession {
 
     this.clearScanTimers();
     this.autoConnectRequested = autoConnect;
-    this.receivedFiles = false;
+    this.resetFileListBatch();
     this.linkEstablished = false;
     this.setState({
       devices: [],
@@ -1601,7 +1620,7 @@ export class PNoteSession {
     this.clearCardLookup();
     this.stopSearch();
     this.stopRecordTimer();
-    this.receivedFiles = false;
+    this.resetFileListBatch();
     this.autoConnectRequested = false;
     this.linkEstablished = false;
 
@@ -1676,7 +1695,7 @@ export class PNoteSession {
 
     this.touch();
     this.clearTimer('list');
-    this.receivedFiles = false;
+    this.resetFileListBatch();
     this.clearFilesSettle();
     this.setState({ phase: 'listing', error: '', notice: '', filesSettled: false });
 
@@ -2153,7 +2172,7 @@ export class PNoteSession {
     this.pendingGain = null;
     this.resolvePendingDelete(false);
     this.transferProgress = null;
-    this.receivedFiles = false;
+    this.resetFileListBatch();
     this.autoConnectRequested = false;
     this.linkEstablished = false;
     this.setState({

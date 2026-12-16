@@ -791,6 +791,8 @@ export default function RecordingScreen(): ReactElement {
 
         <AppBottomSheet
           ref={deviceSheetRef}
+          snapPoints={['88%']}
+          isScrollable
           onBackdropPress={closeDeviceSheet}
           onDismiss={handleSheetDismiss}
           content={

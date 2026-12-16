@@ -1,5 +1,6 @@
+import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { ReactElement } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { Alert } from 'react-native';
 import {
   AppButton,
   AppPressable,
@@ -208,7 +209,7 @@ export function DeviceSheet({
   );
 
   return (
-    <View className='gap-12 pb-8'>
+    <View className='flex-1 gap-12 pb-8'>
       <View className='flex-row items-center justify-between'>
         <AppText className='text-md-sm sm:text-md font-medium'>录音卡</AppText>
         <AppPressable className='px-8 py-4 active:opacity-60' onPress={onClose}>
@@ -222,7 +223,10 @@ export function DeviceSheet({
         <AppText className='text-xs text-ink-muted'>服务器暂不支持录音卡归属校验，这张卡目前只在本机生效。</AppText>
       ) : null}
 
-      <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={{ gap: 12 }}>
+      <BottomSheetScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ gap: 12, paddingBottom: 24 }}
+        showsVerticalScrollIndicator={false}>
         {session.device ? (
           <View className='gap-12'>
             <View className='flex-row items-center justify-between'>
@@ -416,7 +420,7 @@ export function DeviceSheet({
             />
           </View>
         ) : null}
-      </ScrollView>
+      </BottomSheetScrollView>
     </View>
   );
 }

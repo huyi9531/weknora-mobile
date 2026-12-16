@@ -1050,6 +1050,78 @@ describe('PNoteSession', () => {
       release();
     });
 
+    it('accumulates file-list chunks until the card finishes sending', () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:01', cardState: 'mine' });
+      subscriptionHandlers().onEvent({
+        cmd: '2',
+        state: '0',
+        data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+      });
+
+      subscriptionHandlers().onEvent({
+        cmd: '4',
+        state: '0',
+        data: [
+          { name: 'note20261215-123507.opus', size: 2_780_840, time: 1_390 },
+          { name: 'note20261216-115043.opus', size: 50_640, time: 25 },
+        ],
+      });
+      subscriptionHandlers().onEvent({
+        cmd: '4',
+        state: '0',
+        data: [
+          { name: 'note20261215-094308.opus', size: 14_569_120, time: 7_284 },
+          { name: 'note20261216-113645.opus', size: 1_674_840, time: 837 },
+        ],
+      });
+
+      expect(session.getSnapshot().files.map((file) => file.name)).toEqual([
+        'note20261216-115043.opus',
+        'note20261216-113645.opus',
+        'note20261215-123507.opus',
+        'note20261215-094308.opus',
+      ]);
+      expect(session.getSnapshot().filesSettled).toBe(false);
+
+      subscriptionHandlers().onEvent({ cmd: '4', state: '0', data: [], finish: '1' });
+
+      expect(session.getSnapshot().files).toHaveLength(4);
+      expect(session.getSnapshot().filesSettled).toBe(true);
+
+      release();
+    });
+
+    it('resets the accumulated file-list chunks when a new refresh starts', async () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      session.connect({ name: 'CB08', address: 'D1:A1:D6:00:00:01', cardState: 'mine' });
+      subscriptionHandlers().onEvent({
+        cmd: '2',
+        state: '0',
+        data: { connect_state: 'true', name: 'CB08', address: 'D1:A1:D6:00:00:01' },
+      });
+      await jest.advanceTimersByTimeAsync(400);
+      subscriptionHandlers().onEvent({
+        cmd: '4',
+        state: '0',
+        data: [{ name: 'note20261215-094308.opus', size: 14_569_120, time: 7_284 }],
+      });
+      subscriptionHandlers().onEvent({ cmd: '4', state: '0', data: [], finish: '1' });
+
+      session.refreshFiles();
+      subscriptionHandlers().onEvent({
+        cmd: '4',
+        state: '0',
+        data: [{ name: 'note20261216-113645.opus', size: 1_674_840, time: 837 }],
+      });
+
+      expect(session.getSnapshot().files.map((file) => file.name)).toEqual(['note20261216-113645.opus']);
+
+      release();
+    });
+
     it('settles a file list whose firmware never sends the finish marker', async () => {
       const session = new PNoteSession();
       const release = session.acquire();
