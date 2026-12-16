@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
@@ -25,13 +26,35 @@ import java.net.URL
  */
 class RecordingSyncService : Service() {
   private var worker: Thread? = null
+  private var wakeLock: PowerManager.WakeLock? = null
 
   override fun onCreate() {
     super.onCreate()
     instance = this
     createChannels(this)
+    acquireWakeLock()
     startForeground(SYNC_NOTIFICATION_ID, buildSyncNotification(this))
     Log.i(TAG, "service_create")
+  }
+
+  /**
+   * A foreground service keeps the process alive, but it does not stop the CPU
+   * from suspending when the screen is off. Without a partial wake lock the
+   * upload/poll worker freezes in Doze and misses long ASR/summary completion
+   * until the user wakes the phone. Hold it only for this bounded sync window.
+   */
+  private fun acquireWakeLock() {
+    try {
+      val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+      wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Guohe:recording-sync").apply {
+        setReferenceCounted(false)
+        acquire(WAKE_LOCK_TIMEOUT_MS)
+      }
+      Log.i(TAG, "wake_lock_acquired")
+    } catch (error: Exception) {
+      wakeLock = null
+      Log.w(TAG, "wake_lock_unavailable: ${error.javaClass.simpleName}")
+    }
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -78,6 +101,13 @@ class RecordingSyncService : Service() {
     }
     worker?.interrupt()
     worker = null
+    wakeLock?.let { lock ->
+      if (lock.isHeld) {
+        lock.release()
+      }
+    }
+    wakeLock = null
+    Log.i(TAG, "wake_lock_released")
     stopForeground(STOP_FOREGROUND_REMOVE)
     super.onDestroy()
   }
@@ -191,6 +221,7 @@ class RecordingSyncService : Service() {
     private const val POLL_INTERVAL_MS = 3_000L
     private const val MAX_POLLS = 600
     private const val MAX_MISSING = 10
+    private const val WAKE_LOCK_TIMEOUT_MS = 60 * 60 * 1000L
     private const val EXTRA_RECORDING_ID = "recording_id"
     private const val EXTRA_BASE_URL = "base_url"
     private const val EXTRA_TOKEN = "token"
