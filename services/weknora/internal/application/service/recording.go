@@ -29,9 +29,10 @@ const (
 	// 64k covers the JSON plus whatever the model spends thinking before it
 	// answers; the model's own output ceiling is 131072.
 	recordingSummaryMaxTokens = 65_536
-	// Thinking adds latency on top of ASR-length transcripts, and the other
-	// summary tasks on this queue already use 30 minutes.
-	recordingSummaryTimeout = 30 * time.Minute
+	// Thinking adds latency on top of ASR-length transcripts. Multi-hour
+	// recordings can push the summary past the old 30 minutes, so leave a
+	// comfortable ceiling while keeping the task bounded.
+	recordingSummaryTimeout = 60 * time.Minute
 	// Default thinking level for the summary call. qwen3.8 maps "high" to its
 	// vendor value "medium"; raise it with the override below if needed.
 	recordingSummaryDefaultEffort = api.ReasoningHigh
@@ -90,7 +91,7 @@ func (s *recordingService) Create(
 		meta.DurationSeconds = 0
 	}
 	if meta.DurationSeconds > types.RecordingMaxDurationSeconds {
-		return nil, werrors.NewValidationError("当前版本支持 2 小时内的录音")
+		return nil, werrors.NewValidationError("当前版本支持 12 小时内的录音")
 	}
 	if file.Size <= 0 || file.Size > types.RecordingMaxFileSizeBytes {
 		return nil, werrors.NewValidationError("录音文件不能超过 128MB")
@@ -642,7 +643,7 @@ func collectChatStream(
 
 func (s *recordingService) enqueueTranscribe(ctx context.Context, tenantID uint64, creatorID, id string) error {
 	return s.enqueueRecordingTask(ctx, types.TypeRecordingTranscribe, types.QueueChatAttachment,
-		tenantID, creatorID, id, asynq.MaxRetry(2), asynq.Timeout(2*time.Hour))
+		tenantID, creatorID, id, asynq.MaxRetry(2), asynq.Timeout(4*time.Hour))
 }
 
 func (s *recordingService) enqueueSummarize(ctx context.Context, tenantID uint64, creatorID, id string) error {

@@ -31,8 +31,9 @@ const (
 )
 
 const (
-	// RecordingMaxDurationSeconds is the P0 product limit (2 hours).
-	RecordingMaxDurationSeconds = 2 * 60 * 60
+	// RecordingMaxDurationSeconds mirrors the PRD's long-recording ceiling (12 hours).
+	// The earlier 2 h P0 cap rejected real multi-hour meetings at upload time.
+	RecordingMaxDurationSeconds = 12 * 60 * 60
 	// RecordingMaxFileSizeBytes is the P0 upload limit (128 MiB).
 	RecordingMaxFileSizeBytes = 128 << 20
 	// RecordingDraftTTL is how long an unarchived recording remains on the server.

@@ -42,7 +42,9 @@ func New(cfg Config) *Client { return &Client{cfg: cfg} }
 
 const (
 	defaultPollInterval = 2 * time.Second
-	maxTaskWait         = 30 * time.Minute
+	// Long recordings (up to the product's 12 h ceiling) take well over the old
+	// 30 minutes to transcribe; keep the poll bounded but leave real headroom.
+	maxTaskWait = 2 * time.Hour
 )
 
 // nativeBase removes the OpenAI-compatible suffix, then appends the native

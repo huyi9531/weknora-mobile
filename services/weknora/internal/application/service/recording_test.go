@@ -115,6 +115,22 @@ func TestRecordingServiceCreateIsIdempotentAndEnqueuesOnce(t *testing.T) {
 	require.Len(t, enqueuer.taskTypes, 1, "a retry must not enqueue a duplicate task")
 }
 
+func TestRecordingServiceAcceptsMultiHourRecordings(t *testing.T) {
+	files := &recordingTestFileService{}
+	enqueuer := &recordingTestEnqueuer{}
+	svc := NewRecordingService(repository.NewRecordingRepository(recordingTestDB(t)), files, nil, nil, nil, nil, enqueuer)
+
+	// A two-and-a-half-hour meeting must sync; the old 2 h ceiling rejected it
+	// before saving the audio at all.
+	created, err := svc.Create(context.Background(), 7, "user-1", recordingTestUpload(t, "note.ogg", []byte("ogg")), types.RecordingCreateMeta{
+		ID: "9f3b7c1e-3e77-4f0e-b6b8-8d4ecb1f5a2d", DurationSeconds: 9000,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 9000, created.DurationSeconds)
+	require.Equal(t, 1, files.saved)
+	require.Equal(t, []string{types.TypeRecordingTranscribe}, enqueuer.taskTypes)
+}
+
 func TestRecordingServiceRejectsProductLimits(t *testing.T) {
 	files := &recordingTestFileService{}
 	svc := NewRecordingService(repository.NewRecordingRepository(recordingTestDB(t)), files, nil, nil, nil, nil, &recordingTestEnqueuer{})
@@ -123,7 +139,7 @@ func TestRecordingServiceRejectsProductLimits(t *testing.T) {
 	_, err := svc.Create(context.Background(), 7, "user-1", upload, types.RecordingCreateMeta{
 		ID: "9f3b7c1e-3e77-4f0e-b6b8-8d4ecb1f5a2d", DurationSeconds: types.RecordingMaxDurationSeconds + 1,
 	})
-	require.ErrorContains(t, err, "2 小时")
+	require.ErrorContains(t, err, "12 小时")
 	require.Equal(t, 0, files.saved)
 }
 
