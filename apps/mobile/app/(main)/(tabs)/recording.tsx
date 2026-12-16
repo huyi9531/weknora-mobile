@@ -343,24 +343,57 @@ export default function RecordingScreen(): ReactElement {
       }
 
       const file = picked.assets[0];
-      const durationSeconds = await readAudioDuration(file.uri);
+      // Imported audio starts in the foreground too. Hold the same service
+      // anchor and sync window as a card import so a lock during upload/poll
+      // still finishes and posts the ready notification.
+      const releaseSyncWindow = recordingEngine.beginForegroundSyncWindow();
+      const handedOff = startRecordingSyncSafely('', '', '');
 
-      recordingLog('import_audio_selected', {
-        ext: /\.([a-z0-9]+)$/i.exec(file.name ?? '')?.[1]?.toLowerCase() ?? null,
-        size: file.size ?? null,
-        durationSeconds,
-      });
-      const local = recordingEngine.ingestUpload({
-        audioUri: file.uri,
-        audioBytes: file.size ?? undefined,
-        durationSeconds,
-        title: file.name?.replace(/\.[^.]+$/, ''),
-        fileName: file.name,
-      });
+      try {
+        const durationSeconds = await readAudioDuration(file.uri);
 
-      void recordingEngine.startProcessing(local.id).catch(() => {
-        ToastService.showError('导入的音频上传失败，可以稍后在列表里重试。');
-      });
+        recordingLog('import_audio_selected', {
+          ext: /\.([a-z0-9]+)$/i.exec(file.name ?? '')?.[1]?.toLowerCase() ?? null,
+          size: file.size ?? null,
+          durationSeconds,
+        });
+        const local = recordingEngine.ingestUpload({
+          audioUri: file.uri,
+          audioBytes: file.size ?? undefined,
+          durationSeconds,
+          title: file.name?.replace(/\.[^.]+$/, ''),
+          fileName: file.name,
+        });
+
+        recordingLog('import_audio_ingest', {
+          id: local.id,
+          durationSeconds,
+          bytes: file.size ?? null,
+          handedOff,
+        });
+
+        void recordingEngine
+          .startProcessing(local.id, {
+            onUploadAccepted: (accepted) => {
+              const pollHandedOff = startRecordingSyncSafely(accepted.id, getBaseUrl(), getAccessToken() ?? '');
+
+              recordingLog('import_audio_poll_handoff', { id: accepted.id, handedOff: pollHandedOff });
+            },
+          })
+          .catch((error) => {
+            recordingError('import_audio_upload_failed', {
+              id: local.id,
+              message: error instanceof Error ? error.message : String(error),
+            });
+            pnote.stopRecordingSync();
+            ToastService.showError('导入的音频上传失败，可以稍后在列表里重试。');
+          });
+      } catch (error) {
+        pnote.stopRecordingSync();
+        throw error;
+      } finally {
+        releaseSyncWindow();
+      }
     } catch (error) {
       recordingError('import_audio_failed', {
         message: error instanceof Error ? error.message : String(error),
