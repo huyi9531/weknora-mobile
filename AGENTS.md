@@ -71,6 +71,7 @@ adb reverse tcp:8080 tcp:8080   # 手机用 http://localhost:8080 访问 PC 的�
 - App 的生产服务地址已内置为 `https://mh.sgszai.com/weknora`，登录页不再提供服务器地址输入；release 构建忽略 `EXPO_PUBLIC_WEKNORA_API_URL`，只有本地开发包可用它覆盖。
 - 本地调试可直接 `adb reverse tcp:8080 tcp:8080` 后在开发环境设置 `EXPO_PUBLIC_WEKNORA_API_URL=http://localhost:8080`；不要把这个变量带进 release 构建。
 - 真机验证必须读 `logcat`；`UIManagerHelper` soft exception 是已知的 RN Modal 问题，当前应保持为 0；`UiAutomation` 的 FATAL 来自 uiautomator 工具进程，不是 App 崩溃。
+- 同步/整理问题排查：JS 侧日志统一前缀 `[GuoheSync]`（release 包也在 `ReactNativeJS` 标签下），`adb logcat | grep GuoheSync` 能串起 app_state → resume → card_connect/files_list → transfer_* → fgs_handoff → upload_* → poll_*；原生看 `PNoteTrace`（进度 10% 分桶、Ogg 转换耗时/大小、finish）与 `RecordingSyncService`（worker/poll_terminal/give_up）；服务端 grep `recording create|transcribe|summary`。日志只带 id/状态/计数/耗时，**禁止**新增 token、逐字稿、纪要、导入文件名或用户标识。
 
 ## 常见改动怎么做
 
