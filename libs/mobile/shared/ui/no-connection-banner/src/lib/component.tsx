@@ -19,8 +19,8 @@ export function NoConnectionBanner({ isVisible = false, className }: NoConnectio
         'absolute flex-1 top-[0] h-40 left-content-offset right-content-offset z-50 px-12 py-8 bg-status-warning-light rounded-2xl flex-row gap-8 items-center justify-center',
         className,
       )}>
-      <Icon name='noWifi' className='color-black' />
-      <AppText className='font-medium text-black'>{translate('TEXT_YOU_ARE_OFFLINE')}</AppText>
+      <Icon name='noWifi' className='color-status-warning-text' />
+      <AppText className='font-medium text-status-warning-text'>{translate('TEXT_YOU_ARE_OFFLINE')}</AppText>
     </View>
   );
 }

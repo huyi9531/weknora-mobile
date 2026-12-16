@@ -179,8 +179,9 @@ function App(): ReactElement | null {
       <View className='bg-background-primary flex-1'>
         <StatusBar
           className='bg-background-primary'
-          barStyle='dark-content'
-          translucent />
+          barStyle={isDarkColorScheme ? 'light-content' : 'dark-content'}
+          translucent
+        />
         <Stack>
           <Stack.Screen
             name='index'

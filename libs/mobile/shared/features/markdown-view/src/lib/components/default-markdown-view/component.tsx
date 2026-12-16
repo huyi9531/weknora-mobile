@@ -1,6 +1,5 @@
 import markdownIt from 'markdown-it';
 import markdownItMath from 'markdown-it-math/no-default-renderer';
-import { colorScheme } from 'nativewind';
 import React, { ReactElement, ReactNode, useCallback, useMemo } from 'react';
 import Markdown, { ASTNode, MarkdownProps, RenderRules } from 'react-native-markdown-display';
 import { CitationPrefix } from '@open-webui-react-native/mobile/chat/features/use-citations';
@@ -39,6 +38,24 @@ export function DefaultMarkdownView({
 }: AppMarkdownViewProps): ReactElement {
   const { isDarkColorScheme } = useColorScheme();
   const textColor = elementTextColor || (isDarkColorScheme ? colors.darkTextPrimary : colors.textPrimary);
+  const themedMarkdownStyles = useMemo(
+    () => ({
+      hr: {
+        backgroundColor: isDarkColorScheme ? colors.gray700 : colors.gray200,
+        marginTop: 0.5 * rem,
+        marginBottom: 0.5 * rem,
+      },
+      citation_link: {
+        color: isDarkColorScheme ? colors.textForeground : colors.textPrimary,
+        backgroundColor: isDarkColorScheme ? colors.gray700 : colors.gray75,
+        textDecorationLine: 'none' as const,
+      },
+      blockquote: {
+        backgroundColor: isDarkColorScheme ? colors.gray700 : colors.gray75,
+      },
+    }),
+    [isDarkColorScheme],
+  );
   const openFenceBody = useMemo(
     () => (isContentReady || typeof children !== 'string' ? null : getOpenFenceBody(children)),
     [children, isContentReady],
@@ -210,7 +227,7 @@ export function DefaultMarkdownView({
           return (
             <AppText
               key={`link-${node.key}`}
-              style={[styles.link, markdownStyles.citation_link]}
+              style={[styles.link, styles.citation_link]}
               onPress={() => onCitationPress?.(id)}>
               {`\u00A0${content}\u00A0`}
             </AppText>
@@ -256,6 +273,7 @@ export function DefaultMarkdownView({
     <Markdown
       style={{
         ...markdownStyles,
+        ...themedMarkdownStyles,
         body: { ...markdownStyles.body, color: textColor },
         code_inline: { backgroundColor: isDarkColorScheme ? colors.gray700 : colors.gray75 },
       }}
@@ -314,22 +332,9 @@ const markdownStyles = createStyles({
     lineHeight: 1.29 * rem,
     color: colors.codeInline,
   },
-  hr: {
-    backgroundColor: colorScheme.get() === 'dark' ? colors.gray700 : colors.gray200,
-    marginTop: 0.5 * rem,
-    marginBottom: 0.5 * rem,
-  },
   code_inline_color: {
     color: colors.codeInline,
     fontSize: rem * 0.8,
     fontWeight: '600',
-  },
-  citation_link: {
-    color: colorScheme.get() === 'dark' ? colors.textForeground : colors.textPrimary,
-    backgroundColor: colorScheme.get() === 'dark' ? colors.gray700 : colors.gray75,
-    textDecorationLine: 'none',
-  },
-  blockquote: {
-    backgroundColor: colorScheme.get() === 'dark' ? colors.gray700 : colors.gray75,
   },
 });

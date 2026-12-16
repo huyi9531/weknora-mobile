@@ -66,6 +66,8 @@
     --status-success-light: #22362a;
     --status-danger-light: #3a2326;
     --status-warning-light: #3a3222;
+    --status-warning-orange: #ffb066;
+    --status-warning-orange-light: #3a2d1f;
 
     --background-primary: #222526;
     --background-secondary: #32393c;

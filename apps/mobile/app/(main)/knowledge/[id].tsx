@@ -2,6 +2,7 @@ import { AppMarkdownView } from '@open-webui-react-native/mobile/shared/features
 import { PNoteImportContent } from '@open-webui-react-native/mobile/shared/features/pnote';
 import { useAudioRecorder } from '@open-webui-react-native/mobile/shared/features/use-audio-recorder';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
+import { colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import {
   AppBottomSheet,
   AppButton,
@@ -47,6 +48,31 @@ const ACTIVE_STATUSES = new Set(['pending', 'processing', 'finalizing']);
 const escapeHtml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+const previewBaseCss = (isDark: boolean): string => {
+  const background = isDark ? colors.darkBackgroundPrimary : colors.backgroundPrimary;
+  const text = isDark ? colors.darkInkBody : colors.textPrimary;
+
+  return `html{color-scheme:${isDark ? 'dark' : 'light'};background:${background} !important}body{margin:0;padding:16px;background:${background} !important;color:${text} !important;font-family:sans-serif;font-size:16px;line-height:1.7}pre{margin:0;white-space:pre-wrap;word-break:break-word;font-family:monospace}`;
+};
+
+/** Adds the theme stylesheet without assuming the document has a <head>. */
+const themeHtmlDocument = (raw: string, css: string): string => {
+  const style = `<style>${css}</style>`;
+
+  if (/<\/head>/i.test(raw)) {
+    return raw.replace(/<\/head>/i, `${style}</head>`);
+  }
+
+  if (/<html[^>]*>/i.test(raw)) {
+    return raw.replace(
+      /<html[^>]*>/i,
+      (match) => `${match}<head><meta name="viewport" content="width=device-width, initial-scale=1">${style}</head>`,
+    );
+  }
+
+  return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${style}</head><body>${raw}</body></html>`;
+};
+
 const plainSnippet = (value: string): string =>
   value
     .replace(/^#{1,6}\s+.*$/gm, '')
@@ -85,6 +111,11 @@ const parseStatusLabel = (status: string): string => {
 };
 
 export default function KnowledgeDetailScreen(): ReactElement {
+  const { isDarkColorScheme } = useColorScheme();
+  const iconMutedColor = isDarkColorScheme ? colors.darkInkMuted : colors.inkMuted;
+  const iconFaintColor = isDarkColorScheme ? colors.darkInkMuted : colors.inkFaint;
+  const searchPlaceholderColor = isDarkColorScheme ? colors.darkInkMuted : colors.inkFaint2;
+  const previewBackground = isDarkColorScheme ? colors.darkBackgroundPrimary : colors.backgroundPrimary;
   const params = useLocalSearchParams<{ id: string }>();
   const knowledgeBaseId = Array.isArray(params.id) ? params.id[0] : params.id;
   const queryClient = useQueryClient();
@@ -582,7 +613,10 @@ export default function KnowledgeDetailScreen(): ReactElement {
 
     if (contentType.startsWith('image/')) {
       return (
-        <WebView source={{ uri: `data:${contentType};base64,${base64}` }} style={{ height: 420, borderRadius: 12 }} />
+        <WebView
+          source={{ uri: `data:${contentType};base64,${base64}` }}
+          style={{ height: 420, borderRadius: 12, backgroundColor: previewBackground }}
+        />
       );
     }
 
@@ -605,11 +639,14 @@ export default function KnowledgeDetailScreen(): ReactElement {
         );
       }
 
+      const css = previewBaseCss(isDarkColorScheme);
       const html = contentType.includes('html')
-        ? text
-        : `<html><body style="padding:16px;font-family:sans-serif;font-size:16px;line-height:1.7"><pre style="white-space:pre-wrap;word-break:break-word">${escapeHtml(text)}</pre></body></html>`;
+        ? themeHtmlDocument(text, css)
+        : `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body><pre>${escapeHtml(text)}</pre></body></html>`;
 
-      return <WebView source={{ html }} style={{ height: 420, borderRadius: 12 }} />;
+      return (
+        <WebView source={{ html }} style={{ height: 420, borderRadius: 12, backgroundColor: previewBackground }} />
+      );
     }
 
     return (
@@ -633,7 +670,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
             name='file'
             width={16}
             height={16}
-            color='#6B6F76' />
+            color={iconMutedColor} />
         </View>
         <View className='flex-1'>
           <AppText className='text-[14px] text-ink' numberOfLines={1}>
@@ -719,12 +756,12 @@ export default function KnowledgeDetailScreen(): ReactElement {
               name='search'
               width={15}
               height={15}
-              color='#8A867E' />
+              color={iconFaintColor} />
             <TextInput
               value={searchText}
               onChangeText={setSearchText}
               placeholder='在文档里搜…'
-              placeholderTextColor='#B4B0A8'
+              placeholderTextColor={searchPlaceholderColor}
               returnKeyType='search'
               className='flex-1 p-0 text-[13.5px] text-ink'
               onSubmitEditing={() => setSearchQuery(searchText.trim())}
@@ -740,7 +777,7 @@ export default function KnowledgeDetailScreen(): ReactElement {
                   name='close'
                   width={14}
                   height={14}
-                  color='#8A867E' />
+                  color={iconFaintColor} />
               </AppPressable>
             ) : null}
           </View>

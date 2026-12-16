@@ -64,6 +64,8 @@ export const colors = {
   darkWash: '#2C3033',
   darkPaper: '#222526',
   darkKbCanvas: '#1B1E20',
+  darkStatusWarningOrange: '#FFB066',
+  darkStatusWarningOrangeLight: '#3A2D1F',
 
   darkBackgroundPrimary: '#222526',
 };

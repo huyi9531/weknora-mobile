@@ -1,4 +1,5 @@
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
+import { colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import {
   AppButton,
   AppImage,
@@ -23,6 +24,8 @@ import { router } from 'expo-router';
 import { ReactElement, useState } from 'react';
 
 export default function SignUpScreen(): ReactElement {
+  const { isDarkColorScheme } = useColorScheme();
+  const eyeIconColor = isDarkColorScheme ? colors.darkInkMuted : colors.inkFaint;
   const { resetToCreateChatScreen } = useInitialNavigation();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -90,7 +93,7 @@ export default function SignUpScreen(): ReactElement {
       <View className='flex-1 w-full max-w-[420px] self-center px-24 pt-36 pb-24'>
         <View className='items-center gap-6 mb-28'>
           <AppImage
-            source={Images.aiLogo}
+            source={isDarkColorScheme ? Images.aiLogoDark : Images.aiLogo}
             cachePolicy='none'
             style={{ width: 64, height: 64 }}
             contentFit='contain'
@@ -174,7 +177,7 @@ export default function SignUpScreen(): ReactElement {
                     name={passwordVisible ? 'eyeClosed' : 'eye'}
                     width={18}
                     height={18}
-                    color='#8A867E' />
+                    color={eyeIconColor} />
                 </AppPressable>
               }
             />
@@ -210,7 +213,7 @@ export default function SignUpScreen(): ReactElement {
                     name={confirmVisible ? 'eyeClosed' : 'eye'}
                     width={18}
                     height={18}
-                    color='#8A867E' />
+                    color={eyeIconColor} />
                 </AppPressable>
               }
             />

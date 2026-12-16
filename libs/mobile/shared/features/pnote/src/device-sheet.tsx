@@ -396,7 +396,7 @@ export function DeviceSheet({
                   disabled={isBusy || session.gainSaving}
                   onPress={() => onSetGain(option.value)}>
                   <AppText
-                    className={session.gain === option.value ? 'text-xs text-background-primary' : 'text-xs text-ink'}>
+                    className={session.gain === option.value ? 'text-xs text-text-foreground' : 'text-xs text-ink'}>
                     {option.label}
                   </AppText>
                 </AppPressable>

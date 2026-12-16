@@ -46,6 +46,8 @@ const PAIRS = [
   ['--text-primary', 'darkTextPrimary'],
   ['--text-secondary', 'darkTextSecondary'],
   ['--background-primary', 'darkBackgroundPrimary'],
+  ['--status-warning-orange', 'darkStatusWarningOrange'],
+  ['--status-warning-orange-light', 'darkStatusWarningOrangeLight'],
 ];
 
 const readDarkBlock = (css) => {

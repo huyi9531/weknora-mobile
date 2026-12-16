@@ -1,5 +1,6 @@
 import { useSelector } from '@legendapp/state/react';
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
+import { colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import {
   AppBottomSheet,
   AppHeader,
@@ -25,24 +26,31 @@ const SettingRow = ({
   label: string;
   value?: string;
   onPress?: () => void;
-}): ReactElement => (
-  <AppPressable
-    className='flex-row items-center gap-10 border-b border-line py-[13px] active:opacity-60'
-    onPress={onPress}>
-    <Icon
-      name={icon}
-      width={17}
-      height={17}
-      color='#6B6F76' />
-    <AppText className='text-[15px] text-ink'>{label}</AppText>
-    {value ? <AppText className='ml-auto text-[13px] text-ink-faint'>{value}</AppText> : null}
-    {onPress ? <Icon
-      name='chevronRight'
-      width={14}
-      height={14}
-      color='#B4B0A8' /> : null}
-  </AppPressable>
-);
+}): ReactElement => {
+  const { isDarkColorScheme } = useColorScheme();
+
+  return (
+    <AppPressable
+      className='flex-row items-center gap-10 border-b border-line py-[13px] active:opacity-60'
+      onPress={onPress}>
+      <Icon
+        name={icon}
+        width={17}
+        height={17}
+        color={isDarkColorScheme ? colors.darkInkMuted : colors.inkMuted} />
+      <AppText className='text-[15px] text-ink'>{label}</AppText>
+      {value ? <AppText className='ml-auto text-[13px] text-ink-faint'>{value}</AppText> : null}
+      {onPress ? (
+        <Icon
+          name='chevronRight'
+          width={14}
+          height={14}
+          color={isDarkColorScheme ? colors.darkInkMuted : colors.inkFaint2}
+        />
+      ) : null}
+    </AppPressable>
+  );
+};
 
 export default function SettingsScreen(): ReactElement {
   const user = useSelector(weknoraAuth$.user);

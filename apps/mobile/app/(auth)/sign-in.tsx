@@ -1,4 +1,5 @@
 import { ScreenWrapper } from '@open-webui-react-native/mobile/shared/ui/screen-wrapper';
+import { colors, useColorScheme } from '@open-webui-react-native/mobile/shared/ui/styles';
 import {
   AppButton,
   AppImage,
@@ -39,6 +40,8 @@ const errorText = (error: unknown): string => {
 };
 
 export default function SignInScreen(): ReactElement {
+  const { isDarkColorScheme } = useColorScheme();
+  const eyeIconColor = isDarkColorScheme ? colors.darkInkMuted : colors.inkFaint;
   const { resetToCreateChatScreen } = useInitialNavigation();
   const passwordRef = useRef<TextInput>(null);
   const [email, setEmail] = useState('');
@@ -79,7 +82,7 @@ export default function SignInScreen(): ReactElement {
       <View className='flex-1 w-full max-w-[420px] self-center px-24 pt-48 pb-24'>
         <View className='items-center gap-8 mb-40'>
           <AppImage
-            source={Images.aiLogo}
+            source={isDarkColorScheme ? Images.aiLogoDark : Images.aiLogo}
             cachePolicy='none'
             style={{ width: 76, height: 76 }}
             contentFit='contain'
@@ -138,7 +141,7 @@ export default function SignInScreen(): ReactElement {
                   name={passwordVisible ? 'eyeClosed' : 'eye'}
                   width={18}
                   height={18}
-                  color='#8A867E' />
+                  color={eyeIconColor} />
               </AppPressable>
             }
           />

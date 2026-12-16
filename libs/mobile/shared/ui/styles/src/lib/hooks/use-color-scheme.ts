@@ -9,10 +9,11 @@ interface UseColorSchemeResult {
 
 export function useColorScheme(): UseColorSchemeResult {
   const { colorScheme, setColorScheme, toggleColorScheme } = useNativewindColorScheme();
+  const resolved: 'dark' | 'light' = colorScheme === 'dark' ? 'dark' : 'light';
 
   return {
-    colorScheme: colorScheme ?? 'dark',
-    isDarkColorScheme: colorScheme === 'dark',
+    colorScheme: resolved,
+    isDarkColorScheme: resolved === 'dark',
     setColorScheme,
     toggleColorScheme,
   };
