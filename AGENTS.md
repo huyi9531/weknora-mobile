@@ -162,7 +162,7 @@ go build ./cmd/server
 
 ## 提交与 PR 规范
 
-- `origin` 是 `huyi9531/weknora-mobile`；`upstream` 是 `RonasIT/open-webui-react-native`。只 push origin，绝不 push upstream。
+- 只维护自己的项目：远端只使用 `origin`（`huyi9531/weknora-mobile`），不配置/不跟进原上游（Open WebUI React Native）仓库；只 push `origin`。
 - 功能分支按任务新建，不把无关改动混进同一分支（例：`feat/pnote-recording-card`、`feat/ios-pnote-bridge`）；遵循全局 Git 规则：显式路径 `git add`，不 `git add -A`；每个验证通过的小目标单独提交；默认不 push，用户明确要求时才推。
 - `.agents/`（方案/ledger）随仓库版本化，便于追溯；只放文本记录，不放密钥、截图或临时产物。
 
