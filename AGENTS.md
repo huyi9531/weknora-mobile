@@ -38,8 +38,8 @@ services/weknora/                    WeKnora 0.9.0 后端 + Vue 管理前端（�
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `npm install`                                                                                 | 安装依赖；npm workspaces（`apps/*`）+ `node-linker=hoisted`  |
 | `npx nx test shared/data-access/weknora --runInBand`                                          | **首选验证**：WeKnora 数据层 62 条单测                       |
-| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定/同步交接 100 条单测                |
-| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 39 条单测                             |
+| `npx nx test mobile-shared-features-pnote --runInBand`                                        | 录音卡 mock/事件/会话/缓存/绑定/同步交接 102 条单测                |
+| `npx nx test mobile-shared-features-recordings --runInBand`                                   | 录音本地存储/引擎/分享 43 条单测                             |
 | `npx tsc -p libs/shared/data-access/weknora/tsconfig.lib.json --noEmit`                       | 数据层类型检查                                               |
 | `cd apps/mobile && npx expo export --platform android --output-dir ../../dist/weknora-export` | 验证 Metro 能完整打包 Android bundle（不改原生）             |
 | `cd apps/mobile && npx expo prebuild -p android --clean --no-install`                         | 重新生成 `apps/mobile/android`；会删除该目录                 |
@@ -120,7 +120,7 @@ npx nx test mobile-shared-features-pnote --runInBand
 npx nx test mobile-shared-features-recordings --runInBand
 ```
 
-当前 WeKnora 数据层 11 个 suite / 62 条测试 + 录音卡 mock/事件/会话/缓存/绑定/同步交接 5 个 suite / 100 条测试 + 录音记录 4 个 suite / 39 条测试，必须全绿。涉及 UI/原生时再追加：
+当前 WeKnora 数据层 11 个 suite / 62 条测试 + 录音卡 mock/事件/会话/缓存/绑定/同步交接 5 个 suite / 102 条测试 + 录音记录 4 个 suite / 43 条测试，必须全绿。涉及 UI/原生时再追加：
 
 ```bash
 cd apps/mobile
@@ -250,7 +250,9 @@ go build ./cmd/server
 
 **已知未修**：`AppBottomSheet` 里用 `Alert.alert` 做确认在真机上弹不出来或点不掉（`back` 无效，`uiautomator` 抓不到节点），**列表页的确认框正常**，只在 sheet 内失效——换卡与「其他账号」提示目前只在 HTTP 层可用，官方路径是改用 sheet 内嵌确认区。
 
-**固件怪癖**：空闲会自动关机（表现是 `BTA_GATTC_Open` 后等不到 `connection state=2`，12 秒被我们的超时断开；排查顺序：卡是否关机 → 侧键 2 秒让指示灯常亮 → 有没有别的手机连着）；连接成功事件可能是 `connect_state:"true"` 而非 `"1"`；文件列表会先发真实文件再发空 `finish:1`，空包不能覆盖已有列表；重连时 `name/address` 可能是字符串 `"null"`，解析层要过滤、设备名坏了用「录音卡」兜底；扫描不到 CB08 先查并停掉系统 `com.milink.service`。真机确实回 SN（`sD1A1D6000001` 形式，小写 `s` + MAC 主体），UI 只显示尾 6 位，所以 MAC 兜底路径正常走不到。
+**固件怪癖**：空闲会自动关机（表现是 `BTA_GATTC_Open` 后等不到 `connection state=2`，12 秒被我们的超时断开；排查顺序：卡是否关机 → 侧键 2 秒让指示灯常亮 → 有没有别的手机连着）；连接成功事件可能是 `connect_state:"true"` 而非 `"1"`；**文件列表 `cmd:4` 是分包发送的（每包通常 4 条，真机 68 条分 17 包），必须按 name 去重累积并全局排序，不能每包覆盖——否则只剩最后 4 条，老的多小时录音全消失；空 `finish:1` 只是结束标记，不能覆盖累计列表；refreshFiles/重连/断开要重置缓冲**；重连时 `name/address` 可能是字符串 `"null"`，解析层要过滤、设备名坏了用「录音卡」兜底；扫描不到 CB08 先查并停掉系统 `com.milink.service`。真机确实回 SN（`sD1A1D6000001` 形式，小写 `s` + MAC 主体），UI 只显示尾 6 位，所以 MAC 兜底路径正常走不到。
+
+**设备 Sheet 滚动**：待同步文件可能 60+ 条，必须用 `AppBottomSheet` 的 `isScrollable` + 固定 `snapPoints`（当前 `['88%']`）+ `DeviceSheet` 内部 `BottomSheetScrollView`；默认 dynamic sizing + 普通 RN `ScrollView(maxHeight)` 会被 sheet 手势吃掉，滑不动。
 
 **页面与生命周期**：录音 Tab 通过 `(tabs)/_layout.tsx` 持有 session，切 Tab 不重连（先试上次地址 5 秒，失败再扫 15 秒）。空闲按前后台 5 分钟 / 60 秒休眠，**停止录音后同样按前后台判定**（写死 60 秒会让前台一分钟就掉线）；录音、传输、上传、灵敏度写入中不断开。`acquire()` 引用计数，最后一个使用者释放才断开（录音中除外）。
 
@@ -290,7 +292,7 @@ go build ./cmd/server
 - 单通道：`startTransfer` 第一件事是 `cancelTransfer("previous transfer replaced")`；同时发起两个入库会互相取消（界面就是 `transfer cancelled` + 两条「同步中」），入库入口只能有一个（`ingestStoppedRecording`）。
 - 等待期间不要 `refreshFiles()`：它会重建 BLE 会话（胶囊名字闪一次），后续传输必然 0 字节；只等事件。
 
-**上传与纪要**：上传走 `/api/v1/recordings`（客户端用 `expo-file-system` 的 `File.upload` 流式 multipart，别把整文件读进 JS），`RecordingEngine` 自动轮询转写/总结（旧 KB `uploadDocumentFile` 只保留兼容）；录完默认保留卡上的文件，删除需手动。上限 12 小时 / 128MB（`RecordingMaxDurationSeconds` / `RecordingMaxFileSizeBytes`，按 PRD 放宽；2026-12-16 前是 2 小时，真实 2h+ 会议会被 400 拒收），超限服务端 400，本地音频保留并可在详情页重试；12 小时章节化仍属 P1，不要进一步放宽。上传失败把 HTTP status 写进 `error.status`，`autoRetryUploadFailures` 只自动重试 408/429/5xx 与无 status 的网络错误，4xx 不重传；服务端草稿 404（`recording_missing`）时点重试会重新上传本地音频。`ingestCardFile` 无论自动停录还是设备面板手动同步都先起空白 `RecordingSyncService` 抢占传输窗口（失败置 `fileStatuses` error 并停服务，传输中前台用 `setKeepScreenOn` 保持屏幕常亮）；上传交给真实 id 后由 `RecordingSyncService` 前台服务保持传输与轮询（`/api/v1/recordings/:id`，ready/failed 发本地通知、正文不含纪要，token 只在内存 Intent），其他情况后台不保证传输。AI 整理后若标题仍是「录音 YYYY-MM-DD HH:mm」，用 `summary.title` 覆盖列表标题（用户手改过的不覆盖）。无语音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 视为空转写，不是失败。
+**上传与纪要**：上传走 `/api/v1/recordings`（客户端用 `expo-file-system` 的 `File.upload` 流式 multipart，别把整文件读进 JS），`RecordingEngine` 自动轮询转写/总结（旧 KB `uploadDocumentFile` 只保留兼容）；录完默认保留卡上的文件，删除需手动。上限 12 小时 / 128MB（`RecordingMaxDurationSeconds` / `RecordingMaxFileSizeBytes`，按 PRD 放宽；2026-12-16 前是 2 小时，真实 2h+ 会议会被 400 拒收），超限服务端 400，本地音频保留并可在详情页重试；12 小时章节化仍属 P1，不要进一步放宽。上传失败把 HTTP status 写进 `error.status`，`autoRetryUploadFailures` 只自动重试 408/429/5xx 与无 status 的网络错误，4xx 不重传；服务端草稿 404（`recording_missing`）时点重试会重新上传本地音频。`ingestCardFile`/`importAudio` 都先起空白 `RecordingSyncService` 抢占传输窗口，并用 `recordingEngine.beginForegroundSyncWindow()` 包住本次任务：该窗口内即使锁屏 `AppState=background` 也允许上传发起（普通后台仍受 `canUpload` 守卫）；`upload_ok` 后通过 `startProcessing(id,{onUploadAccepted})` 才把真实 id 交给 `RecordingSyncService` 轮询（不要在 `upload_ok` 前启动，否则 30s `missing_row` 会自停）；失败置 error 并 `stopRecordingSync`。`RecordingSyncService` 启动即持 `PARTIAL_WAKE_LOCK`（60 分钟超时，销毁释放，日志 `wake_lock_acquired/released`），否则长录音传输/上传/等 ASR 时 CPU 在 Doze 休眠、原生轮询会被冻住；上传交给真实 id 后服务保持轮询（`/api/v1/recordings/:id`，ready/failed 发本地通知、正文不含纪要，token 只在内存 Intent），其他情况后台不保证传输。AI 整理后若标题仍是「录音 YYYY-MM-DD HH:mm」，用 `summary.title` 覆盖列表标题（用户手改过的不覆盖）。无语音的 DashScope `SUCCESS_WITH_NO_VALID_FRAGMENT` 视为空转写，不是失败。
 - 导入本地音频：录音 Tab「最近录音」右侧「导入音频」→ `expo-document-picker` → `recordingEngine.ingestUpload()`（`source='upload'`，不走卡片归属校验）→ 复用同一条上传链路；`PNoteImportContent` 的清理交给共享会话的 `acquire/release`。时长用 `readAudioDuration()`（`createAudioPlayer` 轮询 3 秒），**必须保留原扩展名**（`sourceFileName`）：engine 默认命名 `${id}.ogg`，导入 mp3 会被服务端按 ogg 解析而失败。
 - 厂商 SDK 资料：`docs/pnote-ios-sdk/`（`libPNote.a` + `PNode.h`）、`docs/pnote-android-sdk/`（AAR）、`docs/android|iOS SDK开发文档*.md`；运行时副本在 `apps/mobile/modules/pnote/{android,ios}/libs/`，两处都保留。
 - **iOS 桥**在 `apps/mobile/modules/pnote/ios/`：`PNote.podspec`（vendored 静态库，副本 `libs/libPNoteSDK.a`）、`PNoteModule.swift`（33 函数 + 4 事件，逐条端口自 Kotlin）、`PNoteShim.m`（`PNode` 单例出口）。Ogg 封装写成 C（`OggOpus.c`）而不是 Swift——它是唯一纯逻辑，C 才能在 Windows 上验：`bash apps/mobile/modules/pnote/tools/test-ogg-opus.sh`（CRC 对 `mock-note.ogg` 自校 + ffprobe 认容器）。两端必须产出同一种容器：40 字节裸 Opus 帧 → OpusHead/OpusTags + 每帧一页，granule 960，末页 EOS。
