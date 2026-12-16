@@ -266,6 +266,10 @@ export const mockPNote = {
   stopRecordingSync: (): void => {
     // No-op for the mock.
   },
+
+  setKeepScreenOn: (): void => {
+    // No-op for the mock.
+  },
 };
 
 export function subscribeMockPNote(nextHandlers: MockHandlers): () => void {

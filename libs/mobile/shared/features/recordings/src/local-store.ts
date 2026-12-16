@@ -37,7 +37,7 @@ export interface LocalRecording {
   // Local-only checklist state; never sent to the server.
   todoChecks?: Record<string, boolean>;
   exports: Array<WkRecordingExport>;
-  error?: { stage?: string; code: string; message?: string };
+  error?: { stage?: string; code: string; message?: string; status?: number };
   updatedAt: number;
   // tenantId:userId. Legacy rows written before account scoping have no owner
   // and are only adopted after the server confirms the signed-in user owns them.

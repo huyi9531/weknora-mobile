@@ -82,6 +82,21 @@ export default function RecordingScreen(): ReactElement {
     pnoteAudioCache.prune();
   }, [session.device?.address]);
 
+  // A multi-hour card transfer can run for minutes; keep the screen awake
+  // while it is on screen so the user can watch progress without the phone
+  // sleeping and locking the app mid-sync. Manual lock still works.
+  const syncingCard = Boolean(cardSync);
+
+  useEffect(() => {
+    if (!syncingCard) {
+      return undefined;
+    }
+
+    pnote.setKeepScreenOn(true);
+
+    return () => pnote.setKeepScreenOn(false);
+  }, [syncingCard]);
+
   useFocusEffect(
     useCallback(() => {
       pnoteAudioCache.prune();
@@ -135,6 +150,11 @@ export default function RecordingScreen(): ReactElement {
 
     setFileStatus(file.name, { state: 'queued', progress: 0 });
     setCardSync({ phase: 'transferring', progress: 0 });
+    // Hold a foreground-service window for the whole transfer. Stopping a
+    // recording already did this, but a manual sync from the device sheet had
+    // no process anchor: a multi-hour file takes minutes over BLE and the OS
+    // can freeze the app once the screen locks.
+    startRecordingSyncSafely('', '', '');
     // One protected window for the whole import: a background transition must
     // neither idle-disconnect the card nor cancel the BLE transfer half way.
     pnoteSession.setBackgroundSync(true);
@@ -174,6 +194,16 @@ export default function RecordingScreen(): ReactElement {
       });
 
       return handedOff;
+    } catch (error) {
+      // Leave the row retryable in the device sheet instead of freezing it on
+      // 「同步中」 forever; the card file is still there.
+      setFileStatus(file.name, {
+        state: 'error',
+        progress: 0,
+        message: error instanceof Error ? error.message : '同步失败',
+      });
+      pnote.stopRecordingSync();
+      throw error;
     } finally {
       pnoteSession.setBackgroundSync(false);
       setCardSync(null);
@@ -224,7 +254,11 @@ export default function RecordingScreen(): ReactElement {
     setIngestingFile(file.name);
 
     try {
-      await ingestCardFile(file);
+      const handedOff = await ingestCardFile(file);
+
+      if (!handedOff) {
+        pnote.stopRecordingSync();
+      }
     } catch (error) {
       ToastService.showError(error instanceof Error ? error.message : '录音同步失败，文件仍在录音卡里。');
     } finally {

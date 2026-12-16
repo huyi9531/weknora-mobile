@@ -67,6 +67,8 @@ type PNoteNativeModule = {
    */
   startRecordingSync: (recordingId: string, baseUrl: string, token: string) => boolean;
   stopRecordingSync: () => void;
+  /** Optional: older installed native builds do not expose it. */
+  setKeepScreenOn?: (keepOn: boolean) => void;
   addListener: (event: string, listener: (payload: unknown) => void) => NativeSubscription;
 };
 
@@ -232,6 +234,13 @@ const nativePNote = {
   startRecordingSync: (recordingId: string, baseUrl: string, token: string): boolean =>
     native().startRecordingSync(recordingId, baseUrl, token) === true,
   stopRecordingSync: (): void => native().stopRecordingSync(),
+  setKeepScreenOn: (keepOn: boolean): void => {
+    try {
+      native().setKeepScreenOn?.(keepOn);
+    } catch {
+      // Older dev clients may not have the bridge yet; never let the flag break sync.
+    }
+  },
 };
 
 // Select the mock at bundle time. The mock lives in a separate module so Jest

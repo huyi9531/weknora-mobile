@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import Foundation
+import UIKit
 // The vendor SDK's Objective-C header, exposed as a clang module by
 // libs/module.modulemap (a bridging header is illegal in framework targets).
 import PNoteSDK
@@ -219,6 +220,12 @@ public final class PNoteModule: Module {
 
     Function("stopRecordingSync") { () -> Void in
       // See startRecordingSync.
+    }
+
+    Function("setKeepScreenOn") { (keepOn: Bool) -> Void in
+      DispatchQueue.main.async {
+        UIApplication.shared.isIdleTimerDisabled = keepOn
+      }
     }
 
     OnDestroy {

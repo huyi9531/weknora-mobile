@@ -558,3 +558,90 @@ describe('RecordingEngine', () => {
     expect(api.retry).not.toHaveBeenCalled();
   });
 });
+
+describe('RecordingEngine upload retry rules', () => {
+  const makeApi = (overrides: Partial<RecordingApi> = {}): jest.Mocked<RecordingApi> =>
+    ({
+      create: jest.fn(),
+      get: jest.fn(),
+      patch: jest.fn(),
+      retry: jest.fn(),
+      save: jest.fn(),
+      delete: jest.fn(),
+      ...overrides,
+    }) as jest.Mocked<RecordingApi>;
+
+  it('keeps the HTTP status on a failed upload', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api = makeApi({
+      create: jest.fn().mockRejectedValue(Object.assign(new Error('当前版本支持 12 小时内的录音'), { status: 400 })),
+    });
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 1 });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 50000 });
+
+    await expect(engine.startProcessing(local.id)).rejects.toThrow('12 小时');
+
+    const failed = store.get(local.id);
+    expect(failed?.status).toBe('failed');
+    expect(failed?.error).toMatchObject({ stage: 'upload', code: 'upload_failed', status: 400 });
+  });
+
+  it('does not auto-resend a 4xx upload rejection on every launch', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api = makeApi({
+      create: jest.fn().mockRejectedValue(Object.assign(new Error('当前版本支持 12 小时内的录音'), { status: 400 })),
+    });
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 1 });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 50000 });
+
+    await expect(engine.startProcessing(local.id)).rejects.toThrow('12 小时');
+    await engine.autoRetryUploadFailures();
+    await engine.autoRetryUploadFailures();
+
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('still auto-retries a retryable 5xx upload failure once', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api = makeApi({
+      create: jest
+        .fn()
+        .mockRejectedValueOnce(Object.assign(new Error('服务暂时不可用'), { status: 503 }))
+        .mockResolvedValue(remoteRecording('summarizing')),
+      get: jest.fn().mockRejectedValue(new Error('offline')),
+    });
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 1 });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+
+    await expect(engine.startProcessing(local.id)).rejects.toThrow('服务暂时不可用');
+    await engine.autoRetryUploadFailures();
+
+    expect(api.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-uploads local audio when retrying a row whose server draft is gone', async () => {
+    const store = new RecordingStore(new MemoryBackend());
+    store.setScope('tenant-1:user-a');
+    const api = makeApi({
+      create: jest.fn().mockResolvedValue(remoteRecording('ready')),
+      get: jest.fn().mockRejectedValue(Object.assign(new Error('录音不存在'), { status: 404 })),
+    });
+    const engine = new RecordingEngine(store, api, { sleep: async () => undefined, maxPollAttempts: 2 });
+    const local = engine.ingestFromCard({ audioUri: 'file:///audio/note.ogg', durationSeconds: 10 });
+
+    store.upsert({
+      ...store.get(local.id)!,
+      status: 'failed',
+      error: { stage: 'sync', code: 'recording_missing', message: '录音不存在' },
+    });
+
+    const retried = await engine.retry(local.id);
+
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect(api.retry).not.toHaveBeenCalled();
+    expect(retried.status).toBe('ready');
+  });
+});

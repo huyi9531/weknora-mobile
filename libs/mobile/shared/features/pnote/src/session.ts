@@ -1904,7 +1904,12 @@ export class PNoteSession {
 
     this.sendAppShowState(1);
 
-    if (this.state.device && !isRecordingActive(this.state.recordingState) && !this.state.transfer) {
+    if (
+      !this.backgroundSync &&
+      this.state.device &&
+      !isRecordingActive(this.state.recordingState) &&
+      !this.state.transfer
+    ) {
       if (Date.now() - this.lastActivityAt >= IDLE_BACKGROUND_MS) {
         this.closeConnection(true);
       } else {

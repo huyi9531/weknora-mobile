@@ -1,8 +1,41 @@
-import { File } from 'expo-file-system';
-import { request } from './http';
+import { File, UploadType, type UploadResult } from 'expo-file-system';
+import { getBaseUrl } from './config';
+import { apiErrorMessage, refreshAccessToken, request, WkApiError } from './http';
+import { getAccessToken } from './secure-store';
 import type { WkDataResponse, WkListResponse, WkRecording, WkRecordingExport, WkRecordingSummary } from './types';
 
 const UPLOAD_TIMEOUT_MS = 30 * 60 * 1000;
+
+const mimeTypeForName = (name: string): string => {
+  switch (/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()) {
+    case 'ogg':
+      return 'audio/ogg';
+    case 'm4a':
+      return 'audio/mp4';
+    case 'mp3':
+      return 'audio/mpeg';
+    case 'wav':
+      return 'audio/wav';
+    case 'flac':
+      return 'audio/flac';
+    case 'aac':
+      return 'audio/aac';
+    default:
+      return 'application/octet-stream';
+  }
+};
+
+const parseBody = (raw: string): unknown => {
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+};
 
 export interface RecordingUploadAsset {
   uri: string;
@@ -21,32 +54,69 @@ export interface CreateRecordingInput {
 }
 
 export async function createRecording(asset: RecordingUploadAsset, input: CreateRecordingInput): Promise<WkRecording> {
-  const form = new FormData();
-  // Expo fetch requires a File/Blob part; RN's {uri,name,type} object is
-  // rejected with "Unsupported FormDataPart implementation".
-  form.append('audio', new File(asset.uri), asset.name);
-  form.append('id', input.id);
-  form.append('title', input.title);
-  form.append('duration_seconds', String(input.durationSeconds));
-  form.append('source', input.source ?? 'card');
+  const parameters: Record<string, string> = {
+    id: input.id,
+    title: input.title,
+    duration_seconds: String(input.durationSeconds),
+    source: input.source ?? 'card',
+  };
 
   if (input.deviceId) {
-    form.append('device_id', input.deviceId);
+    parameters.device_id = input.deviceId;
   }
 
   if (input.cardSn) {
-    form.append('card_sn', input.cardSn);
+    parameters.card_sn = input.cardSn;
   }
-  const response = await request<WkDataResponse<WkRecording>>(
-    '/recordings',
-    {
-      method: 'POST',
-      body: form,
-    },
-    { timeoutMs: UPLOAD_TIMEOUT_MS },
-  );
 
-  return response.data;
+  // Stream the file straight from disk with the native multipart upload. The
+  // old FormData path read the whole file into JS memory (twice) before the
+  // request even started, which blew the JS heap on multi-hour recordings.
+  const uploadOnce = async (token: string | null): Promise<UploadResult> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+
+    try {
+      return await new File(asset.uri).upload(`${getBaseUrl()}/api/v1/recordings`, {
+        httpMethod: 'POST',
+        uploadType: UploadType.MULTIPART,
+        fieldName: 'audio',
+        mimeType: asset.mimeType ?? mimeTypeForName(asset.name),
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        parameters,
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new WkApiError(408, '请求超时，请检查网络后重试');
+      }
+
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let result = await uploadOnce(getAccessToken());
+
+  if (result.status === 401) {
+    await refreshAccessToken();
+    result = await uploadOnce(getAccessToken());
+  }
+
+  const body = parseBody(result.body);
+
+  if (result.status < 200 || result.status >= 300) {
+    throw new WkApiError(result.status, apiErrorMessage(body, `Request failed (${result.status})`), body);
+  }
+
+  const data = (body as WkDataResponse<WkRecording> | null)?.data;
+
+  if (!data) {
+    throw new WkApiError(result.status, '录音上传响应异常', body);
+  }
+
+  return data;
 }
 
 export async function listRecordings(

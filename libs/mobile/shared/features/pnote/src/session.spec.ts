@@ -969,6 +969,25 @@ describe('PNoteSession', () => {
       release();
     });
 
+    it('keeps the card connected when returning to the foreground during a card sync', () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      connectBoundCard(session);
+      (pnote.closeConnect as jest.Mock).mockClear();
+
+      session.setBackgroundSync(true);
+      session.setForeground(false);
+      jest.advanceTimersByTime(61_000);
+      session.setForeground(true);
+
+      // A long transfer can spend minutes waiting for the card's file list;
+      // coming back to the foreground must not tear the session down.
+      expect(pnote.closeConnect).not.toHaveBeenCalled();
+      expect(session.getSnapshot().device).not.toBeNull();
+
+      release();
+    });
+
     it('rejects the in-flight transfer when the card disconnects', async () => {
       const session = new PNoteSession();
       const release = session.acquire();

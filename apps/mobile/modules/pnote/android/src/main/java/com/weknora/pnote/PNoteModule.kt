@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.WindowManager
 import com.wind.pnote.ui.DeviceDataListener
 import com.wind.pnote.ui.PNote
 import expo.modules.kotlin.modules.Module
@@ -200,6 +201,22 @@ class PNoteModule : Module(), DeviceDataListener {
       RecordingSyncService.stop(context)
     }
 
+    Function("setKeepScreenOn") { keepOn: Boolean ->
+      val activity = appContext.currentActivity
+
+      if (activity != null) {
+        activity.runOnUiThread {
+          runCatching {
+            if (keepOn) {
+              activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+              activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+          }
+        }
+      }
+    }
+
     OnDestroy {
       idleHandler.removeCallbacks(idleDisconnect)
       cancelTransfer("module destroyed")
@@ -274,9 +291,12 @@ class PNoteModule : Module(), DeviceDataListener {
     val bytes = transferBytes
     val total = transferTotal
     val now = SystemClock.elapsedRealtime()
-    val step = maxOf(1024L, total / 100)
+    // At most one event per second or per 1% of the file. The old 100 ms
+    // throttle fired thousands of bridge events and React re-renders for a
+    // multi-minute BLE transfer.
+    val step = maxOf(4096L, total / 100)
 
-    if (now - lastProgressAt < 100 && bytes - lastProgressBytes < step && bytes < total) {
+    if (now - lastProgressAt < 1000 && bytes - lastProgressBytes < step && bytes < total) {
       return
     }
     lastProgressAt = now

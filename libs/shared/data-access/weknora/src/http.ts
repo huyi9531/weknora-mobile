@@ -23,7 +23,7 @@ export interface WkRequestOptions {
   timeoutMs?: number;
 }
 
-const errorMessage = (body: unknown, fallback: string): string => {
+export const apiErrorMessage = (body: unknown, fallback: string): string => {
   if (!body || typeof body !== 'object') {
     return fallback;
   }
@@ -109,7 +109,7 @@ export async function rawRequest<T>(
 
   if (!response.ok) {
     const body = await readBody(response);
-    throw new WkApiError(response.status, errorMessage(body, response.statusText || 'Request failed'), body);
+    throw new WkApiError(response.status, apiErrorMessage(body, response.statusText || 'Request failed'), body);
   }
 
   return (await readBody(response)) as T;
@@ -175,7 +175,7 @@ export async function request<T>(path: string, init: RequestInit = {}, options: 
 
   if (!response.ok) {
     const body = await readBody(response);
-    throw new WkApiError(response.status, errorMessage(body, response.statusText || 'Request failed'), body);
+    throw new WkApiError(response.status, apiErrorMessage(body, response.statusText || 'Request failed'), body);
   }
 
   return (await readBody(response)) as T;
@@ -212,7 +212,7 @@ export async function requestBase64(
 
   if (!response.ok) {
     const body = await readBody(response);
-    throw new WkApiError(response.status, errorMessage(body, response.statusText || 'Request failed'), body);
+    throw new WkApiError(response.status, apiErrorMessage(body, response.statusText || 'Request failed'), body);
   }
 
   const buffer = await response.arrayBuffer();

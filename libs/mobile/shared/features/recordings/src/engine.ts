@@ -108,7 +108,9 @@ export class RecordingEngine {
     options: RecordingEngineOptions = {},
   ) {
     this.pollIntervalMs = options.pollIntervalMs ?? 2_500;
-    this.maxPollAttempts = options.maxPollAttempts ?? 240;
+    // 720 * 2.5 s = 30 minutes, matching the native service's poll window. A
+    // multi-hour recording can spend well over 10 minutes in ASR + summary.
+    this.maxPollAttempts = options.maxPollAttempts ?? 720;
     this.sleep = options.sleep ?? defaultSleep;
     this.onTerminalStatus = options.onTerminalStatus;
     this.deleteAudio = options.deleteAudio ?? deleteFile;
@@ -207,6 +209,8 @@ export class RecordingEngine {
     // (for example after a backend fix or a retry from another device). Read
     // the server first so "重试" reconciles instead of asking the server to
     // retry a recording that is already ready.
+    let remoteMissing = false;
+
     try {
       const remote = await this.api.get(id);
       const updated = this.applyRemote(id, remote);
@@ -218,17 +222,19 @@ export class RecordingEngine {
       if (remote.status === 'transcribing' || remote.status === 'summarizing') {
         return this.poll(id);
       }
-    } catch {
-      // Fall through to the normal retry path; a transient read failure should
-      // not make the local retry impossible.
+    } catch (error) {
+      // A 404 means the server draft expired or was deleted while the audio is
+      // still on the phone. Fall through to a fresh upload instead of asking
+      // the server to retry a row that no longer exists.
+      remoteMissing = (error as { status?: number } | null)?.status === 404;
     }
 
     if (!local.transcript) {
-      // No transcript means either the upload never reached the server or ASR
-      // failed. Re-running create is idempotent on the server and re-enqueues
-      // nothing when the row already exists; the subsequent poll/retry path
-      // is what refreshes a server-side failure.
-      if (local.error?.stage === 'upload') {
+      // No transcript means either the upload never reached the server or the
+      // server draft is gone (or ASR failed). Re-running create is idempotent
+      // on the server when the row still exists; the subsequent poll/retry
+      // path refreshes a server-side failure.
+      if (local.error?.stage === 'upload' || remoteMissing) {
         return this.startProcessing(id);
       }
     }
@@ -350,9 +356,9 @@ export class RecordingEngine {
         // 'recorded' means the audio is on the phone but the upload never began
         // (the app died between ingest and the first request, or the foreground
         // handoff threw). Such a row has no other retry path.
-        void this.startProcessing(item.id);
+        void this.startProcessing(item.id).catch(() => undefined);
       } else if (item.status === 'transcribing' || item.status === 'summarizing') {
-        void this.poll(item.id);
+        void this.poll(item.id).catch(() => undefined);
       } else if ((item.status === 'ready' || item.status === 'archived') && isGeneratedRecordingTitle(item.title)) {
         // Older rows may have been summarized before the server started
         // copying summary.title into recording.title. Reconcile once on launch.
@@ -472,6 +478,15 @@ export class RecordingEngine {
       const item = this.store.get(row.id);
 
       if (!item || item.status !== 'failed' || item.error?.stage !== 'upload') {
+        continue;
+      }
+
+      // A 4xx rejection (duration/size/format validation) is a verdict, not a
+      // transient network problem; resending the whole file on every launch
+      // just wastes battery and memory. 408/429 and 5xx stay retryable.
+      const status = item.error.status;
+
+      if (status !== undefined && status < 500 && status !== 408 && status !== 429) {
         continue;
       }
 
@@ -617,6 +632,7 @@ export class RecordingEngine {
   }
 
   private fail(local: LocalRecording, stage: string, code: string, error: unknown): void {
+    const status = (error as { status?: unknown } | null)?.status;
     const updated: LocalRecording = {
       ...local,
       status: 'failed',
@@ -624,6 +640,7 @@ export class RecordingEngine {
         stage,
         code,
         message: error instanceof Error ? error.message : '录音整理失败',
+        ...(typeof status === 'number' ? { status } : {}),
       },
       updatedAt: Date.now(),
     };

@@ -39,7 +39,10 @@ class RecordingSyncService : Service() {
       intent?.getStringExtra(EXTRA_BASE_URL),
       intent?.getStringExtra(EXTRA_TOKEN),
     )
-    return START_STICKY
+    // Do not let the system restart the service with a null intent after a
+    // process death: that would pin an ongoing "正在整理录音" notification with
+    // no worker behind it. JS re-arms the job on the next foreground.
+    return START_NOT_STICKY
   }
 
   /**
