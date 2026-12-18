@@ -91,6 +91,7 @@ public final class PNoteModule: Module {
 
     Function("closeConnect") { () -> Void in
       self.cancelIdleDisconnect()
+      self.cancelTransfer(message: "connection closed", notify: false)
       self.node.closeConnect()
       self.lock.lock()
       self.connectedAddress = nil
@@ -130,8 +131,8 @@ public final class PNoteModule: Module {
     }
 
     Function("stopTransfer") { (name: String) -> Void in
-      self.node.stopGetFile(name)
       self.cancelTransfer(message: "transfer cancelled")
+      self.node.stopGetFile(name)
     }
 
     Function("deleteFile") { (name: String) -> Void in
@@ -277,6 +278,7 @@ public final class PNoteModule: Module {
         return
       }
 
+      self.cancelTransfer(message: "connection closed", notify: false)
       self.node.closeConnect()
       self.lock.lock()
       self.connectedAddress = nil
@@ -294,7 +296,9 @@ public final class PNoteModule: Module {
 
   private func beginTransfer(name: String, totalBytes: Double, offset: Double, end: Double?) -> String {
     ensureInitialized()
-    cancelTransfer(message: "previous transfer replaced")
+    // A leftover stream from an abandoned transfer must be dropped silently: it
+    // is not an error of the transfer that is starting now.
+    cancelTransfer(message: "previous transfer replaced", notify: false)
 
     guard let directory = audioDirectory() else {
       sendEvent("onTransferError", ["name": name, "message": "无法创建录音缓存目录"])
@@ -425,7 +429,7 @@ public final class PNoteModule: Module {
     ])
   }
 
-  private func cancelTransfer(message: String) {
+  private func cancelTransfer(message: String, notify: Bool = true) {
     lock.lock()
     let name = transferName
     transferName = nil
@@ -436,7 +440,7 @@ public final class PNoteModule: Module {
     lock.unlock()
 
     // Nothing has been written yet, so there is no partial file to clean up.
-    guard let name else {
+    guard notify, let name else {
       return
     }
 

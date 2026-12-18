@@ -1297,6 +1297,132 @@ describe('PNoteSession', () => {
     });
   });
 
+  describe('transfer cleanup and error attribution', () => {
+    const card = { name: 'CB08', address: 'D1:A1:D6:00:00:01' } as const;
+
+    const connectCard = (session: PNoteSession): void => {
+      session.connect({ ...card, cardState: 'mine' });
+      subscriptionHandlers().onEvent({ cmd: '2', state: '0', data: { connect_state: 'true', ...card } });
+    };
+
+    it('keeps the active transfer when a stale error names another file', async () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      const handlers = subscriptionHandlers();
+      const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+      let settled = false;
+      void promise.then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        },
+      );
+
+      handlers.onError({ name: 'older.opus', message: 'previous transfer replaced' });
+      await Promise.resolve();
+
+      expect(settled).toBe(false);
+      expect(session.getSnapshot().error).toBe('');
+      expect(session.getSnapshot().transfer).toEqual({ name: 'note.opus', bytes: 0, total: 7_200 });
+
+      handlers.onComplete({ name: 'note.opus', path: '/tmp/note.ogg', bytes: 7_200, format: 'ogg' });
+      await expect(promise).resolves.toMatchObject({ name: 'note.opus' });
+
+      release();
+    });
+
+    it('stops the native transfer when the app leaves the foreground', async () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+      const settled = promise.catch((error: Error) => error.message);
+
+      session.setForeground(false);
+
+      await expect(settled).resolves.toBe('App 已进入后台');
+      expect(pnote.stopTransfer).toHaveBeenCalledWith('note.opus');
+      expect(session.getSnapshot().transfer).toBeNull();
+
+      release();
+    });
+
+    it('stops the native transfer when the page releases the session', async () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+      const settled = promise.catch((error: Error) => error.message);
+
+      release();
+
+      await expect(settled).resolves.toBe('页面已关闭');
+      expect(pnote.stopTransfer).toHaveBeenCalledWith('note.opus');
+    });
+
+    it('stops the native transfer when the card disconnects mid-transfer', async () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      connectCard(session);
+      const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+      const settled = promise.catch((error: Error) => error.message);
+
+      subscriptionHandlers().onEvent({ cmd: '2', state: '1', data: { connect_state: 'false' } });
+
+      await expect(settled).resolves.toBe('录音卡连接已断开，请重新连接后再同步');
+      expect(pnote.stopTransfer).toHaveBeenCalledWith('note.opus');
+
+      release();
+    });
+
+    it('stops the native transfer when the user disconnects mid-transfer', async () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      connectCard(session);
+      const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+      const settled = promise.catch((error: Error) => error.message);
+
+      session.disconnect();
+
+      await expect(settled).resolves.toBe('录音卡连接已断开，请重新连接后再同步');
+      expect(pnote.stopTransfer).toHaveBeenCalledWith('note.opus');
+
+      release();
+    });
+
+    it('ignores a late error for a transfer the session already abandoned', async () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+      const settled = promise.catch((error: Error) => error.message);
+
+      session.setForeground(false);
+      await expect(settled).resolves.toBe('App 已进入后台');
+
+      subscriptionHandlers().onError({ name: 'note.opus', message: 'previous transfer replaced' });
+
+      expect(session.getSnapshot().error).toBe('');
+      expect(session.getSnapshot().transfer).toBeNull();
+
+      release();
+    });
+
+    it('still fails the active transfer when its own error arrives', async () => {
+      const session = new PNoteSession();
+      const release = session.acquire();
+      const promise = session.transferFile({ name: 'note.opus', size: 7_200, time: 3 });
+      const settled = promise.catch((error: Error) => error.message);
+
+      subscriptionHandlers().onError({ name: 'note.opus', message: 'record_file_state=1' });
+
+      await expect(settled).resolves.toBe('录音卡上找不到这个文件，请刷新文件列表。');
+      expect(session.getSnapshot().transfer).toBeNull();
+      expect(session.getSnapshot().error).toBe('录音卡上找不到这个文件，请刷新文件列表。');
+
+      release();
+    });
+  });
+
   describe('error attribution and the bluetooth gate', () => {
     const card = { name: 'CB08', address: 'D1:A1:D6:00:00:01' } as const;
 

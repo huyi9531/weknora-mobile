@@ -43,6 +43,7 @@ class PNoteModule : Module(), DeviceDataListener {
   private val traceTag = "PNoteTrace"
   private val idleHandler by lazy { Handler(Looper.getMainLooper()) }
   private val idleDisconnect = Runnable {
+    cancelTransfer("connection closed", notify = false)
     runCatching { PNote.closeConnect() }
     connectedAddress = null
   }
@@ -72,6 +73,7 @@ class PNoteModule : Module(), DeviceDataListener {
 
     Function("closeConnect") {
       idleHandler.removeCallbacks(idleDisconnect)
+      cancelTransfer("connection closed", notify = false)
       PNote.closeConnect()
       connectedAddress = null
     }
@@ -120,7 +122,11 @@ class PNoteModule : Module(), DeviceDataListener {
     }
 
     Function("stopTransfer") { name: String ->
-      PNote.stopGetFile(name)
+      try {
+        PNote.stopGetFile(name)
+      } catch (error: Exception) {
+        Log.w(traceTag, "stop-get-file-failed: ${error.javaClass.simpleName}")
+      }
       cancelTransfer("transfer cancelled")
     }
 
@@ -237,7 +243,9 @@ class PNoteModule : Module(), DeviceDataListener {
   @Synchronized
   private fun startTransfer(name: String, totalBytes: Long, offset: Long = 0, end: Long? = null): String {
     ensureInitialized()
-    cancelTransfer("previous transfer replaced")
+    // A leftover stream from an abandoned transfer must be dropped silently: it
+    // is not an error of the transfer that is starting now.
+    cancelTransfer("previous transfer replaced", notify = false)
 
     val root = File(context.filesDir, "pnote").apply { mkdirs() }
     val directory = File(root, safeNamespace(connectedAddress)).apply { mkdirs() }
@@ -375,13 +383,13 @@ class PNoteModule : Module(), DeviceDataListener {
   }
 
   @Synchronized
-  private fun cancelTransfer(message: String) {
-    Log.d(traceTag, "cancel #$traceSeq msg=$message bytes=$transferBytes chunks=$traceChunks")
+  private fun cancelTransfer(message: String, notify: Boolean = true) {
+    Log.d(traceTag, "cancel #$traceSeq msg=$message bytes=$transferBytes chunks=$traceChunks notify=$notify")
     val name = transferName
     val rawPath = transferPath
     closeOutput()
     rawPath?.let { File(it).delete() }
-    if (name != null) {
+    if (notify && name != null) {
       appContext.mainQueue.launch {
         sendEvent("onTransferError", mapOf("name" to name, "message" to message))
       }

@@ -863,14 +863,24 @@ export class PNoteSession {
     const stateMatch = /record_file_state=(\d+)/.exec(error.message);
     const message = stateMatch ? transferErrorMessage(Number(stateMatch[1])) : error.message;
 
-    pnoteWarn('transfer_error', { name: error.name, raw: error.message, message });
+    pnoteWarn('transfer_error', {
+      name: error.name,
+      raw: error.message,
+      message,
+      active: pending?.name ?? null,
+    });
 
-    if (pending?.name === error.name) {
-      this.pendingTransfer = null;
-      this.clearTransferWatchdog(pending);
-      pending.reject(new Error(message));
+    if (!pending || pending.name !== error.name) {
+      // Native cleanup events (a replaced stream, a cancelled transfer) can
+      // arrive after the session already dropped the pending transfer, or name
+      // a different file. They must not kill the active transfer or paint an
+      // error over it.
+      return;
     }
 
+    this.pendingTransfer = null;
+    this.clearTransferWatchdog(pending);
+    pending.reject(new Error(message));
     this.setState({
       transfer: null,
       error: message,
@@ -1308,8 +1318,17 @@ export class PNoteSession {
     pnoteWarn('transfer_cancelled', { name: pending.name, message });
     this.pendingTransfer = null;
     this.clearTransferWatchdog(pending);
+    this.stopNativeTransfer(pending.name);
     pending.reject(new Error(message));
     this.setState({ transfer: null });
+  };
+
+  private stopNativeTransfer = (name: string): void => {
+    try {
+      pnote.stopTransfer(name);
+    } catch {
+      // Best-effort: the caller already abandoned this transfer.
+    }
   };
 
   /**
@@ -1327,6 +1346,7 @@ export class PNoteSession {
     pnoteWarn('transfer_failed', { name: pending.name, message });
     this.pendingTransfer = null;
     this.clearTransferWatchdog(pending);
+    this.stopNativeTransfer(pending.name);
     pending.reject(new Error(message));
   };
 
@@ -1368,12 +1388,6 @@ export class PNoteSession {
       }
 
       this.cancelPendingTransfer('录音传输超时');
-
-      try {
-        pnote.stopTransfer(pending.name);
-      } catch {
-        // Best-effort cancellation.
-      }
     }, TRANSFER_STALL_TIMEOUT_MS);
   };
 
@@ -1859,16 +1873,8 @@ export class PNoteSession {
   };
 
   public cancelTransfer = (): void => {
-    const pending = this.pendingTransfer;
-
-    if (!pending) {
+    if (!this.pendingTransfer) {
       return;
-    }
-
-    try {
-      pnote.stopTransfer(pending.name);
-    } catch {
-      // Best-effort cancellation.
     }
 
     this.cancelPendingTransfer('已取消传输');
